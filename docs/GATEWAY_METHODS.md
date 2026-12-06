@@ -2,7 +2,7 @@
 
 **Contract:** [OpenRPC 1.3.2 at upstream commit d6ebc909c5fd7f76fe6224970bf4ac0415594e36](https://github.com/Hy4ri/hermes-mobile/blob/d6ebc909c5fd7f76fe6224970bf4ac0415594e36/app/src/test/resources/gateway-contract/openrpc.json)
 
-The checked-in upstream contract identifies **265 JSON-RPC methods** and **926 component schemas**. The mobile client's `WsMethods.kt` contains 102 named method constants; it intentionally uses only a subset of the full gateway contract.
+The exact upstream contract is vendored at `shared/src/schemas/gateway.openrpc.json` and identifies **265 JSON-RPC methods** and **926 component schemas**. `npm run contract:check` validates the vendored contract and the 102 mobile method constants. The mobile client's `WsMethods.kt` contains 102 named method constants; it intentionally uses only a subset of the full gateway contract.
 
 | JSON-RPC method | Contract summary |
 |---|---|
