@@ -38,3 +38,7 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 
 | `shared/src/schemas/gateway.openrpc.json` | `app/src/test/resources/gateway-contract/openrpc.json` | Exact pinned OpenRPC 1.3.2 gateway contract (265 methods, 926 schemas) | Vendored; contract count check |
 | `docs/REST_API_REFERENCE.md` | `HermesApiService.kt`, `KanbanApiService.kt` | 219 REST method annotations and Kotlin signatures with upstream line links | Extracted index; request DTO behavior review remains |
+
+| `ui/sessions/SessionsViewModel.kt`, `SessionsScreen.kt`, paging and branch helpers | Session history, search, paging and lineage behavior | `client/src/features/sessions/SessionHistoryView.vue`, `shared/src/types/sessionBranchTree.ts` | Partial source review; list/search/transcript foundations implemented; advanced live/project/grouping/undo behaviors pending |
+| `data/model/SessionListResponse.kt`, `SessionMessagesResponse.kt`, session DTOs | Session list/message/timeline/search and mutation wire models | `shared/src/types/sessions.ts`, `shared/src/types/serialization.ts` | Typed wire models and serializer helpers implemented; remaining model files not yet reviewed |
+| `data/session/SessionMutationFence.kt` | Snapshot revision/generation fence | `client/src/services/sessions/sessionService.ts` | Revision required; generation optional; writes fail closed if revision is missing |
