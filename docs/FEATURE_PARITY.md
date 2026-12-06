@@ -11,31 +11,41 @@ No feature is marked implemented or verified in this initial commit. A screen ex
 | Authentication and connection | `ui/authlogin/*`, `ui/connect/*`, `data/remote/*` | `client/src/features/auth/` and `client/src/services/network/` | IMPLEMENTATION_IN_PROGRESS | Auth flows, cookies/tokens, custom headers, TLS limits, errors |
 | Profiles and profile lock | `ui/profiles/*`, `profilelock/*`, `data/config/*` | `client/src/features/profiles/` | ANALYZED | Profile switching, scoping, lock enforcement |
 | Chat and streaming | `ui/chat/*`, `data/ws/*`, `data/local/ChatMessage*` | `client/src/features/chat/` and `client/src/services/gateway/` | IMPLEMENTATION_IN_PROGRESS | Stream ordering, tool events, cancellation, recovery, attachments |
-| Session history and search | `ui/sessions/*`, `data/session/*`, `data/model/Session*` | `client/src/features/sessions/` | ANALYZED | Pagination, search, mutations, archive/pin/read, live status |
-| Models and providers | `ui/model/*`, `ui/providers/*`, `ui/localmodels/*` | `client/src/features/models/` | ANALYZED | Options, assignments, provider usage and local-model actions |
-| Cron jobs | `ui/cron/*`, `notification/Cron*` | `client/src/features/cron/` | ANALYZED | CRUD, pause/resume, trigger/cancel, result semantics |
-| Skills | `ui/skills/*`, `data/model/Skill*` | `client/src/features/skills/` | ANALYZED | Search, preview, install, uninstall, lock, toggle, editor |
-| Plugins and memory providers | `ui/plugins/*`, `data/ws/PluginManage*` | `client/src/features/plugins/` | ANALYZED | Catalog, details, lifecycle and memory-provider configuration |
-| Toolsets | `ui/toolsets/*` | `client/src/features/toolsets/` | ANALYZED | List, detail, configuration and mutations |
-| Logs and system operations | `ui/logs/*`, `ui/system/*` | `client/src/features/system/` | ANALYZED | Live logs, action state, process and host operations |
-| Environment keys | `ui/keys/*` | `client/src/features/keys/` | ANALYZED | Secret masking/reveal, updates and deletion |
-| Webhooks | `ui/webhooks/*` | `client/src/features/webhooks/` | ANALYZED | CRUD and test delivery |
-| MCP servers | `ui/mcp/*` | `client/src/features/mcp/` | ANALYZED | Add/import, catalog, test, OAuth, enable/disable |
-| Messaging channels and connectors | `ui/channels/*`, `ui/connectors/*` | `client/src/features/integrations/` | ANALYZED | Platform config, tests, account connectors and OAuth |
-| Kanban and tasks | `ui/kanban/*`, `data/repository/Kanban*` | `client/src/features/kanban/` | ANALYZED | Board/task CRUD, ordering, transitions, import/export, sync |
-| Projects and workspaces | `ui/projects/*`, `data/ws/Projects*` | `client/src/features/projects/` | ANALYZED | Folder mapping, project mutations and discovery |
-| Group bots and hosted rooms | `ui/bots/*` | `client/src/features/bots/` | ANALYZED | Room lifecycle, chat, delivery and relay |
-| Files | `ui/files/*`, `data/remote/GatewayFileClient.kt` | `client/src/features/files/` | ANALYZED | Browse/read/write/upload/download and path safety |
-| Memory | `ui/memory/*`, `data/model/Memory*` | `client/src/features/memory/` | ANALYZED | Read/update/reset and provider-specific behavior |
-| Analytics and achievements | `ui/analytics/*`, `ui/achievements/*` | `client/src/features/analytics/` | ANALYZED | Metrics, filters and achievement state |
-| Billing | `ui/billing/*`, `data/ws/BillingRepository.kt` | `client/src/features/billing/` | ANALYZED | Scope/step-up, charges, status and provider limitations |
-| Settings and appearance | `ui/settings/*`, `theme/*` | `client/src/features/settings/` | ANALYZED | Persistent preferences, all seven presets, mode fallback |
-| Vault and credentials | `data/ws/VaultRepository.kt`, settings vault UI | `client/src/features/vault/` | ANALYZED | Unlock/lock, source selection and secure secret handling |
+| Session history and search | `ui/sessions/*`, `data/session/*`, `data/model/Session*` | `client/src/features/sessions/` | NOT_ANALYZED | Pagination, search, mutations, archive/pin/read, live status |
+| Models and providers | `ui/model/*`, `ui/providers/*`, `ui/localmodels/*` | `client/src/features/models/` | NOT_ANALYZED | Options, assignments, provider usage and local-model actions |
+| Cron jobs | `ui/cron/*`, `notification/Cron*` | `client/src/features/cron/` | NOT_ANALYZED | CRUD, pause/resume, trigger/cancel, result semantics |
+| Skills | `ui/skills/*`, `data/model/Skill*` | `client/src/features/skills/` | NOT_ANALYZED | Search, preview, install, uninstall, lock, toggle, editor |
+| Plugins and memory providers | `ui/plugins/*`, `data/ws/PluginManage*` | `client/src/features/plugins/` | NOT_ANALYZED | Catalog, details, lifecycle and memory-provider configuration |
+| Toolsets | `ui/toolsets/*` | `client/src/features/toolsets/` | NOT_ANALYZED | List, detail, configuration and mutations |
+| Logs and system operations | `ui/logs/*`, `ui/system/*` | `client/src/features/system/` | NOT_ANALYZED | Live logs, action state, process and host operations |
+| Environment keys | `ui/keys/*` | `client/src/features/keys/` | NOT_ANALYZED | Secret masking/reveal, updates and deletion |
+| Webhooks | `ui/webhooks/*` | `client/src/features/webhooks/` | NOT_ANALYZED | CRUD and test delivery |
+| MCP servers | `ui/mcp/*` | `client/src/features/mcp/` | NOT_ANALYZED | Add/import, catalog, test, OAuth, enable/disable |
+| Messaging channels and connectors | `ui/channels/*`, `ui/connectors/*` | `client/src/features/integrations/` | NOT_ANALYZED | Platform config, tests, account connectors and OAuth |
+| Kanban and tasks | `ui/kanban/*`, `data/repository/Kanban*` | `client/src/features/kanban/` | NOT_ANALYZED | Board/task CRUD, ordering, transitions, import/export, sync |
+| Projects and workspaces | `ui/projects/*`, `data/ws/Projects*` | `client/src/features/projects/` | NOT_ANALYZED | Folder mapping, project mutations and discovery |
+| Group bots and hosted rooms | `ui/bots/*` | `client/src/features/bots/` | NOT_ANALYZED | Room lifecycle, chat, delivery and relay |
+| Files | `ui/files/*`, `data/remote/GatewayFileClient.kt` | `client/src/features/files/` | NOT_ANALYZED | Browse/read/write/upload/download and path safety |
+| Memory | `ui/memory/*`, `data/model/Memory*` | `client/src/features/memory/` | NOT_ANALYZED | Read/update/reset and provider-specific behavior |
+| Analytics and achievements | `ui/analytics/*`, `ui/achievements/*` | `client/src/features/analytics/` | NOT_ANALYZED | Metrics, filters and achievement state |
+| Billing | `ui/billing/*`, `data/ws/BillingRepository.kt` | `client/src/features/billing/` | NOT_ANALYZED | Scope/step-up, charges, status and provider limitations |
+| Settings and appearance | `ui/settings/*`, `theme/*` | `client/src/features/settings/` and `client/src/themes/` | IMPLEMENTATION_IN_PROGRESS | Persistent preferences, all seven presets, mode fallback |
+| Vault and credentials | `data/ws/VaultRepository.kt`, settings vault UI | `client/src/features/vault/` | NOT_ANALYZED | Unlock/lock, source selection and secure secret handling |
 | App lock | `applock/*` | Browser session lock design | BLOCKED | Browser threat model and secure server enforcement |
-| Notifications/background connection | `notification/*` | Web Push + foreground-tab connection | BLOCKED | Browser support, permissions, service worker and server push |
-| Voice assistant and voice input | `assistant/*`, chat voice UI | Web Speech / media capture | BLOCKED | Browser capability and privacy differences |
-| Android share target and launcher shortcuts | `share/*`, `shortcuts/*` | Web Share API / PWA shortcuts | BLOCKED | Browser and installability support |
+| Notifications/background connection | `notification/*` | Web Push + foreground-tab connection | NOT_ANALYZED | Browser support, permissions, service worker and server push |
+| Voice assistant and voice input | `assistant/*`, chat voice UI | Web Speech / media capture | NOT_ANALYZED | Browser capability and privacy differences |
+| Android share target and launcher shortcuts | `share/*`, `shortcuts/*` | Web Share API / PWA shortcuts | NOT_ANALYZED | Browser and installability support |
 | Android Quick Settings tile | `tile/*` | No direct equivalent | BLOCKED | Document platform limitation |
+
+## Additional upstream UI packages
+
+| Feature area | Upstream source anchors | Web target | Status | Verification required |
+|---|---|---|---|---|
+| Gateway connection settings | `ui/gateway/*` | `client/src/features/gateway/` | IMPLEMENTATION_IN_PROGRESS | Connection settings, profile association and reconnect policy |
+| Pairing | `ui/pairing/*` | `client/src/features/pairing/` | NOT_ANALYZED | Pairing protocol, QR payload, expiry and authorization |
+| Landing / onboarding | `ui/landing/*` | `client/src/features/onboarding/` | NOT_ANALYZED | Initial route, first-run states and navigation |
+| Configuration | `ui/config/*` | `client/src/features/settings/` | NOT_ANALYZED | Configuration models, validation and persistence |
+| Shared UI components | `ui/common/*` | `client/src/components/` | PARTIAL | Component-by-component behavior and accessibility |
 
 ## Verification policy
 
