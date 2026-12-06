@@ -66,7 +66,7 @@ export function classifyGatewayFrame(raw: unknown): IncomingGatewayFrame {
     return { kind: "rpc-result", id, result: raw.result };
   }
 
-  if (id === null && method !== null) {
+  if (id === null && method !== null && isRecord(raw.params)) {
     return { kind: "notification", method, params };
   }
 
