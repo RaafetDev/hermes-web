@@ -108,7 +108,7 @@ export interface StagedChatAttachment {
 
 /** Keep an uploaded name to one safe managed-files path segment. */
 export function sanitizeChatAttachmentName(name: string): string {
-  const value = name.split(/[\\/]/).pop()?.replace(/[\\x00-\\x1f]/g, "_").trim() ?? "";
+  const value = name.split(/[\\/]/).pop()?.replace(/[\x00-\x1f]/g, "_").trim() ?? "";
   return !value || value === "." || value === ".." ? "attachment" : value;
 }
 
