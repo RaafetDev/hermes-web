@@ -36,6 +36,8 @@ export class HermesGatewaySocket {
   private readonly socketFactory: WebSocketFactory;
 
   status: GatewayConnectionStatus = "disconnected";
+  /** Capability announced by gateway.ready; retained for views mounted after connection. */
+  sessionAuthority = false;
   onStatus?: (status: GatewayConnectionStatus) => void;
   onFrame?: (frame: IncomingGatewayFrame) => void;
   onEvent?: (event: ParsedGatewayEvent) => void;
@@ -56,6 +58,7 @@ export class HermesGatewaySocket {
 
     const url = endpoint.webSocketUrl(authParameter, credential);
     this.gatewayReadyAnnounced = false;
+    this.sessionAuthority = false;
     this.setStatus("connecting");
 
     return new Promise<void>((resolve, reject) => {
@@ -192,6 +195,9 @@ export class HermesGatewaySocket {
       !this.gatewayReadyAnnounced
     ) {
       this.gatewayReadyAnnounced = true;
+      const readyPayload = frame.params.payload;
+      this.sessionAuthority = typeof readyPayload === "object" && readyPayload !== null && !Array.isArray(readyPayload)
+        && (readyPayload as Record<string, unknown>).session_authority === true;
       this.setStatus("ready");
       // Do not advertise server-request handling until the corresponding approval,
       // secret, sudo and connection-request workflows have been ported.
