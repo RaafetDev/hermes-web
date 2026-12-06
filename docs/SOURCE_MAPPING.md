@@ -18,3 +18,15 @@
 | `shortcuts/**`, `tile/**` | Launcher shortcuts and Quick Settings | PWA shortcuts where supported; tile blocked | Android-only behavior must be documented |
 
 This is a mapping plan, not proof that any row has been implemented.
+
+
+## Initial client implementation
+
+| Web file | Upstream source | Ported behavior | Verification |
+|---|---|---|---|
+| `client/src/services/network/serverEndpoint.ts` | `data/remote/ServerEndpoint.kt` | Canonical HTTP(S) URL validation, path-prefix preservation, cleartext warning, WebSocket URL derivation and query redaction | Unit tests |
+| `client/src/services/http/httpClient.ts` | `data/remote/ApiClient.kt`, `ServerHeaders.kt` | Bearer-vs-cookie auth mode, credentials inclusion, raw error-body preservation, reserved custom-header rejection, no generic retry | Unit tests |
+| `client/src/services/gateway/methods.ts` | `data/ws/WsMethods.kt` | Exact 102 mobile RPC method constants | Source extraction |
+| `client/src/services/gateway/jsonRpc.ts` | `data/ws/JsonRpcModels.kt`, `EventParser.kt` | JSON-RPC request shape and incoming response/server-request/notification classification | Unit tests |
+
+These modules are protocol foundations only. They do not yet constitute a complete authentication flow, REST feature layer, WebSocket lifecycle manager, event reducer or working chat screen.
