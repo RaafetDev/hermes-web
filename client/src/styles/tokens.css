@@ -1,0 +1,33 @@
+:root {
+  font-family: Inter, "Segoe UI", Roboto, Arial, sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  --hermes-space-xs: 2px;
+  --hermes-space-sm: 6px;
+  --hermes-space-md: 12px;
+  --hermes-space-lg: 18px;
+  --hermes-space-xl: 24px;
+  --hermes-space-xxl: 36px;
+  --hermes-shape-extra-small: 4px;
+  --hermes-shape-small: 8px;
+  --hermes-shape-medium: 12px;
+  --hermes-shape-large: 16px;
+  --hermes-shape-extra-large: 28px;
+  --hermes-motion-short: 120ms;
+  --hermes-motion-medium: 220ms;
+  --hermes-motion-long: 360ms;
+  --hermes-font-ui: Inter, "Segoe UI", Roboto, Arial, sans-serif;
+  --hermes-font-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --md-sys-color-primary: #80D5D2;
+  --md-sys-color-on-primary: #0F1416;
+  --md-sys-color-background: #0F1416;
+  --md-sys-color-on-background: #DEE3E5;
+  --md-sys-color-surface: #0F1416;
+  --md-sys-color-on-surface: #DEE3E5;
+  --md-sys-color-surface-container: #1B2022;
+  --md-sys-color-outline: #889294;
+  --hermes-status-success: #81D692;
+  --hermes-status-warning: #ECC248;
+  --hermes-status-error: #FFB4AB;
+  --hermes-status-info: #8ECEFF;
+}
