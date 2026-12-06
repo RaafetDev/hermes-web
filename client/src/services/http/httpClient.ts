@@ -4,6 +4,27 @@ export type RestAuthentication =
   | { mode: "token"; accessToken: string }
   | { mode: "cookie" };
 
+const RESERVED_HEADERS = new Set([
+  "authorization", "proxy-authorization", "cookie", "host", "connection",
+  "content-length", "transfer-encoding", "upgrade", "te", "trailer"
+]);
+const HEADER_NAME = /^[!#$%&\x27*+.^_`|~0-9A-Za-z-]+$/;
+
+function validateCustomHeaders(headers: Readonly<Record<string, string>>): void {
+  const seen = new Set<string>();
+  for (const [rawName, value] of Object.entries(headers)) {
+    const name = rawName.trim();
+    const normalized = name.toLowerCase();
+    if (!HEADER_NAME.test(name)) throw new TypeError("Invalid custom header name");
+    if (RESERVED_HEADERS.has(normalized) || normalized.startsWith("sec-websocket-")) {
+      throw new TypeError("Header is managed by the app");
+    }
+    if (seen.has(normalized)) throw new TypeError("Duplicate custom header name");
+    if (!/^[\x09\x20-\x7e]*$/.test(value)) throw new TypeError("Invalid custom header value");
+    seen.add(normalized);
+  }
+}
+
 export interface HermesHttpClientOptions {
   endpoint: ServerEndpoint;
   authentication: RestAuthentication;
@@ -33,6 +54,7 @@ export class HermesHttpClient {
   private readonly fetcher: typeof fetch;
 
   constructor(private readonly options: HermesHttpClientOptions) {
+    validateCustomHeaders(options.customHeaders ?? {});
     this.fetcher = options.fetcher ?? fetch;
   }
 
