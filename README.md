@@ -32,6 +32,7 @@ A full web-platform port of [Hermes Mobile](https://github.com/Hy4ri/hermes-mobi
 - [REST API reference (219 operations)](docs/REST_API_REFERENCE.md)
 - [Gateway RPC method reference (265 methods)](docs/GATEWAY_METHODS.md)
 - [Design system](docs/DESIGN_SYSTEM.md)
+- [Original icon parity](docs/ICON_PARITY.md)
 - [Themes](docs/THEMES.md)
 - [Platform differences](docs/PLATFORM_DIFFERENCES.md)
 - [Upstream sync](docs/UPSTREAM_SYNC.md)
