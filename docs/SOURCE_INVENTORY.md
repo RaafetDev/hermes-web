@@ -2,7 +2,7 @@
 
 **Baseline:** `Hy4ri/hermes-mobile@d6ebc909c5fd7f76fe6224970bf4ac0415594e36`
 
-The upstream recursive tree contains 1,540 files. Of these, 756 are Kotlin files under `app/src/main/java/com/m57/hermescontrol/`. This inventory records the major implementation boundaries discovered during the initial pass. The full recursive path list is in [UPSTREAM_FILE_INDEX.md](UPSTREAM_FILE_INDEX.md): 1,540 files, including all 756 Kotlin files under the app source subtree. Only 12 files are fully content-reviewed and 23 partially reviewed in this pass; all remaining files are explicitly marked NOT_ANALYZED. Package counts are not equivalent to file-by-file analysis.
+The upstream recursive tree contains 1,540 files. Of these, 756 are Kotlin files under `app/src/main/java/com/m57/hermescontrol/`. This inventory records the major implementation boundaries discovered during the initial pass. The full recursive path list is in [UPSTREAM_FILE_INDEX.md](UPSTREAM_FILE_INDEX.md): 1,540 files, including all 756 Kotlin files under the app source subtree. Only 12 files are fully content-reviewed and 43 partially reviewed in this pass; all remaining files are explicitly marked NOT_ANALYZED. Package counts are not equivalent to file-by-file analysis.
 
 ## Application source areas
 
@@ -74,7 +74,7 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 |---|---:|---|
 | chat | 189 | NOT_ANALYZED |
 | common | 38 | PARTIAL |
-| sessions | 25 | NOT_ANALYZED |
+| sessions | 25 | PARTIAL; list/search/paging/edit flow inspected |
 | settings | 23 | NOT_ANALYZED |
 | kanban | 21 | NOT_ANALYZED |
 | bots | 20 | NOT_ANALYZED |
@@ -120,3 +120,7 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | config | 6 | NOT_ANALYZED |
 | repository | 4 | NOT_ANALYZED |
 
+| `client/src/services/sessions/sessionService.ts` | `HermesApiService.kt`, `SessionMutationFence.kt` | Session list/search/messages/timeline/detail and revision-fenced mutations | IMPLEMENTED; unit-tested |
+| `shared/src/types/sessions.ts` | `SessionListResponse.kt`, `SessionMessagesResponse.kt`, session model files | Session REST DTOs and branch metadata | IMPLEMENTED; source review partial |
+| `shared/src/types/sessionBranchTree.ts` | `SessionListResponse.kt`, upstream branch-tree logic | Branch lineage and group recency ordering | IMPLEMENTED; unit-tested |
+| `client/src/features/sessions/SessionHistoryView.vue` | `SessionsScreen.kt`, `SessionsViewModel.kt` | Searchable history, archived filter, branch list, read-only transcript and fenced pin/archive/delete actions | IMPLEMENTATION_IN_PROGRESS |
