@@ -41,7 +41,7 @@ A full web-platform port of [Hermes Mobile](https://github.com/Hy4ri/hermes-mobi
 Requires Node.js 22+ and npm 10+.
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
