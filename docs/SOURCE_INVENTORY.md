@@ -2,16 +2,16 @@
 
 **Baseline:** `Hy4ri/hermes-mobile@d6ebc909c5fd7f76fe6224970bf4ac0415594e36`
 
-The upstream recursive tree contains 1,540 files. Of these, 756 are Kotlin files under `app/src/main/java/com/m57/hermescontrol/`. This inventory records the major implementation boundaries discovered during the initial pass. It is intentionally marked incomplete until every relevant source subtree and its dependencies have been traced.
+The upstream recursive tree contains 1,540 files. Of these, 756 are Kotlin files under `app/src/main/java/com/m57/hermescontrol/`. This inventory records the major implementation boundaries discovered during the initial pass. The full recursive path list is in [UPSTREAM_FILE_INDEX.md](UPSTREAM_FILE_INDEX.md): 1,540 files, including all 756 Kotlin files under the app source subtree. Only 12 files are fully content-reviewed and 22 partially reviewed in this pass; all remaining files are explicitly marked NOT_ANALYZED. Package counts are not equivalent to file-by-file analysis.
 
 ## Application source areas
 
 | Upstream area | Files | Responsibility | Target area | Status |
 |---|---:|---|---|---|
-| `ui/` | 439 | Compose screens, view models, screen components and presentation state | `client/src/features/` | ANALYZED at package level; file mapping ongoing |
-| `data/` | 230 | Configuration, persistence, models, HTTP, WebSocket, repositories, sessions, tunnels and updates | `shared/`, `server/src/`, `client/src/services/` | ANALYZED at package level; contract extraction ongoing |
-| `notification/` | 28 | Background connection, notification delivery, approvals and cron alerts | Browser notifications + server coordination where possible | BLOCKED pending capability mapping |
-| `theme/` | 18 | Theme presets, Material color mapping, semantic status colors, typography, spacing, shapes and motion | `client/src/themes/` | ANALYZED; token extraction ongoing |
+| `ui/` | 439 | Compose screens, view models, screen components and presentation state | `client/src/features/` | NOT_ANALYZED at file level; 33 UI subpackages inventoried |
+| `data/` | 230 | Configuration, persistence, models, HTTP, WebSocket, repositories, sessions, tunnels and updates | `shared/`, `server/src/`, `client/src/services/` | PARTIAL; selected networking/model files reviewed |
+| `notification/` | 28 | Background connection, notification delivery, approvals and cron alerts | Browser notifications + server coordination where possible | NOT_ANALYZED; platform differences documented |
+| `theme/` | 18 | Theme presets, Material color mapping, semantic status colors, typography, spacing, shapes and motion | `client/src/themes/` | PARTIAL; seven palette constructors extracted, supporting tokens partly reviewed |
 | `applock/` | 8 | App lock lifecycle, policy and persistence | Web session lock/security design | BLOCKED pending threat-model mapping |
 | `util/` | 7 | Formatting, bidi, locale and upload helpers | `shared/`, client utilities | ANALYZED at package level |
 | `shortcuts/` | 6 | Android launcher shortcuts and navigation | Browser/PWA equivalents where available | BLOCKED by platform differences |
@@ -60,3 +60,59 @@ A source file is not considered fully inventoried merely because it appears in t
 | `client/src/themes/palettes.ts` | `theme/presets/*Scheme.kt`, `PaletteTemplate.kt` | Seven exact presets and semantic color roles | IMPLEMENTED; contract and contrast tests |
 
 | `client/src/services/gateway/gatewaySocket.ts` | `data/ws/WsTransport.kt`, `HermesWsClient.kt` | Browser WebSocket and JSON-RPC lifecycle foundation | IMPLEMENTED; unit-tested; reconnect/replay pending |
+
+
+## UI subpackage inventory (439 files)
+
+The following 33 directories are present under `ui/`. Counts are source-file counts from the pinned recursive tree; the presence of a package does not imply that its screen behavior has been analyzed.
+
+| UI package | Files | Content review |
+|---|---:|---|
+| chat | 189 | NOT_ANALYZED |
+| common | 38 | PARTIAL |
+| sessions | 25 | NOT_ANALYZED |
+| settings | 23 | NOT_ANALYZED |
+| kanban | 21 | NOT_ANALYZED |
+| bots | 20 | NOT_ANALYZED |
+| system | 16 | NOT_ANALYZED |
+| skills | 14 | NOT_ANALYZED |
+| authlogin | 10 | PARTIAL |
+| mcp | 9 | NOT_ANALYZED |
+| channels | 7 | NOT_ANALYZED |
+| model | 6 | NOT_ANALYZED |
+| plugins | 6 | NOT_ANALYZED |
+| profiles | 5 | NOT_ANALYZED |
+| achievements | 4 | NOT_ANALYZED |
+| analytics | 4 | NOT_ANALYZED |
+| billing | 4 | NOT_ANALYZED |
+| toolsets | 4 | NOT_ANALYZED |
+| config | 3 | NOT_ANALYZED |
+| connectors | 3 | NOT_ANALYZED |
+| cron | 3 | NOT_ANALYZED |
+| projects | 3 | NOT_ANALYZED |
+| connect | 2 | NOT_ANALYZED |
+| files | 2 | NOT_ANALYZED |
+| gateway | 2 | PARTIAL |
+| keys | 2 | NOT_ANALYZED |
+| landing | 2 | NOT_ANALYZED |
+| localmodels | 2 | NOT_ANALYZED |
+| logs | 2 | NOT_ANALYZED |
+| memory | 2 | NOT_ANALYZED |
+| pairing | 2 | NOT_ANALYZED |
+| providers | 2 | NOT_ANALYZED |
+| webhooks | 2 | NOT_ANALYZED |
+
+## Data subpackage inventory (230 files)
+
+| Data package | Files | Content review |
+|---|---:|---|
+| model | 79 | PARTIAL |
+| ws | 64 | PARTIAL |
+| remote | 39 | PARTIAL |
+| local | 15 | NOT_ANALYZED |
+| session | 9 | NOT_ANALYZED |
+| tunnel | 7 | NOT_ANALYZED |
+| update | 7 | NOT_ANALYZED |
+| config | 6 | NOT_ANALYZED |
+| repository | 4 | NOT_ANALYZED |
+
