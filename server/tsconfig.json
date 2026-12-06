@@ -11,8 +11,11 @@
     "declaration": true,
     "outDir": "dist",
     "rootDir": "src",
-    "types": ["node"],
-    "composite": true
+    "types": [
+      "node"
+    ]
   },
-  "include": ["src/**/*.ts"]
+  "include": [
+    "src/**/*.ts"
+  ]
 }
