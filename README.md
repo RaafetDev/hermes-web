@@ -27,6 +27,7 @@ A full web-platform port of [Hermes Mobile](https://github.com/Hy4ri/hermes-mobi
 - [Source mapping](docs/SOURCE_MAPPING.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Deployment](docs/DEPLOYMENT.md)
+- [Attribution and licensing](docs/ATTRIBUTION.md)
 - [Protocols](docs/PROTOCOLS.md)
 - [REST API reference (183 operations)](docs/REST_API_REFERENCE.md)
 - [Gateway RPC method reference (265 methods)](docs/GATEWAY_METHODS.md)
