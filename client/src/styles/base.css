@@ -98,3 +98,5 @@ code, pre { font-family: var(--hermes-font-mono); }
 
 .gateway-details { display: grid; gap: 6px; margin-top: 14px; padding: 12px; border-radius: var(--hermes-shape-medium); background: var(--md-sys-color-surface-container-low); }
 .gateway-details p { margin: 0; font-size: 12px; }
+
+.auth-warning { margin: 12px 0 0; color: var(--hermes-status-warning); font-size: 12px; }
