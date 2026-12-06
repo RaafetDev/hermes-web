@@ -52,7 +52,7 @@ describe("chat attachment transport", () => {
     const upload = fetcher.mock.calls.find(([url]) => String(url).includes("upload-stream"));
     expect(upload).toBeDefined();
     const form = upload?.[1]?.body as FormData;
-    expect(form.get("path")).toBe(result.path);
+    expect(form.get("path")).toBe(`${result.cleanupPath}/report.pdf`);
     expect(form.get("overwrite")).toBe("false");
     expect(form.get("file")).toBeInstanceOf(File);
   });
