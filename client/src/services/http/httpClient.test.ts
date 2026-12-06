@@ -35,6 +35,22 @@ describe("HermesHttpClient", () => {
     expect(new Headers(fetcher.mock.calls[0]![1]?.headers).has("authorization")).toBe(false);
   });
 
+  it("rejects reserved custom headers instead of overriding authentication", () => {
+    expect(() => new HermesHttpClient({
+      endpoint: ServerEndpoint.parse("https://dashboard.test/"),
+      authentication: { mode: "token", accessToken: "secret" },
+      customHeaders: { Authorization: "Bearer override" }
+    })).toThrow("Header is managed by the app");
+  });
+
+  it("rejects WebSocket protocol headers from custom HTTP headers", () => {
+    expect(() => new HermesHttpClient({
+      endpoint: ServerEndpoint.parse("https://dashboard.test/"),
+      authentication: { mode: "cookie" },
+      customHeaders: { "Sec-WebSocket-Protocol": "custom" }
+    })).toThrow("Header is managed by the app");
+  });
+
   it("surfaces non-success responses without inventing their payload shape", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({ detail: "denied" }), {
       status: 403, statusText: "Forbidden", headers: { "content-type": "application/json" }
