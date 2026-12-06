@@ -36,4 +36,4 @@ The web port must map these exact source roles into CSS variables. Do not derive
 - `theme/presets/NordScheme.kt`
 - `theme/presets/GarnetScheme.kt`
 
-Exact per-slot extraction and contrast tests remain in progress. Do not label theme parity verified until every slot, mode fallback and status role is covered by tests and visual checks.
+The extracted palette data is committed in `client/src/themes/palettes.ts`. Each shipped mode contains 43 Material color slots and 13 Hermes status roles. The `resolvePalette` function reproduces the upstream missing-mode fallback. Contract tests cover the seven presets, role counts, AMOLED true-black surfaces and Default Light fallback. Pixel-level visual comparison, full contrast calculations and interaction verification remain in progress.
