@@ -1,0 +1,219 @@
+import { mobileGatewayMethods } from "./methods";
+import { classifyGatewayFrame, createJsonRpcRequest, type IncomingGatewayFrame, type JsonRpcError } from "./jsonRpc";
+import { ServerEndpoint } from "../network/serverEndpoint";
+
+export type GatewayConnectionStatus = "disconnected" | "connecting" | "open" | "ready" | "closed" | "error";
+export type WebSocketFactory = (url: string) => WebSocket;
+
+interface PendingRequest {
+  resolve: (result: unknown) => void;
+  reject: (error: Error) => void;
+  timeout: ReturnType<typeof setTimeout>;
+}
+
+export class GatewayRpcError extends Error {
+  constructor(readonly code: number, message: string, readonly data?: unknown) {
+    super(message);
+    this.name = "GatewayRpcError";
+  }
+}
+
+/**
+ * Direct browser WebSocket transport for the upstream /api/ws JSON-RPC gateway.
+ *
+ * This first transport deliberately does not auto-reconnect: gated sessions need
+ * a fresh server-minted ticket before each handshake, and replay semantics must
+ * be implemented before reconnect can safely be enabled.
+ */
+export class HermesGatewaySocket {
+  static readonly REQUEST_TIMEOUT_MS = 120_000;
+
+  private socket: WebSocket | null = null;
+  private readonly pending = new Map<string, PendingRequest>();
+  private gatewayReadyAnnounced = false;
+  private readonly socketFactory: WebSocketFactory;
+
+  status: GatewayConnectionStatus = "disconnected";
+  onStatus?: (status: GatewayConnectionStatus) => void;
+  onFrame?: (frame: IncomingGatewayFrame) => void;
+
+  constructor(socketFactory: WebSocketFactory = (url) => new WebSocket(url)) {
+    this.socketFactory = socketFactory;
+  }
+
+  connect(
+    endpoint: ServerEndpoint,
+    authParameter: "token" | "ticket",
+    credential: string
+  ): Promise<void> {
+    if (this.socket && this.socket.readyState !== WebSocket.CLOSED) {
+      return Promise.reject(new Error("Gateway socket is already active"));
+    }
+    if (!credential) return Promise.reject(new TypeError("Gateway credential is required"));
+
+    const url = endpoint.webSocketUrl(authParameter, credential);
+    this.gatewayReadyAnnounced = false;
+    this.setStatus("connecting");
+
+    return new Promise<void>((resolve, reject) => {
+      let settled = false;
+      let opened = false;
+      const socket = this.socketFactory(url);
+      this.socket = socket;
+
+      socket.onopen = () => {
+        opened = true;
+        settled = true;
+        this.setStatus("open");
+        resolve();
+      };
+
+      socket.onmessage = (event) => this.handleMessage(event.data);
+
+      socket.onerror = () => {
+        this.setStatus("error");
+        if (!settled) {
+          settled = true;
+          reject(new Error("WebSocket connection failed"));
+        }
+      };
+
+      socket.onclose = (event) => {
+        this.setStatus("closed");
+        this.rejectPending(new Error(`Gateway socket closed (${event.code})`));
+        if (!settled) {
+          settled = true;
+          reject(new Error(`Gateway socket closed before opening (${event.code})`));
+        }
+        if (!opened) this.socket = null;
+      };
+    });
+  }
+
+  sendRpc<T = unknown>(method: string, params: Record<string, unknown> = {}): Promise<T> {
+    const socket = this.socket;
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      return Promise.reject(new Error("Gateway socket is not open"));
+    }
+
+    const id = this.createRequestId();
+    const request = createJsonRpcRequest(id, method, params);
+
+    return new Promise<T>((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error(`Gateway request timed out: ${method}`));
+      }, HermesGatewaySocket.REQUEST_TIMEOUT_MS);
+
+      this.pending.set(id, {
+        resolve: (result) => resolve(result as T),
+        reject,
+        timeout
+      });
+
+      try {
+        socket.send(JSON.stringify(request));
+      } catch (error) {
+        clearTimeout(timeout);
+        this.pending.delete(id);
+        reject(error instanceof Error ? error : new Error("Could not send gateway request"));
+      }
+    });
+  }
+
+  respondToServerRequest(id: string, result: unknown): void {
+    this.sendRaw({ jsonrpc: "2.0", id, result });
+  }
+
+  rejectServerRequest(id: string, error: JsonRpcError): void {
+    this.sendRaw({ jsonrpc: "2.0", id, error });
+  }
+
+  disconnect(): void {
+    const socket = this.socket;
+    if (!socket) {
+      this.setStatus("disconnected");
+      return;
+    }
+    if (socket.readyState === WebSocket.CONNECTING || socket.readyState === WebSocket.OPEN) {
+      socket.close(1000, "Client closed");
+    } else {
+      this.socket = null;
+      this.rejectPending(new Error("Gateway socket disconnected"));
+      this.setStatus("disconnected");
+    }
+  }
+
+  private handleMessage(data: unknown): void {
+    if (typeof data !== "string") {
+      this.onFrame?.({ kind: "unknown", raw: data });
+      return;
+    }
+
+    let raw: unknown;
+    try {
+      raw = JSON.parse(data);
+    } catch {
+      this.onFrame?.({ kind: "unknown", raw: data });
+      return;
+    }
+
+    const frame = classifyGatewayFrame(raw);
+    if (frame.kind === "rpc-result" || frame.kind === "rpc-error") {
+      const pending = this.pending.get(frame.id);
+      if (pending) {
+        clearTimeout(pending.timeout);
+        this.pending.delete(frame.id);
+        if (frame.kind === "rpc-result") pending.resolve(frame.result);
+        else pending.reject(new GatewayRpcError(frame.error.code, frame.error.message, frame.error.data));
+      }
+    }
+
+    if (
+      frame.kind === "notification" &&
+      frame.method === "event" &&
+      frame.params.type === "gateway.ready" &&
+      !this.gatewayReadyAnnounced
+    ) {
+      this.gatewayReadyAnnounced = true;
+      this.setStatus("ready");
+      // Do not advertise server-request handling until the corresponding approval,
+      // secret, sudo and connection-request workflows have been ported.
+      void this.sendRpc(mobileGatewayMethods.CLIENT_CAPABILITIES, {
+        client: { name: "hermes-web", version: "0.1.0", kind: "webapp" }
+      }).catch(() => undefined);
+    }
+
+    this.onFrame?.(frame);
+  }
+
+  private sendRaw(frame: Record<string, unknown>): void {
+    const socket = this.socket;
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      throw new Error("Gateway socket is not open");
+    }
+    socket.send(JSON.stringify(frame));
+  }
+
+  private rejectPending(error: Error): void {
+    for (const pending of this.pending.values()) {
+      clearTimeout(pending.timeout);
+      pending.reject(error);
+    }
+    this.pending.clear();
+  }
+
+  private createRequestId(): string {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      return crypto.randomUUID();
+    }
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  }
+
+  private setStatus(status: GatewayConnectionStatus): void {
+    this.status = status;
+    this.onStatus?.(status);
+  }
+}
