@@ -8,9 +8,9 @@ No feature is marked implemented or verified in this initial commit. A screen ex
 
 | Feature area | Upstream source anchors | Web target | Status | Verification required |
 |---|---|---|---|---|
-| Authentication and connection | `ui/authlogin/*`, `ui/connect/*`, `data/remote/*` | `client/src/features/auth/` | ANALYZED | Auth flows, cookies/tokens, custom headers, TLS limits, errors |
+| Authentication and connection | `ui/authlogin/*`, `ui/connect/*`, `data/remote/*` | `client/src/features/auth/` and `client/src/services/network/` | IMPLEMENTATION_IN_PROGRESS | Auth flows, cookies/tokens, custom headers, TLS limits, errors |
 | Profiles and profile lock | `ui/profiles/*`, `profilelock/*`, `data/config/*` | `client/src/features/profiles/` | ANALYZED | Profile switching, scoping, lock enforcement |
-| Chat and streaming | `ui/chat/*`, `data/ws/*`, `data/local/ChatMessage*` | `client/src/features/chat/` | ANALYZED | Stream ordering, tool events, cancellation, recovery, attachments |
+| Chat and streaming | `ui/chat/*`, `data/ws/*`, `data/local/ChatMessage*` | `client/src/features/chat/` and `client/src/services/gateway/` | IMPLEMENTATION_IN_PROGRESS | Stream ordering, tool events, cancellation, recovery, attachments |
 | Session history and search | `ui/sessions/*`, `data/session/*`, `data/model/Session*` | `client/src/features/sessions/` | ANALYZED | Pagination, search, mutations, archive/pin/read, live status |
 | Models and providers | `ui/model/*`, `ui/providers/*`, `ui/localmodels/*` | `client/src/features/models/` | ANALYZED | Options, assignments, provider usage and local-model actions |
 | Cron jobs | `ui/cron/*`, `notification/Cron*` | `client/src/features/cron/` | ANALYZED | CRUD, pause/resume, trigger/cancel, result semantics |
