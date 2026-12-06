@@ -33,3 +33,5 @@ These modules are protocol foundations only. They do not yet constitute a comple
 
 | `client/src/features/auth/authService.ts` | `ui/authlogin/GatewayAuth.kt`, `AuthProviders.kt`, `AuthLoginViewModel.kt`, `data/remote/NativeLogin.kt` | Status/provider probe, token extraction, token validation, password login and WS-ticket minting | Unit tests; browser PKCE intentionally blocked |
 | `client/src/App.vue` | `ui/authlogin/*`, `theme/*` | Dashboard endpoint/auth-mode form and theme settings | CI typecheck/build; browser integration test pending |
+
+| `client/src/services/gateway/gatewaySocket.ts` | `data/ws/WsTransport.kt`, `HermesWsClient.kt`, `EventParser.kt` | Direct browser WebSocket, JSON-RPC correlation, 120-second RPC timeout and gateway.ready identity hello | Unit tests; reconnect/replay intentionally pending |
