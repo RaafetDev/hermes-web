@@ -102,7 +102,7 @@ describe("Hermes dashboard authentication flow", () => {
 
   it("uses the same cookie-backed client for password login and ticket minting", async () => {
     const fetcher = vi.fn<typeof fetch>()
-      .mockResolvedValueOnce(new Response("", { status: 204 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ ticket: "signed-ticket", ttl_seconds: 60 }), {
         status: 200, headers: { "content-type": "application/json" }
       }));
