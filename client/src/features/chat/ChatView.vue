@@ -453,6 +453,9 @@ async function sendMessage(): Promise<void> {
       case "interrupt":
         await interrupt();
         return;
+      case "stop":
+        await stopSessionAndProcesses();
+        return;
       case "new-session":
         startNewChat();
         return;
@@ -491,6 +494,21 @@ async function interrupt(): Promise<void> {
     await props.socket.sendRpc("session.interrupt", { session_id: runtimeSessionId.value });
   } catch (error) {
     errorMessage.value = errorText(error);
+  }
+}
+
+async function stopSessionAndProcesses(): Promise<void> {
+  await interrupt();
+  try {
+    const result = await props.socket.sendRpc<Record<string, unknown>>("process.stop", {});
+    const killed = typeof result.killed === "number" && Number.isFinite(result.killed)
+      ? Math.max(0, Math.floor(result.killed))
+      : 0;
+    addLocalAssistantMessage(killed > 0
+      ? `Stopped ${killed} background process${killed === 1 ? "" : "es"}.`
+      : "No background processes to stop.");
+  } catch (error) {
+    addLocalAssistantMessage("Could not stop background processes: " + errorText(error));
   }
 }
 function attachSocket(socket: HermesGatewaySocket): void {
