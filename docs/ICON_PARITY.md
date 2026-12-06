@@ -1,0 +1,74 @@
+# Original icon parity
+
+## Source of truth
+
+All icon geometry must come from the pinned Android source:
+
+- Repository: `Hy4ri/hermes-mobile`
+- Baseline: `d6ebc909c5fd7f76fe6224970bf4ac0415594e36`
+- Navigation registry: `app/src/main/java/com/m57/hermescontrol/ScreenRegistry.kt`
+- Custom Memory icon: `app/src/main/java/com/m57/hermescontrol/ui/common/NeurologyIcon.kt`
+- Launcher icon layers:
+  - `app/src/main/res/drawable/ic_launcher_background.xml`
+  - `app/src/main/res/drawable/ic_launcher_foreground.xml`
+  - `app/src/main/res/drawable/ic_launcher_monochrome.xml`
+  - `app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml`
+
+## Non-negotiable rule
+
+Do not substitute Lucide, Unicode glyphs, emoji, arbitrary SVGs, or visually similar icons for upstream icons. A web icon is accepted only when its vector path and fill/outline variant match the corresponding upstream icon. Mirrored icons must preserve the source's RTL behavior. Size, stroke/fill, optical alignment, tinting, content description, and interaction state must also be mapped.
+
+## Implemented in this change
+
+`client/public/hermes-icon.svg` is a web SVG port of the Android adaptive launcher icon layers. It preserves the source 108×108 viewport, background gradient, foreground path geometry, source colors, and transform. The app shell brand mark and browser favicon use this same asset.
+
+Source values:
+- Background gradient: `#252B2D` to `#0F1416`
+- Foreground main glyph: `#DEE3E5`
+- Wing accent: `#80D5D2`
+- Viewport: `108 × 108`
+
+## Navigation icon manifest
+
+The source registry defines these icons. The web port must bundle matching Material Icons Extended vector paths (not merely icons with similar names):
+
+| Screen | Android source icon |
+|---|---|
+| Chat | `Icons.AutoMirrored.Filled.Chat` |
+| History | `Icons.Filled.History` |
+| Projects | `Icons.Filled.Workspaces` |
+| Profiles | `Icons.Filled.AccountCircle` |
+| Bots | `Icons.Filled.SmartToy` |
+| Cron jobs | `Icons.Filled.Schedule` |
+| Webhooks | `Icons.Filled.Webhook` |
+| Kanban | `Icons.Filled.ViewKanban` |
+| Skills | `Icons.Filled.Inventory2` |
+| Toolsets | `Icons.Filled.Build` |
+| Plugins | `Icons.Filled.Extension` |
+| Configuration | `Icons.Filled.Code` |
+| Connectors | `Icons.Filled.Power` |
+| Memory | Custom `NeurologyIcon` vector |
+| Models | `Icons.Filled.Psychology` |
+| Local models | `Icons.Filled.Memory` |
+| Pairing | `Icons.Filled.Devices` |
+| Keys | `Icons.Filled.Key` |
+| Channels | `Icons.Filled.Sensors` |
+| Providers | `Icons.Filled.Cloud` |
+| Gateway | `Icons.Filled.Bolt` |
+| System | `Icons.Filled.Dns` |
+| Logs | `Icons.Filled.HistoryEdu` |
+| Analytics | `Icons.Filled.BarChart` |
+| Billing | `Icons.Filled.AccountBalanceWallet` |
+| Files | `Icons.Filled.Folder` |
+| Achievements | `Icons.Filled.EmojiEvents` |
+| Settings | `Icons.Filled.Settings` |
+
+This manifest is not a claim that the corresponding web screens are implemented. It is the exact source icon inventory to use as those screens are ported.
+
+## Verification required
+
+- Compare every web path against the exact Android Material Icons Extended artifact version and custom vector path.
+- Verify filled/outlined/auto-mirrored variants and RTL rendering.
+- Verify icon dimensions, baseline alignment, tint roles, disabled/selected states, tooltips, and accessible labels.
+- Capture visual regression screenshots at the same logical size and theme as Android.
+- Do not mark icon parity VERIFIED until the full screen-level icon inventory has been checked.
