@@ -87,6 +87,11 @@
   --md-sys-color-on-surface: #DEE3E5;
   --md-sys-color-surface-container: #1B2022;
   --md-sys-color-outline: #889294;
+  /* Default dark fallback; applyTheme replaces these from the selected source palette. */
+  --md-sys-color-error: #FFB4AB;
+  --md-sys-color-on-error: #0F1416;
+  --md-sys-color-error-container: #252B2D;
+  --md-sys-color-on-error-container: #FFB4AB;
   --hermes-status-success: #81D692;
   --hermes-status-warning: #ECC248;
   --hermes-status-error: #FFB4AB;
