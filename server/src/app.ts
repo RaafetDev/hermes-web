@@ -2,6 +2,7 @@ import compression from "compression";
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
+import { fileURLToPath } from "node:url";
 
 export const app = express();
 
@@ -49,6 +50,24 @@ app.get("/api/health", (_request, response) => {
     version: process.env.npm_package_version ?? "0.1.0"
   });
 });
+
+if (process.env.SERVE_CLIENT === "true") {
+  const clientDist = fileURLToPath(new URL("../../client/dist/", import.meta.url));
+  app.use(express.static(clientDist, {
+    index: false,
+    fallthrough: true,
+    maxAge: "1y",
+    immutable: true
+  }));
+  app.use((request, response, next) => {
+    if (request.method !== "GET" || request.path.startsWith("/api/") || !request.accepts("html")) {
+      next();
+      return;
+    }
+    response.setHeader("Cache-Control", "no-cache");
+    response.sendFile(fileURLToPath(new URL("../../client/dist/index.html", import.meta.url)));
+  });
+}
 
 app.use((_request, response) => {
   response.status(404).json({ error: { code: "NOT_FOUND", message: "Route not found" } });
