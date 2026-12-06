@@ -58,7 +58,7 @@ describe("chat attachment transport", () => {
   });
 
   it("deletes temporary staging directories using the managed-files DELETE contract", async () => {
-    const fetcher = vi.fn(async () => new Response(JSON.stringify({ ok: true }), {
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({ ok: true }), {
       status: 200, headers: { "Content-Type": "application/json" }
     }));
     const service = new HermesSessionService({
