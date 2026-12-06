@@ -53,3 +53,14 @@ Use explicit owners for:
 - per-feature server data.
 
 Do not duplicate event processing. Reconnect and replay behavior must be based on the upstream transport/replay contract, not a generic retry loop.
+
+
+## Current transport implementation boundary
+
+The initial client now contains a source-derived endpoint parser, an HTTP transport that preserves token-vs-cookie authentication, authentication probing/password login, and JSON-RPC frame classification. The Vue screen can probe a dashboard and validate token/password credentials. A successful password login mints the upstream WebSocket ticket; a successful token login validates against `GET api/sessions`.
+
+This is **not yet a live gateway connection**. The credential/ticket is held in memory for the next implementation phase. No access token, password or ticket is written to localStorage.
+
+Direct browser HTTP requires the Hermes dashboard to permit the web origin through its CORS policy and, for cookie mode, credentialed CORS. A browser cannot set arbitrary WebSocket handshake headers, so custom-header parity requires a carefully scoped Node gateway transport. The current Node process only exposes its own health route; it is not a Hermes reverse proxy.
+
+The native OAuth flow is also not yet ported: upstream `auth/native/authorize` requires a loopback callback URI at `127.0.0.1:<ephemeral-port>`. A browser page cannot bind that listener. Do not substitute a different redirect URI unless the upstream gateway contract explicitly supports it.
