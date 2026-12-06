@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import { parseGatewayEvent, segmentStampOf } from "./eventParser";
 
 describe("upstream gateway event parser", () => {
+  it("captures the session-authority capability from gateway.ready", () => {
+    expect(parseGatewayEvent({ type: "gateway.ready", payload: { epoch: "e1", session_authority: true } }))
+      .toMatchObject({ type: "gateway.ready", epoch: "e1", sessionAuthority: true });
+  });
+
   it("prefers envelope session_id and preserves sequence and message segment identity", () => {
     const event = parseGatewayEvent({
       type: "message.delta",
@@ -63,10 +68,12 @@ describe("upstream gateway event parser", () => {
         text: "final",
         reasoning: "trace",
         completion_id: "completion-1",
+        turn_id: "turn-1",
         paused: true,
         admission_id: "admission-1"
       }
     })).toMatchObject({
+      turnId: "turn-1",
       text: "final",
       reasoning: "trace",
       completionId: "completion-1",

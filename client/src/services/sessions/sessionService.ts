@@ -99,11 +99,74 @@ function createRequestId(): string {
   return crypto.randomUUID();
 }
 
+
+export interface StagedChatAttachment {
+  path: string;
+  cleanupPath: string | null;
+  mimeType?: string;
+}
+
+/** Keep an uploaded name to one safe managed-files path segment. */
+export function sanitizeChatAttachmentName(name: string): string {
+  const value = name.split(/[\\/]/).pop()?.replace(/[\x00-\x1f]/g, "_").trim() ?? "";
+  return !value || value === "." || value === ".." ? "attachment" : value;
+}
+
+async function fileDataUrl(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  }
+  return `data:${file.type || "application/octet-stream"};base64,${btoa(binary)}`;
+}
+
 export class HermesSessionService {
   private readonly client: HermesHttpClient;
 
   constructor(options: SessionServiceOptions) {
     this.client = new HermesHttpClient(options);
+  }
+
+  /** Upload using the same gateway routes as Android's ChatAttachmentStager. */
+  async stageChatAttachment(file: File, profile?: string | null): Promise<StagedChatAttachment> {
+    if (file.type.toLowerCase().startsWith("image/")) {
+      const dataUrl = await fileDataUrl(file);
+      const response = await this.client.request<{ ok?: boolean; path?: string; mime_type?: string | null }>(
+        withQuery("api/chat/image-upload", { profile }),
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ data_url: dataUrl, filename: file.name }) }
+      );
+      if (response.ok === false || typeof response.path !== "string" || !response.path.trim()) {
+        throw new Error("Gateway did not return a usable image attachment path");
+      }
+      return { path: response.path, cleanupPath: null, mimeType: response.mime_type ?? file.type };
+    }
+    const listing = await this.client.request<{ path?: string; locked_root?: string | null }>("api/files");
+    const root = (listing.locked_root || listing.path || "").trim().replace(/[\\/]+$/, "");
+    if (!root) throw new Error("Gateway managed-files root is unavailable");
+    if (typeof crypto === "undefined" || typeof crypto.randomUUID !== "function") {
+      throw new Error("Secure upload IDs require Web Crypto");
+    }
+    const directory = `${root}/.hermes-mobile-uploads/${crypto.randomUUID()}`;
+    const filename = sanitizeChatAttachmentName(file.name);
+    const target = `${directory}/${filename}`;
+    const form = new FormData();
+    form.append("path", target);
+    form.append("overwrite", "false");
+    form.append("file", file, filename);
+    const response = await this.client.request<{ path?: string | null; entry?: { path?: string | null } | null }>(
+      "api/files/upload-stream", { method: "POST", body: form }
+    );
+    return { path: response.entry?.path || response.path || target, cleanupPath: directory };
+  }
+
+  /** Best-effort removal of a temporary managed-files staging directory. */
+  deleteStagedChatAttachment(path: string): Promise<unknown> {
+    return this.client.request("api/files", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path, recursive: true })
+    });
   }
 
   getSessions(query: SessionListQuery = {}): Promise<SessionListResponse> {

@@ -63,6 +63,7 @@ A source file is not considered fully inventoried merely because it appears in t
 
 | `client/src/services/gateway/gatewaySocket.ts` | `data/ws/WsTransport.kt`, `HermesWsClient.kt` | Browser WebSocket and JSON-RPC lifecycle foundation | IMPLEMENTED; unit-tested; reconnect/replay pending |
 | `client/src/features/auth/authService.ts` | `ui/authlogin/GatewayAuth.kt`, `AuthProviders.kt`, `AuthLoginViewModel.kt` | Auth discovery, token validation, password login and ticket minting | IMPLEMENTED; unit-tested |
+| `client/src/features/chat/ChatView.vue`, `slashCommands.ts` | `ui/chat/ChatViewModel.kt`, `SlashCommandDispatcher.kt`, `SessionPrompt.kt`, `ChatStreamingController.kt` | Session selection/resume, draft creation, prompt submission, queued sends, interrupt, reasoning/tool stream display, stream-gap transcript refresh, manual socket reattachment, local slash routing, generic `slash.exec`/`command.dispatch`, browser file/image selection, `image.attach_bytes`, `image.attach`, `file.attach`, gateway image upload and managed-file staging | IMPLEMENTATION_IN_PROGRESS; basic file/image attachments now follow the pinned Android RPC and REST contracts; queue management remains informational only; `/fork`, `/model`, `/reasoning`, `/update`, `/btw`, `/undo`, `/compress`, approvals, event replay, rich Markdown/media rendering and attachment transcript hydration remain pending |
 | `shared/src/schemas/gateway.openrpc.json` | `app/src/test/resources/gateway-contract/openrpc.json` | Pinned OpenRPC 1.3.2 contract | VENDORED; contract count check |
 
 

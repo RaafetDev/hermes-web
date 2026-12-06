@@ -60,9 +60,10 @@ describe("HermesGatewaySocket", () => {
     const opening = client.connect(ServerEndpoint.parse("https://dashboard.test/"), "ticket", "ticket-value");
     fake.open();
     await opening;
-    fake.receive({ method: "event", params: { type: "gateway.ready", payload: {} } });
+    fake.receive({ method: "event", params: { type: "gateway.ready", payload: { session_authority: true } } });
 
     expect(client.status).toBe("ready");
+    expect(client.sessionAuthority).toBe(true);
     const hello = JSON.parse(fake.sent[0]!);
     expect(hello.method).toBe("client.capabilities");
     expect(hello.params).toEqual({ client: { name: "hermes-web", version: "0.1.0", kind: "webapp" } });
