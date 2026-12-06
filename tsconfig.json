@@ -1,7 +1,8 @@
 {
-  "files": [],
-  "references": [
-    { "path": "./client/tsconfig.json" },
-    { "path": "./server/tsconfig.json" }
-  ]
+  "compilerOptions": {
+    "target": "ES2022",
+    "strict": true,
+    "skipLibCheck": true
+  },
+  "files": []
 }
