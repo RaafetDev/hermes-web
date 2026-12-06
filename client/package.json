@@ -12,7 +12,8 @@
   "dependencies": {
     "pinia": "3.0.1",
     "vue": "3.5.47",
-    "vue-router": "4.5.0"
+    "vue-router": "4.5.0",
+    "@hermes-web/shared": "0.1.0"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "5.2.1",
