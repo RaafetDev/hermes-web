@@ -35,6 +35,7 @@ const username = ref("");
 const password = ref("");
 const authMessage = ref("");
 const authError = ref("");
+const transportWarning = ref("");
 const authState = ref<"idle" | "probing" | "ready" | "connecting" | "authenticated" | "error">("idle");
 const gatewayCredential = ref<AuthenticatedGatewayCredential | null>(null);
 const gatewayStatus = ref<GatewayConnectionStatus>("disconnected");
@@ -93,6 +94,7 @@ watch(serverUrl, () => {
   authState.value = "idle";
   authMessage.value = "";
   authError.value = "";
+  transportWarning.value = "";
 });
 
 async function probeServer(): Promise<void> {
@@ -107,6 +109,7 @@ async function probeServer(): Promise<void> {
   authError.value = "";
   try {
     const endpoint = ServerEndpoint.parseForBuild(serverUrl.value);
+    transportWarning.value = endpoint.securityWarning ?? "";
     const info = await probeGatewayAuth({ endpoint });
     if (!info) throw new Error("The dashboard did not return a supported authentication status.");
     authInfo.value = info;
@@ -323,6 +326,7 @@ onUnmounted(() => {
             </form>
 
             <p v-if="authMessage" class="auth-message">{{ authMessage }}</p>
+            <p v-if="transportWarning" class="auth-warning">{{ transportWarning }}</p>
             <p v-if="authError" class="auth-error" role="alert">{{ authError }}</p>
 
             <div v-if="gatewayCredential" class="gateway-details">
