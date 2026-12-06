@@ -334,9 +334,8 @@ onMounted(() => void loadSessions(true));
             :key="item.session.id"
             class="session-row"
             :class="{ 'session-row-selected': selectedSession?.id === item.session.id }"
-            @click="openTranscript(item.session)"
           >
-            <div class="session-row-content" :style="{ paddingInlineStart: (item.depth * 16) + 'px' }">
+            <button class="session-open-button" type="button" :aria-label="'Open session: ' + item.displayTitle" :style="{ paddingInlineStart: (item.depth * 16) + 'px' }" @click="openTranscript(item.session)">
               <div class="session-title-line">
                 <span v-if="item.branchStem" class="session-branch">{{ item.branchStem }}</span>
                 <strong>{{ item.displayTitle }}</strong>
@@ -349,8 +348,8 @@ onMounted(() => void loadSessions(true));
                 <span v-if="item.session.message_count !== undefined && item.session.message_count !== null">{{ item.session.message_count }} messages</span>
                 <span>{{ formatEpochSeconds(item.session.last_active ?? item.session.started_at) }}</span>
               </div>
-            </div>
-            <div v-if="!isSearchMode" class="session-actions" @click.stop>
+            </button>
+            <div v-if="!isSearchMode" class="session-actions">
               <button class="icon-control" type="button" :disabled="busySessionId === item.session.id" :aria-label="parseLenientNullableBoolean(item.session.pinned) ? 'Unpin session' : 'Pin session'" @click="togglePinned(item.session)">
                 {{ parseLenientNullableBoolean(item.session.pinned) ? "★" : "☆" }}
               </button>
@@ -423,7 +422,7 @@ onMounted(() => void loadSessions(true));
 .session-list { display: grid; gap: 7px; }
 .session-row { display: flex; align-items: center; gap: 10px; padding: 11px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--hermes-shape-medium); cursor: pointer; }
 .session-row-selected { background: var(--md-sys-color-surface-container-high); border-color: var(--md-sys-color-primary); }
-.session-row-content { min-width: 0; flex: 1; }
+.session-open-button { display: block; min-width: 0; flex: 1; width: 100%; border: 0; padding: 0; background: transparent; color: inherit; text-align: start; font: inherit; cursor: pointer; }
 .session-title-line { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
 .session-title-line strong { min-width: 0; overflow-wrap: anywhere; }
 .session-branch { color: var(--md-sys-color-outline); font-family: monospace; }
