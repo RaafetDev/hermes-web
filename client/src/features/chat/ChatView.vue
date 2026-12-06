@@ -39,6 +39,7 @@ const loadingSessions = ref(false);
 const loadingTranscript = ref(false);
 const isSending = ref(false);
 const isStreaming = ref(false);
+const isResumingSession = ref(false);
 const errorMessage = ref("");
 const messageScroller = ref<HTMLDivElement | null>(null);
 const activeTurnId = ref<string | null>(null);
@@ -55,7 +56,8 @@ const activeTitle = computed(() =>
   || (selectedSessionId.value ? selectedSessionId.value : "New conversation")
 );
 const canSend = computed(() =>
-  composer.value.trim().length > 0 && !isSending.value && !loadingTranscript.value && props.socket.status === "ready"
+  composer.value.trim().length > 0 && !isSending.value && !loadingTranscript.value && !isResumingSession.value &&
+  (!selectedSessionId.value || runtimeSessionId.value !== null) && props.socket.status === "ready"
 );
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -130,6 +132,7 @@ async function openSession(session: SessionInfo): Promise<void> {
   if (isSending.value || loadingTranscript.value || selectedSessionId.value === session.id) return;
   errorMessage.value = "";
   loadingTranscript.value = true;
+  isResumingSession.value = true;
   messages.value = [];
   selectedSessionId.value = null;
   runtimeSessionId.value = null;
@@ -149,6 +152,7 @@ async function openSession(session: SessionInfo): Promise<void> {
     errorMessage.value = errorText(error);
   } finally {
     loadingTranscript.value = false;
+    isResumingSession.value = false;
   }
 }
 function startNewChat(): void {
@@ -160,6 +164,7 @@ function startNewChat(): void {
   activeTurnId.value = null;
   isStreaming.value = false;
   isSending.value = false;
+  isResumingSession.value = false;
   errorMessage.value = "";
   streamGate.reset();
 }
@@ -203,7 +208,38 @@ function findToolMessage(toolId: string | null, name: string | null): ChatMessag
   );
 }
 
+async function resumeSelectedSession(socket: HermesGatewaySocket): Promise<void> {
+  const storedSessionId = selectedSessionId.value;
+  if (!storedSessionId) return;
+
+  isResumingSession.value = true;
+  try {
+    const result = await socket.sendRpc<Record<string, unknown>>("session.resume", {
+      session_id: storedSessionId,
+      source: "desktop",
+      omit_messages: true
+    });
+    const runtimeId = stringValue(result.session_id)?.trim();
+    if (!runtimeId) throw new Error("The gateway did not return a runtime session ID.");
+    if (socket !== props.socket || storedSessionId !== selectedSessionId.value) return;
+    runtimeSessionId.value = runtimeId;
+  } catch (error) {
+    if (socket === props.socket && storedSessionId === selectedSessionId.value) {
+      runtimeSessionId.value = null;
+      errorMessage.value = "Could not reattach the active conversation: " + errorText(error);
+    }
+  } finally {
+    if (socket === props.socket && storedSessionId === selectedSessionId.value) {
+      isResumingSession.value = false;
+    }
+  }
+}
+
 function handleGatewayEvent(event: ParsedGatewayEvent): void {
+  if (event.type === "gateway.ready") {
+    if (selectedSessionId.value) void resumeSelectedSession(props.socket);
+    return;
+  }
   if (event.type === "session.updated") {
     void loadSessions();
     return;
@@ -369,6 +405,14 @@ async function interrupt(): Promise<void> {
 function attachSocket(socket: HermesGatewaySocket): void {
   if (boundSocket && boundSocket.onEvent === handleGatewayEvent) boundSocket.onEvent = undefined;
   boundSocket = socket;
+  if (selectedSessionId.value) {
+    // A replacement socket has no runtime attachment yet. Keep the transcript,
+    // but prevent sends until gateway.ready lets us resume the stored session.
+    runtimeSessionId.value = null;
+    isResumingSession.value = true;
+  } else {
+    isResumingSession.value = false;
+  }
   socket.onEvent = handleGatewayEvent;
 }
 
