@@ -26,6 +26,7 @@ The upstream implementation uses Material 3 Expressive with explicit existing pa
 - Theme preference: System, Light, Dark.
 - AMOLED is dark-only. If Light is selected, the original resolver falls back to the Default light palette.
 - Status colors are brand-defined semantic colors and remain independent of Android Dynamic Color.
+- Material `error`, `on-error`, `error-container` and `on-error-container` CSS roles are aliases of the selected palette's Hermes `status.error`, `status.onError`, `status.errorContainer` and `status.onErrorContainer` values, matching `PaletteTemplate.kt`'s derivation. The mapping is covered by `applyTheme.test.ts`.
 - Spacing implementation values: xs 2dp, sm 6dp, md 12dp, lg 18dp, xl 24dp, xxl 36dp. The comments contain an older inconsistent scale; the actual declarations are authoritative.
 - Shape radii: extra-small 4dp, small 8dp, medium 12dp, large 16dp, extra-large 28dp.
 - Typography is fully extracted from Type.kt: 15 Material roles, each with its exact source font size, line height, weight and letter spacing. Android FontFamily.Default maps to the browser's native system UI font stack; code/logs use a monospace stack.
