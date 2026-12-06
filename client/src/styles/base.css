@@ -95,3 +95,6 @@ code, pre { font-family: var(--hermes-font-mono); }
 @media (prefers-reduced-motion: reduce) {
   .primary-button { transition: none; }
 }
+
+.gateway-details { display: grid; gap: 6px; margin-top: 14px; padding: 12px; border-radius: var(--hermes-shape-medium); background: var(--md-sys-color-surface-container-low); }
+.gateway-details p { margin: 0; font-size: 12px; }
