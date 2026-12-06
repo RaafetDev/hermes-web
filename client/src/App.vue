@@ -6,11 +6,14 @@ import {
   connectWithPassword,
   connectWithToken,
   deriveAuthMode,
+  mintWebSocketTicket,
   probeGatewayAuth,
   type AuthenticatedGatewayCredential,
   type GatewayAuthInfo
 } from "./features/auth/authService";
 import { DEFAULT_BASE_URL, ServerEndpoint } from "./services/network/serverEndpoint";
+import { HermesGatewaySocket, type GatewayConnectionStatus } from "./services/gateway/gatewaySocket";
+import type { IncomingGatewayFrame } from "./services/gateway/jsonRpc";
 
 const storedTheme = localStorage.getItem("hermes-theme");
 const storedMode = localStorage.getItem("hermes-mode");
@@ -34,6 +37,12 @@ const authMessage = ref("");
 const authError = ref("");
 const authState = ref<"idle" | "probing" | "ready" | "connecting" | "authenticated" | "error">("idle");
 const gatewayCredential = ref<AuthenticatedGatewayCredential | null>(null);
+const gatewayStatus = ref<GatewayConnectionStatus>("disconnected");
+const gatewayEventCount = ref(0);
+const serverRequestCount = ref(0);
+const lastGatewayEvent = ref("");
+let gatewaySocket: HermesGatewaySocket | null = null;
+
 const authMode = computed(() => authInfo.value ? deriveAuthMode(authInfo.value, selectedProvider.value) : null);
 const canValidateCredentials = computed(() => {
   if (authState.value !== "ready") return false;
@@ -41,14 +50,21 @@ const canValidateCredentials = computed(() => {
   if (authMode.value === "password") return username.value.trim().length > 0 && password.value.length > 0;
   return false;
 });
-const connectionLabel = computed(() => ({
-  idle: "Not connected",
-  probing: "Checking dashboard",
-  ready: "Ready to authenticate",
-  connecting: "Authenticating",
-  authenticated: "Authenticated · gateway pending",
-  error: "Connection error"
-})[authState.value]);
+const connectionLabel = computed(() => {
+  if (gatewayStatus.value === "ready") return "Gateway ready";
+  if (gatewayStatus.value === "open") return "WebSocket open";
+  if (gatewayStatus.value === "connecting") return "Opening gateway";
+  if (gatewayStatus.value === "error") return "Gateway error";
+  if (gatewayStatus.value === "closed") return "Gateway closed";
+  return ({
+    idle: "Not connected",
+    probing: "Checking dashboard",
+    ready: "Ready to authenticate",
+    connecting: "Authenticating",
+    authenticated: "Authenticated",
+    error: "Connection error"
+  })[authState.value];
+});
 
 watch([theme, resolvedMode], ([nextTheme, nextMode]) => {
   applyTheme(nextTheme, nextMode);
@@ -60,6 +76,9 @@ watch(direction, (value) => {
   localStorage.setItem("hermes-direction", value);
 }, { immediate: true });
 watch(serverUrl, () => {
+  gatewaySocket?.disconnect();
+  gatewaySocket = null;
+  gatewayStatus.value = "disconnected";
   authInfo.value = null;
   gatewayCredential.value = null;
   authState.value = "idle";
@@ -68,6 +87,12 @@ watch(serverUrl, () => {
 });
 
 async function probeServer(): Promise<void> {
+  gatewaySocket?.disconnect();
+  gatewaySocket = null;
+  gatewayStatus.value = "disconnected";
+  gatewayEventCount.value = 0;
+  serverRequestCount.value = 0;
+  lastGatewayEvent.value = "";
   authState.value = "probing";
   authInfo.value = null;
   gatewayCredential.value = null;
@@ -88,6 +113,55 @@ async function probeServer(): Promise<void> {
     authState.value = "error";
     authError.value = error instanceof Error ? error.message : "Could not reach the Hermes dashboard.";
   }
+}
+
+async function attachGateway(refreshTicket: boolean): Promise<void> {
+  if (!gatewayCredential.value) throw new Error("No authenticated gateway credential is available.");
+  const endpoint = ServerEndpoint.parseForBuild(serverUrl.value);
+  let credential = gatewayCredential.value;
+
+  if (refreshTicket && credential.mode === "password") {
+    const ticket = await mintWebSocketTicket(endpoint);
+    credential = {
+      ...credential,
+      credential: ticket.ticket,
+      ...(ticket.ttlSeconds === undefined ? {} : { ticketTtlSeconds: ticket.ttlSeconds })
+    };
+    gatewayCredential.value = credential;
+  }
+
+  gatewaySocket?.disconnect();
+  const socket = new HermesGatewaySocket();
+  gatewaySocket = socket;
+  gatewayStatus.value = "connecting";
+  socket.onStatus = (status) => { gatewayStatus.value = status; };
+  socket.onFrame = (frame: IncomingGatewayFrame) => {
+    if (frame.kind === "notification") {
+      gatewayEventCount.value += 1;
+      if (frame.method === "event" && typeof frame.params.type === "string") {
+        lastGatewayEvent.value = frame.params.type;
+      }
+    } else if (frame.kind === "server-request") {
+      serverRequestCount.value += 1;
+    }
+  };
+
+  await socket.connect(endpoint, credential.authParameter, credential.credential);
+}
+
+async function retryGateway(): Promise<void> {
+  authError.value = "";
+  try {
+    await attachGateway(true);
+    authMessage.value = "Gateway transport reopened. Automatic reconnect and event replay are not implemented yet.";
+  } catch (error) {
+    gatewayStatus.value = "error";
+    authError.value = error instanceof Error ? error.message : "Could not reopen the gateway socket.";
+  }
+}
+
+function disconnectGateway(): void {
+  gatewaySocket?.disconnect();
 }
 
 async function validateCredentials(): Promise<void> {
@@ -115,7 +189,14 @@ async function validateCredentials(): Promise<void> {
     gatewayCredential.value = credential;
     password.value = "";
     authState.value = "authenticated";
-    authMessage.value = "Authentication succeeded. The WebSocket gateway session is not attached yet; chat and live events remain unavailable.";
+    try {
+      await attachGateway(false);
+      authMessage.value = "WebSocket transport opened. Waiting for gateway.ready; chat event replay and feature event handling are still in progress.";
+    } catch (gatewayError) {
+      gatewayStatus.value = "error";
+      authMessage.value = "Dashboard authentication succeeded, but the WebSocket handshake failed.";
+      authError.value = gatewayError instanceof Error ? gatewayError.message : "Gateway connection failed.";
+    }
   } catch (error) {
     authState.value = "ready";
     authError.value = error instanceof Error ? error.message : "Authentication failed.";
@@ -123,7 +204,10 @@ async function validateCredentials(): Promise<void> {
 }
 
 onMounted(() => media.addEventListener("change", updateSystemMode));
-onUnmounted(() => media.removeEventListener("change", updateSystemMode));
+onUnmounted(() => {
+  media.removeEventListener("change", updateSystemMode);
+  gatewaySocket?.disconnect();
+});
 </script>
 
 <template>
@@ -140,7 +224,7 @@ onUnmounted(() => media.removeEventListener("change", updateSystemMode));
       <header class="topbar">
         <div class="topbar-title">Overview</div>
         <div class="control-row">
-          <span class="muted"><span class="status-dot" :class="{ 'status-success': authState === 'authenticated' }"></span>{{ connectionLabel }}</span>
+          <span class="muted"><span class="status-dot" :class="{ 'status-success': gatewayStatus === 'ready' }"></span>{{ connectionLabel }}</span>
         </div>
       </header>
 
@@ -233,7 +317,18 @@ onUnmounted(() => media.removeEventListener("change", updateSystemMode));
 
             <p v-if="authMessage" class="auth-message">{{ authMessage }}</p>
             <p v-if="authError" class="auth-error" role="alert">{{ authError }}</p>
-            <p class="muted auth-footnote">Authentication success is not yet a live gateway connection. WebSocket lifecycle, replay and chat streaming are still being implemented.</p>
+
+            <div v-if="gatewayCredential" class="gateway-details">
+              <p><strong>Gateway:</strong> {{ gatewayStatus }}</p>
+              <p class="muted">Notifications: {{ gatewayEventCount }} · Server requests: {{ serverRequestCount }}</p>
+              <p v-if="lastGatewayEvent" class="muted">Last event: <code>{{ lastGatewayEvent }}</code></p>
+              <div class="control-row">
+                <button v-if="gatewayStatus === 'error' || gatewayStatus === 'closed'" class="control" type="button" @click="retryGateway">Retry gateway</button>
+                <button v-if="gatewayStatus === 'open' || gatewayStatus === 'ready'" class="control" type="button" @click="disconnectGateway">Disconnect gateway</button>
+              </div>
+            </div>
+
+            <p class="muted auth-footnote">Automatic reconnect, ticket refresh scheduling, event replay and feature-specific server-request handlers are still in progress.</p>
             <p class="muted auth-footnote">Upstream baseline: <code>d6ebc909</code> · Hermes Mobile 4.5.1</p>
           </article>
         </section>
