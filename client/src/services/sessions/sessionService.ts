@@ -81,11 +81,12 @@ export function assertSessionId(sessionId: string): string {
   return sessionId;
 }
 
-function parseMutationCounter(value: unknown, field: string): number {
+function parseMutationCounter(value: unknown, field: string, required = true): number | undefined {
   const parsed = typeof value === "number"
     ? value
     : typeof value === "string" && /^\d+$/.test(value) ? Number(value) : Number.NaN;
   if (!Number.isSafeInteger(parsed) || parsed < 0) {
+    if (!required && (value === null || value === undefined)) return undefined;
     throw new Error(`The dashboard did not return a valid ${field} mutation counter; refusing an unfenced write.`);
   }
   return parsed;
@@ -202,7 +203,7 @@ export class HermesSessionService {
       ...changes,
       request_id: createRequestId(),
       expected_revision: parseMutationCounter(snapshot.runtime_revision, "revision"),
-      expected_generation: parseMutationCounter(snapshot.runtime_generation, "generation"),
+      ...(parseMutationCounter(snapshot.runtime_generation, "generation", false) === undefined ? {} : { expected_generation: parseMutationCounter(snapshot.runtime_generation, "generation", false) }),
       ...(profile === undefined ? {} : { profile })
     };
     await this.client.request<void>(`api/sessions/${id}`, {
@@ -236,7 +237,7 @@ export class HermesSessionService {
     const path = withQuery(`api/sessions/${id}`, {
       request_id: createRequestId(),
       expected_revision: parseMutationCounter(snapshot.runtime_revision, "revision"),
-      expected_generation: parseMutationCounter(snapshot.runtime_generation, "generation")
+      expected_generation: parseMutationCounter(snapshot.runtime_generation, "generation", false)
     });
     await this.client.request<void>(path, { method: "DELETE" });
   }
