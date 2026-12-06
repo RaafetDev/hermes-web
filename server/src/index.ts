@@ -2,10 +2,7 @@ import compression from "compression";
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
-import pino from "pino";
-import pinoHttp from "pino-http";
 
-const logger = pino({ level: process.env.LOG_LEVEL ?? "info" });
 const app = express();
 
 app.disable("x-powered-by");
@@ -31,7 +28,19 @@ app.use(cors({
 }));
 app.use(compression());
 app.use(express.json({ limit: "2mb", strict: true }));
-app.use(pinoHttp({ logger }));
+app.use((request, response, next) => {
+  const startedAt = Date.now();
+  response.on("finish", () => {
+    console.info(JSON.stringify({
+      level: "info",
+      method: request.method,
+      path: request.path,
+      statusCode: response.statusCode,
+      durationMs: Date.now() - startedAt
+    }));
+  });
+  next();
+});
 
 app.get("/api/health", (_request, response) => {
   response.status(200).json({
@@ -46,7 +55,7 @@ app.use((_request, response) => {
 });
 
 app.use((error: unknown, _request: express.Request, response: express.Response, _next: express.NextFunction) => {
-  logger.error({ err: error }, "Unhandled request error");
+  console.error(JSON.stringify({ level: "error", message: "Unhandled request error", error: String(error) }));
   if (response.headersSent) return;
   response.status(500).json({ error: { code: "INTERNAL_ERROR", message: "Internal server error" } });
 });
@@ -56,4 +65,6 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
   throw new Error("PORT must be an integer between 1 and 65535");
 }
 
-app.listen(port, "0.0.0.0", () => logger.info({ port }, "Hermes Web server listening"));
+app.listen(port, "0.0.0.0", () => {
+  console.info(JSON.stringify({ level: "info", message: "Hermes Web server listening", port }));
+});
