@@ -32,7 +32,7 @@ class FakeWebSocket {
 describe("HermesGatewaySocket", () => {
   it("connects to the upstream path with the ticket query parameter", async () => {
     let fake!: FakeWebSocket;
-    const client = new HermesGatewaySocket((url) => (fake = new FakeWebSocket(url) as unknown as WebSocket));
+    const client = new HermesGatewaySocket((url) => { fake = new FakeWebSocket(url); return fake as unknown as WebSocket; });
     const opening = client.connect(ServerEndpoint.parse("https://dashboard.test/prefix/"), "ticket", "short-lived");
     expect(fake.url).toBe("wss://dashboard.test/prefix/api/ws?ticket=short-lived");
     fake.open();
@@ -42,7 +42,7 @@ describe("HermesGatewaySocket", () => {
 
   it("correlates JSON-RPC responses by ID", async () => {
     let fake!: FakeWebSocket;
-    const client = new HermesGatewaySocket((url) => (fake = new FakeWebSocket(url) as unknown as WebSocket));
+    const client = new HermesGatewaySocket((url) => { fake = new FakeWebSocket(url); return fake as unknown as WebSocket; });
     const opening = client.connect(ServerEndpoint.parse("https://dashboard.test/"), "token", "token-value");
     fake.open();
     await opening;
@@ -56,7 +56,7 @@ describe("HermesGatewaySocket", () => {
 
   it("sends the web client identity after gateway.ready without claiming server-request support", async () => {
     let fake!: FakeWebSocket;
-    const client = new HermesGatewaySocket((url) => (fake = new FakeWebSocket(url) as unknown as WebSocket));
+    const client = new HermesGatewaySocket((url) => { fake = new FakeWebSocket(url); return fake as unknown as WebSocket; });
     const opening = client.connect(ServerEndpoint.parse("https://dashboard.test/"), "ticket", "ticket-value");
     fake.open();
     await opening;
@@ -72,7 +72,7 @@ describe("HermesGatewaySocket", () => {
 
   it("surfaces gateway-to-client requests without pretending to handle them", async () => {
     let fake!: FakeWebSocket;
-    const client = new HermesGatewaySocket((url) => (fake = new FakeWebSocket(url) as unknown as WebSocket));
+    const client = new HermesGatewaySocket((url) => { fake = new FakeWebSocket(url); return fake as unknown as WebSocket; });
     const opening = client.connect(ServerEndpoint.parse("https://dashboard.test/"), "ticket", "ticket-value");
     fake.open();
     await opening;
@@ -87,7 +87,7 @@ describe("HermesGatewaySocket", () => {
 
   it("rejects pending calls when the socket closes", async () => {
     let fake!: FakeWebSocket;
-    const client = new HermesGatewaySocket((url) => (fake = new FakeWebSocket(url) as unknown as WebSocket));
+    const client = new HermesGatewaySocket((url) => { fake = new FakeWebSocket(url); return fake as unknown as WebSocket; });
     const opening = client.connect(ServerEndpoint.parse("https://dashboard.test/"), "token", "token-value");
     fake.open();
     await opening;
@@ -99,7 +99,7 @@ describe("HermesGatewaySocket", () => {
 
   it("maps JSON-RPC errors to GatewayRpcError", async () => {
     let fake!: FakeWebSocket;
-    const client = new HermesGatewaySocket((url) => (fake = new FakeWebSocket(url) as unknown as WebSocket));
+    const client = new HermesGatewaySocket((url) => { fake = new FakeWebSocket(url); return fake as unknown as WebSocket; });
     const opening = client.connect(ServerEndpoint.parse("https://dashboard.test/"), "token", "token-value");
     fake.open();
     await opening;
