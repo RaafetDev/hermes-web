@@ -22,6 +22,7 @@ A full web-platform port of [Hermes Mobile](https://github.com/Hy4ri/hermes-mobi
 ## Documentation
 
 - [Source inventory](docs/SOURCE_INVENTORY.md)
+- [Complete upstream file index (1,540 files)](docs/UPSTREAM_FILE_INDEX.md)
 - [Feature parity](docs/FEATURE_PARITY.md)
 - [Source mapping](docs/SOURCE_MAPPING.md)
 - [Architecture](docs/ARCHITECTURE.md)
