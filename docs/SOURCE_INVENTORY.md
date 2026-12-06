@@ -2,7 +2,7 @@
 
 **Baseline:** `Hy4ri/hermes-mobile@d6ebc909c5fd7f76fe6224970bf4ac0415594e36`
 
-The upstream recursive tree contains 1,540 files. Of these, 756 are Kotlin files under `app/src/main/java/com/m57/hermescontrol/`. This inventory records the major implementation boundaries discovered during the initial pass. The full recursive path list is in [UPSTREAM_FILE_INDEX.md](UPSTREAM_FILE_INDEX.md): 1,540 files, including all 756 Kotlin files under the app source subtree. Only 12 files are fully content-reviewed and 44 partially reviewed in this pass; all remaining files are explicitly marked NOT_ANALYZED. Package counts are not equivalent to file-by-file analysis.
+The upstream recursive tree contains 1,540 files. Of these, 755 are Kotlin files under `app/src/main/java/com/m57/hermescontrol/`. This inventory records the major implementation boundaries discovered during the initial pass. The full recursive path list is in [UPSTREAM_FILE_INDEX.md](UPSTREAM_FILE_INDEX.md): 1,540 files, including all 756 Kotlin files under the app source subtree. Only 12 files are fully content-reviewed and 44 partially reviewed in this pass; all remaining files are explicitly marked NOT_ANALYZED. Package counts are not equivalent to file-by-file analysis.
 
 ## Application source areas
 
@@ -11,7 +11,7 @@ The upstream recursive tree contains 1,540 files. Of these, 756 are Kotlin files
 | `ui/` | 439 | Compose screens, view models, screen components and presentation state | `client/src/features/` | NOT_ANALYZED at file level; 33 UI subpackages inventoried |
 | `data/` | 230 | Configuration, persistence, models, HTTP, WebSocket, repositories, sessions, tunnels and updates | `shared/`, `server/src/`, `client/src/services/` | PARTIAL; selected networking/model files reviewed |
 | `notification/` | 28 | Background connection, notification delivery, approvals and cron alerts | Browser notifications + server coordination where possible | NOT_ANALYZED; platform differences documented |
-| `theme/` | 18 | Theme presets, Material color mapping, semantic status colors, typography, spacing, shapes and motion | `client/src/themes/` | PARTIAL; seven palette constructors extracted, supporting tokens partly reviewed |
+| `theme/` | 17 Kotlin files | Theme presets, Material color mapping, semantic status colors, typography, spacing, shapes and motion | `client/src/themes/` | PARTIAL; seven palette constructors extracted, supporting tokens partly reviewed |
 | `applock/` | 8 | App lock lifecycle, policy and persistence | Web session lock/security design | BLOCKED pending threat-model mapping |
 | `util/` | 7 | Formatting, bidi, locale and upload helpers | `shared/`, client utilities | NOT_ANALYZED at file level |
 | `shortcuts/` | 6 | Android launcher shortcuts and navigation | Browser/PWA equivalents where available | NOT_ANALYZED; PWA mapping pending |
