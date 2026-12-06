@@ -77,18 +77,23 @@ export function sessionMessageDisplayContentText(message: SessionMessageLike): s
 }
 
 export function sessionMessageReasoningText(message: SessionMessageLike): string {
-  return primitiveContent(message.reasoning_text) ?? primitiveContent(message.reasoning) ?? "";
+  const value = message.reasoning ?? message.reasoning_text;
+  if (value === null || value === undefined) return "";
+  return primitiveContent(value) ?? JSON.stringify(value);
 }
 
 export function sessionMessageDisplayReasoningText(message: SessionMessageLike): string {
-  return primitiveContent(message.display_reasoning) ?? sessionMessageReasoningText(message);
+  return typeof message.display_reasoning === "string"
+    ? message.display_reasoning
+    : sessionMessageReasoningText(message);
 }
 
 export function sessionMessageDisplayCommentary(message: SessionMessageLike): string[] {
   if (!Array.isArray(message.display_commentary)) return [];
   return message.display_commentary.flatMap((value) => {
-    const content = primitiveContent(value);
-    return content === null ? [] : [content];
+    if (typeof value !== "string") return [];
+    const content = value.trim();
+    return content ? [content] : [];
   });
 }
 
@@ -111,4 +116,11 @@ export function sessionMessageTokenCount(message: SessionMessageLike): number | 
   if (typeof value === "number" && Number.isInteger(value)) return value;
   if (typeof value === "string" && /^-?\d+$/.test(value.trim())) return Number(value.trim());
   return null;
+}
+
+export function sessionMessageSubmissionId(message: SessionMessageLike): string | null {
+  if (typeof message.display_metadata !== "object" || message.display_metadata === null || Array.isArray(message.display_metadata)) return null;
+  const value = (message.display_metadata as Record<string, unknown>).submission_id;
+  if (typeof value !== "string") return null;
+  return value.trim() || null;
 }
