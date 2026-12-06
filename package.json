@@ -1,0 +1,20 @@
+{
+  "name": "hermes-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A source-faithful web port of Hermes Mobile",
+  "workspaces": ["client", "server"],
+  "engines": { "node": ">=22.0.0", "npm": ">=10.0.0" },
+  "scripts": {
+    "dev": "concurrently -k -n server,client -c blue,green \"npm:dev:server\" \"npm:dev:client\"",
+    "dev:client": "npm --workspace client run dev",
+    "dev:server": "npm --workspace server run dev",
+    "build": "npm run typecheck && npm --workspace client run build && npm --workspace server run build",
+    "typecheck": "npm --workspace client run typecheck && npm --workspace server run typecheck",
+    "test": "npm --workspace client run test && npm --workspace server run test"
+  },
+  "devDependencies": {
+    "concurrently": "9.1.2",
+    "typescript": "5.8.3"
+  }
+}
