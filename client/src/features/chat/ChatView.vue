@@ -399,14 +399,14 @@ async function executeSlashCommand(command: string, depth = 0): Promise<void> {
   const sessionId = runtimeSessionId.value;
   if (!sessionId) throw new Error("Create or resume a conversation before running this command.");
 
-  const parts = command.trim().split(/\\s+/, 2);
-  const name = (parts[0] ?? "").toLowerCase().replace(/^\\//, "");
+  const parts = command.trim().split(/\s+/, 2);
+  const name = (parts[0] ?? "").toLowerCase().replace(/^\//, "");
   const argument = parts[1] ?? "";
   let result: Record<string, unknown>;
   try {
     result = await props.socket.sendRpc<Record<string, unknown>>("slash.exec", {
       session_id: sessionId,
-      command: command.replace(/^\\//, "")
+      command: command.replace(/^\//, "")
     });
   } catch (primaryError) {
     try {
