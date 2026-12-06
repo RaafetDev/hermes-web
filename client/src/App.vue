@@ -3,9 +3,12 @@ import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { applyTheme } from "./themes/applyTheme";
 import { themeOptions, resolveMode, type ThemeName, type ThemeMode } from "./themes/registry";
 
-const theme = ref<ThemeName>((localStorage.getItem("hermes-theme") as ThemeName) || "default");
-const mode = ref<ThemeMode>((localStorage.getItem("hermes-mode") as ThemeMode) || "system");
-const direction = ref<"ltr" | "rtl">((localStorage.getItem("hermes-direction") as "ltr" | "rtl") || "ltr");
+const storedTheme = localStorage.getItem("hermes-theme");
+const storedMode = localStorage.getItem("hermes-mode");
+const storedDirection = localStorage.getItem("hermes-direction");
+const theme = ref<ThemeName>(themeOptions.some((item) => item.id === storedTheme) ? storedTheme as ThemeName : "default");
+const mode = ref<ThemeMode>(storedMode === "light" || storedMode === "dark" ? storedMode : "system");
+const direction = ref<"ltr" | "rtl">(storedDirection === "rtl" ? "rtl" : "ltr");
 const systemDark = ref(window.matchMedia("(prefers-color-scheme: dark)").matches);
 const resolvedMode = computed(() => resolveMode(mode.value, systemDark.value));
 const currentThemeLabel = computed(() => themeOptions.find((item) => item.id === theme.value)?.label ?? "Default / Slate");
@@ -30,14 +33,8 @@ onUnmounted(() => media.removeEventListener("change", updateSystemMode));
   <div class="app-shell">
     <aside class="sidebar">
       <div class="brand"><span class="brand-mark">H</span><span>Hermes Web</span></div>
-      <div class="sidebar-caption">Workspace</div>
-      <nav class="nav-list" aria-label="Primary navigation">
-        <div class="nav-item" aria-current="page"><span>◈</span><span>Overview</span></div>
-        <div class="nav-item"><span>◌</span><span>Chat</span></div>
-        <div class="nav-item"><span>▤</span><span>Sessions</span></div>
-        <div class="nav-item"><span>⌘</span><span>Management</span></div>
-        <div class="nav-item"><span>⚙</span><span>Settings</span></div>
-      </nav>
+      <div class="sidebar-caption">Project</div>
+      <p class="muted" style="padding-inline: 10px; font-size: 12px;">Full web port of the Hermes Mobile client.</p>
       <div class="sidebar-caption">Port status</div>
       <p class="muted" style="padding-inline: 10px; font-size: 12px;">Source analysis and feature migration are in progress.</p>
     </aside>
