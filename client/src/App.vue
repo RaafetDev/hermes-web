@@ -115,6 +115,7 @@ async function probeServer(): Promise<void> {
   activeView.value = "overview";
   authMessage.value = "";
   authError.value = "";
+  transportWarning.value = "";
   try {
     const endpoint = ServerEndpoint.parseForBuild(serverUrl.value);
     transportWarning.value = endpoint.securityWarning ?? "";
@@ -184,6 +185,9 @@ function disconnectGateway(): void {
 
 async function validateCredentials(): Promise<void> {
   if (!authInfo.value || !authMode.value) return;
+  closeGatewaySocket();
+  sessionService.value = null;
+  activeView.value = "overview";
   authState.value = "connecting";
   authError.value = "";
   authMessage.value = "";
