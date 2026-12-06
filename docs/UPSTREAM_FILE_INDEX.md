@@ -291,7 +291,7 @@ The recursive upstream Git tree contains **1540 files** (1773 total tree/blob en
 | `app/src/main/java/com/m57/hermescontrol/data/remote/EncryptedCookieStore.kt` | kt | client/src/services/http/ + server/src/services/upstream/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/data/remote/GatewayFileClient.kt` | kt | client/src/services/http/ + server/src/services/upstream/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt` | kt | client/src/services/http/ + server/src/services/upstream/ | PARTIAL |
-| `app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt` | kt | client/src/services/http/ + server/src/services/upstream/ | NOT_ANALYZED |
+| `app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt` | kt | client/src/services/http/ + client/src/features/kanban/ | PARTIAL |
 | `app/src/main/java/com/m57/hermescontrol/data/remote/LocalNetwork.kt` | kt | client/src/services/http/ + server/src/services/upstream/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/data/remote/LoginKeepAliveService.kt` | kt | client/src/services/http/ + server/src/services/upstream/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/data/remote/MediaDataSourceProvider.kt` | kt | client/src/services/http/ + server/src/services/upstream/ | NOT_ANALYZED |
