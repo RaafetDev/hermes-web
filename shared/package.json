@@ -11,6 +11,22 @@
     "./gateway/jsonRpc": {
       "types": "./src/gateway/jsonRpc.ts",
       "import": "./dist/gateway/jsonRpc.js"
+    },
+    "./types": {
+      "types": "./src/types/index.ts",
+      "import": "./dist/types/index.js"
+    },
+    "./types/sessions": {
+      "types": "./src/types/sessions.ts",
+      "import": "./dist/types/sessions.js"
+    },
+    "./types/serialization": {
+      "types": "./src/types/serialization.ts",
+      "import": "./dist/types/serialization.js"
+    },
+    "./types/sessionBranchTree": {
+      "types": "./src/types/sessionBranchTree.ts",
+      "import": "./dist/types/sessionBranchTree.js"
     }
   },
   "scripts": {
