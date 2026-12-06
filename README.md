@@ -26,6 +26,8 @@ A full web-platform port of [Hermes Mobile](https://github.com/Hy4ri/hermes-mobi
 - [Source mapping](docs/SOURCE_MAPPING.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Protocols](docs/PROTOCOLS.md)
+- [REST API reference (183 operations)](docs/REST_API_REFERENCE.md)
+- [Gateway RPC method reference (265 methods)](docs/GATEWAY_METHODS.md)
 - [Design system](docs/DESIGN_SYSTEM.md)
 - [Themes](docs/THEMES.md)
 - [Platform differences](docs/PLATFORM_DIFFERENCES.md)
@@ -42,4 +44,4 @@ npm run dev
 
 The Vue client runs at `http://localhost:5173`; the Node service runs at `http://localhost:3000`. The current server exposes only its own health endpoint (`GET /api/health`); it is not yet a Hermes dashboard proxy. Run checks with `npm run typecheck`, `npm run build`, and `npm test`.
 
-Implementation status is tracked in `docs/FEATURE_PARITY.md`. No live Hermes connection is claimed at this stage.
+The initial client foundation includes source-derived theme palettes, endpoint URL handling, REST auth-mode transport and JSON-RPC frame classification. No live Hermes login or gateway connection is claimed at this stage. Implementation status is tracked in `docs/FEATURE_PARITY.md`.
