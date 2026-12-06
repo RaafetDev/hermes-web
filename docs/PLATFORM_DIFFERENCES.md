@@ -6,6 +6,7 @@ This document records capabilities declared or used by the upstream Android appl
 |---|---|---|---|
 | Native foreground services and persistent background connection | `AndroidManifest.xml`, `notification/BackgroundConnectionController.kt`, `notification/ForegroundServiceLifecycle.kt` | Active-tab socket plus optional Web Push/service worker and a server-side push sender | PARTIAL / BLOCKED pending design |
 | Actionable Android notifications | `notification/ChatNotificationService.kt`, notification receivers | Browser notifications and notification actions where supported; support varies by browser/OS | PARTIAL |
+| Native OAuth callback listener | `ui/authlogin/GatewayAuth.kt`, `data/remote/NativeLogin.kt` | Upstream native PKCE flow requires a one-shot loopback HTTP listener at `127.0.0.1:<ephemeral-port>`; ordinary browser JavaScript cannot bind this listener | BLOCKED for standard browser build |
 | Voice interaction service | `assistant/AssistantService.kt`, `AssistantSessionService.kt`, manifest | Web Speech API and media capture during an active browser session | NOT EQUIVALENT |
 | Android share intents | `share/ShareTargetActivity.kt`, manifest | Web Share API and file input/drop upload | PARTIAL |
 | Launcher shortcuts | `shortcuts/*`, manifest shortcut metadata | PWA shortcuts on supported installed browsers | PARTIAL |
