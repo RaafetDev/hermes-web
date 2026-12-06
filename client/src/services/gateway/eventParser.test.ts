@@ -1,0 +1,124 @@
+import { describe, expect, it } from "vitest";
+import { parseGatewayEvent, segmentStampOf } from "./eventParser";
+
+describe("upstream gateway event parser", () => {
+  it("prefers envelope session_id and preserves sequence and message segment identity", () => {
+    const event = parseGatewayEvent({
+      type: "message.delta",
+      session_id: "runtime-session",
+      seq: 42,
+      payload: {
+        session_id: "payload-session",
+        text: "hello",
+        turn_id: "turn-1",
+        segment: 2,
+        offset: 5
+      }
+    });
+
+    expect(event).toMatchObject({
+      type: "message.delta",
+      sessionId: "runtime-session",
+      seq: 42,
+      token: "hello",
+      turnId: "turn-1",
+      stamp: { turnId: "turn-1", segment: 2, offset: 5 }
+    });
+  });
+
+  it("falls back to payload session_id when the envelope has none", () => {
+    expect(parseGatewayEvent({
+      type: "message.token",
+      payload: { session_id: "session-from-payload", text: "token" }
+    })).toMatchObject({ sessionId: "session-from-payload", token: "token", stamp: null });
+  });
+
+  it("parses message.interim as a segment seal without an offset", () => {
+    expect(parseGatewayEvent({
+      type: "message.interim",
+      session_id: "s1",
+      payload: { turn_id: "t1", segment: 0, text: "thinking aloud", already_streamed: true }
+    })).toMatchObject({
+      type: "message.interim",
+      sessionId: "s1",
+      text: "thinking aloud",
+      alreadyStreamed: true,
+      stamp: { turnId: "t1", segment: 0, offset: null }
+    });
+  });
+
+  it("parses thinking and reasoning token streams", () => {
+    expect(parseGatewayEvent({ type: "thinking.delta", payload: { text: "think" } }))
+      .toMatchObject({ type: "thinking.delta", token: "think" });
+    expect(parseGatewayEvent({ type: "reasoning.delta", payload: { text: "reason" } }))
+      .toMatchObject({ type: "reasoning.delta", token: "reason" });
+    expect(parseGatewayEvent({ type: "reasoning.available", payload: { text: "full trace" } }))
+      .toMatchObject({ type: "reasoning.available", text: "full trace" });
+  });
+
+  it("keeps authoritative completion metadata", () => {
+    expect(parseGatewayEvent({
+      type: "message.complete",
+      payload: {
+        text: "final",
+        reasoning: "trace",
+        completion_id: "completion-1",
+        paused: true,
+        admission_id: "admission-1"
+      }
+    })).toMatchObject({
+      text: "final",
+      reasoning: "trace",
+      completionId: "completion-1",
+      paused: true,
+      admissionId: "admission-1"
+    });
+  });
+
+  it("normalizes tool progress and risk metadata without discarding the raw payload", () => {
+    const progress = parseGatewayEvent({
+      type: "tool.progress",
+      payload: { tool_id: "tool-1", name: "shell", preview: "running" }
+    });
+    expect(progress).toMatchObject({ toolId: "tool-1", name: "shell", preview: "running" });
+
+    const risk = parseGatewayEvent({
+      type: "tool.output_risk",
+      payload: { tool_id: "tool-2", name: "read_file", risk: "HIGH", redacted: true, findings: ["secret", 2] }
+    });
+    expect(risk).toMatchObject({
+      toolId: "tool-2", name: "read_file", risk: "high", redacted: true, findings: ["secret"]
+    });
+    expect(risk?.raw.payload).toEqual({
+      tool_id: "tool-2", name: "read_file", risk: "HIGH", redacted: true, findings: ["secret", 2]
+    });
+  });
+
+  it("extracts the stored and runtime identities from session.title and session.reclaimed", () => {
+    expect(parseGatewayEvent({
+      type: "session.title",
+      session_id: "runtime",
+      payload: { session_id: "stored", title: "  New title  " }
+    })).toMatchObject({ sessionId: "runtime", storedSessionId: "stored", title: "New title" });
+
+    expect(parseGatewayEvent({
+      type: "session.reclaimed",
+      payload: { session_id: "runtime", stored_session_id: "stored", reason: "idle" }
+    })).toMatchObject({ runtimeSessionId: "runtime", storedSessionId: "stored", reason: "idle" });
+  });
+
+  it("retains unknown event types and their payload for future feature reducers", () => {
+    const raw = { type: "future.feature.event", session_id: "s1", payload: { value: 1 } };
+    expect(parseGatewayEvent(raw)).toMatchObject({
+      type: "future.feature.event", sessionId: "s1", payload: { value: 1 }, raw
+    });
+  });
+
+  it("rejects malformed envelopes and validates segment stamps", () => {
+    expect(parseGatewayEvent(null)).toBeNull();
+    expect(parseGatewayEvent({ type: "" })).toBeNull();
+    expect(segmentStampOf("", 0, 0)).toBeNull();
+    expect(segmentStampOf("t1", -1, 0)).toBeNull();
+    expect(segmentStampOf("t1", 0, -1)).toEqual({ turnId: "t1", segment: 0, offset: null });
+  });
+});

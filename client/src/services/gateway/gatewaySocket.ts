@@ -1,4 +1,5 @@
 import { mobileGatewayMethods, type MobileGatewayMethod } from "./methods";
+import { parseGatewayEvent, type ParsedGatewayEvent } from "./eventParser.js";
 import { classifyGatewayFrame, createJsonRpcRequest, type IncomingGatewayFrame, type JsonRpcError } from "./jsonRpc";
 import { ServerEndpoint } from "../network/serverEndpoint";
 
@@ -37,6 +38,7 @@ export class HermesGatewaySocket {
   status: GatewayConnectionStatus = "disconnected";
   onStatus?: (status: GatewayConnectionStatus) => void;
   onFrame?: (frame: IncomingGatewayFrame) => void;
+  onEvent?: (event: ParsedGatewayEvent) => void;
 
   constructor(socketFactory: WebSocketFactory = (url) => new WebSocket(url)) {
     this.socketFactory = socketFactory;
@@ -196,6 +198,11 @@ export class HermesGatewaySocket {
       void this.sendRpc(mobileGatewayMethods.CLIENT_CAPABILITIES, {
         client: { name: "hermes-web", version: "0.1.0", kind: "webapp" }
       }).catch(() => undefined);
+    }
+
+    if (frame.kind === "notification" && frame.method === "event") {
+      const parsedEvent = parseGatewayEvent(frame.params);
+      if (parsedEvent) this.onEvent?.(parsedEvent);
     }
 
     this.onFrame?.(frame);

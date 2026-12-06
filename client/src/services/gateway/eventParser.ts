@@ -1,0 +1,173 @@
+import type { SegmentStamp } from "./streamSegmentGate.js";
+
+export type GatewayRecord = Record<string, unknown>;
+
+export interface ParsedGatewayEvent {
+  type: string;
+  sessionId: string | null;
+  seq: number | null;
+  payload: GatewayRecord | null;
+  raw: GatewayRecord;
+  turnId?: string | null;
+  token?: string;
+  stamp?: SegmentStamp | null;
+  text?: string | null;
+  alreadyStreamed?: boolean;
+  reasoning?: string | null;
+  completionId?: string | null;
+  paused?: boolean;
+  admissionId?: string | null;
+  epoch?: string | null;
+  name?: string | null;
+  toolId?: string | null;
+  preview?: string | null;
+  risk?: string;
+  findings?: string[];
+  redacted?: boolean;
+  storedSessionId?: string | null;
+  runtimeSessionId?: string | null;
+  title?: string | null;
+  reason?: string | null;
+  roomIds?: string[] | null;
+  broadcastId?: string | null;
+  [key: string]: unknown;
+}
+
+function isRecord(value: unknown): value is GatewayRecord {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function stringValue(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
+}
+
+function nonEmptyString(value: unknown): string | null {
+  const result = stringValue(value);
+  return result !== null && result.length > 0 ? result : null;
+}
+
+function nonNegativeInteger(value: unknown): number | null {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
+/** Mirrors EventParser.segmentStampOf: invalid turn/segment means no stamp; invalid offset becomes null. */
+export function segmentStampOf(
+  turnId: unknown,
+  segment: unknown,
+  offset: unknown
+): SegmentStamp | null {
+  const id = nonEmptyString(turnId);
+  const segmentIndex = nonNegativeInteger(segment);
+  if (id === null || segmentIndex === null) return null;
+  return { turnId: id, segment: segmentIndex, offset: nonNegativeInteger(offset) };
+}
+
+/**
+ * Parse the params object from an upstream JSON-RPC event notification.
+ * The original envelope and payload are retained so feature-specific reducers
+ * can consume fields not yet modeled by the web client.
+ */
+export function parseGatewayEvent(params: unknown): ParsedGatewayEvent | null {
+  if (!isRecord(params)) return null;
+  const type = nonEmptyString(params.type);
+  if (type === null) return null;
+
+  const payload = isRecord(params.payload) ? params.payload : null;
+  const sessionId = stringValue(params.session_id) ?? stringValue(payload?.session_id);
+  const seq = nonNegativeInteger(params.seq);
+  const event: ParsedGatewayEvent = { type, sessionId, seq, payload, raw: params };
+
+  switch (type) {
+    case "gateway.ready":
+      event.epoch = nonEmptyString(payload?.epoch);
+      return event;
+
+    case "message.start":
+      event.turnId = nonEmptyString(payload?.turn_id);
+      return event;
+
+    case "message.delta":
+    case "message.token":
+      event.token = stringValue(payload?.text) ?? "";
+      event.turnId = nonEmptyString(payload?.turn_id);
+      event.stamp = segmentStampOf(payload?.turn_id, payload?.segment, payload?.offset);
+      return event;
+
+    case "message.interim":
+      event.text = stringValue(payload?.text) ?? "";
+      event.alreadyStreamed = payload?.already_streamed === true;
+      event.turnId = nonEmptyString(payload?.turn_id);
+      event.stamp = segmentStampOf(payload?.turn_id, payload?.segment, null);
+      return event;
+
+    case "thinking.delta":
+    case "reasoning.delta":
+      event.token = stringValue(payload?.text) ?? "";
+      return event;
+
+    case "reasoning.available":
+      event.text = stringValue(payload?.text);
+      return event;
+
+    case "message.complete":
+      event.text = stringValue(payload?.text) ?? "";
+      event.reasoning = stringValue(payload?.reasoning);
+      event.completionId = nonEmptyString(payload?.completion_id);
+      event.paused = payload?.paused === true;
+      event.admissionId = stringValue(payload?.admission_id);
+      return event;
+
+    case "tool.start":
+    case "tool.complete":
+      event.name = stringValue(payload?.name);
+      event.toolId = stringValue(payload?.tool_id);
+      return event;
+
+    case "tool.progress":
+    case "tool.generating":
+      event.name = stringValue(payload?.name);
+      event.toolId = stringValue(payload?.tool_id);
+      if (type === "tool.progress") event.preview = stringValue(payload?.preview);
+      return event;
+
+    case "tool.output_risk":
+      event.toolId = stringValue(payload?.tool_id) ?? "";
+      event.name = stringValue(payload?.name) ?? "";
+      event.risk = (stringValue(payload?.risk) ?? "low").toLowerCase();
+      event.redacted = payload?.redacted === true;
+      event.findings = Array.isArray(payload?.findings)
+        ? payload.findings.filter((item): item is string => typeof item === "string")
+        : [];
+      return event;
+
+    case "session.title": {
+      const storedId = stringValue(payload?.session_id)?.trim();
+      const title = stringValue(payload?.title)?.trim();
+      event.storedSessionId = storedId ? storedId : null;
+      event.title = title ? title : null;
+      return event;
+    }
+
+    case "session.reclaimed": {
+      const runtimeId = stringValue(payload?.session_id)?.trim();
+      const storedId = stringValue(payload?.stored_session_id)?.trim();
+      const reason = stringValue(payload?.reason)?.trim();
+      event.runtimeSessionId = runtimeId ? runtimeId : null;
+      event.storedSessionId = storedId ? storedId : null;
+      event.reason = reason ? reason : null;
+      return event;
+    }
+
+    case "groups.changed":
+      event.roomIds = Array.isArray(payload?.room_ids)
+        ? payload.room_ids.filter((item): item is string => typeof item === "string")
+        : null;
+      event.broadcastId = nonEmptyString(payload?.broadcast_id);
+      return event;
+
+    default:
+      // Keep unknown and feature-specific event payloads intact. Individual
+      // feature reducers can add stricter validation without losing wire data.
+      return event;
+  }
+}

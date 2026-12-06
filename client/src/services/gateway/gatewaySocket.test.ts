@@ -108,4 +108,33 @@ describe("HermesGatewaySocket", () => {
     fake.receive({ id: request.id, error: { code: -32000, message: "not allowed" } });
     await expect(pending).rejects.toBeInstanceOf(GatewayRpcError);
   });
+  it("emits typed upstream chat events alongside the raw notification frame", async () => {
+    let fake!: FakeWebSocket;
+    const client = new HermesGatewaySocket((url) => { fake = new FakeWebSocket(url); return fake as unknown as WebSocket; });
+    const opening = client.connect(ServerEndpoint.parse("https://dashboard.test/"), "ticket", "ticket-value");
+    fake.open();
+    await opening;
+    const onEvent = vi.fn();
+    client.onEvent = onEvent;
+
+    fake.receive({
+      method: "event",
+      params: {
+        type: "message.delta",
+        session_id: "session-1",
+        seq: 12,
+        payload: { text: "hello", turn_id: "turn-1", segment: 0, offset: 0 }
+      }
+    });
+
+    expect(onEvent).toHaveBeenCalledWith(expect.objectContaining({
+      type: "message.delta",
+      sessionId: "session-1",
+      seq: 12,
+      token: "hello",
+      turnId: "turn-1",
+      stamp: { turnId: "turn-1", segment: 0, offset: 0 }
+    }));
+  });
+
 });
