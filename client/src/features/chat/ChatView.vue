@@ -597,6 +597,7 @@ async function stopSessionAndProcesses(): Promise<void> {
 function attachSocket(socket: HermesGatewaySocket): void {
   if (boundSocket && boundSocket.onEvent === handleGatewayEvent) boundSocket.onEvent = undefined;
   boundSocket = socket;
+  sessionAuthority.value = socket.sessionAuthority;
   if (selectedSessionId.value) {
     // A replacement socket has no runtime attachment yet. Keep the transcript,
     // but prevent sends until gateway.ready lets us resume the stored session.
