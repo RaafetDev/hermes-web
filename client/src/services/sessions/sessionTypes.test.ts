@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { flattenSessionsWithBranches } from "@hermes-web/shared/types/sessionBranchTree";
-import { parseLenientNullableBoolean, parseMessageReactions, transcriptText } from "@hermes-web/shared/types/serialization";
+import {
+  parseLenientNullableBoolean,
+  parseMessageReactions,
+  sessionMessageDisplayReasoningText,
+  sessionMessageTimestampMs,
+  sessionMessageTokenCount,
+  sessionMessageVisibleText,
+  transcriptText
+} from "@hermes-web/shared/types/serialization";
 import type { SessionInfo } from "@hermes-web/shared/types/sessions";
 
 const session = (id: string, values: Partial<SessionInfo> = {}): SessionInfo => ({ id, ...values });
@@ -15,6 +23,7 @@ describe("source-derived session data helpers", () => {
     expect(parseLenientNullableBoolean("false")).toBe(false);
     expect(parseLenientNullableBoolean("null")).toBeNull();
     expect(parseLenientNullableBoolean("unknown")).toBeNull();
+    expect(parseLenientNullableBoolean(0.5)).toBeNull();
   });
 
   it("renders text-only multipart transcript blocks and omits image scaffolding", () => {
@@ -24,6 +33,37 @@ describe("source-derived session data helpers", () => {
       { text: "legacy text block" },
       { type: "tool_use", id: "x" }
     ])).toBe("first\nlegacy text block");
+  });
+
+
+  it("combines display commentary with visible reply text without duplicating equivalent content", () => {
+    expect(sessionMessageVisibleText({
+      content: "raw",
+      display_content: "Final answer",
+      display_commentary: ["Checking the result", "One more pass"]
+    })).toBe("Checking the result\n\nOne more pass\n\nFinal answer");
+    expect(sessionMessageVisibleText({
+      content: "same   answer",
+      display_commentary: ["same answer"]
+    })).toBe("same   answer");
+    expect(sessionMessageVisibleText({
+      content: "fallback reply",
+      display_content: null,
+      display_commentary: []
+    })).toBe("fallback reply");
+  });
+
+  it("uses source precedence for reasoning and normalizes timestamp/token fields", () => {
+    expect(sessionMessageDisplayReasoningText({
+      reasoning: "raw reasoning",
+      reasoning_text: "normalized reasoning",
+      display_reasoning: "visible reasoning"
+    })).toBe("visible reasoning");
+    expect(sessionMessageDisplayReasoningText({ reasoning: "raw reasoning" })).toBe("raw reasoning");
+    expect(sessionMessageTimestampMs({ timestamp: 1_700_000_000 })).toBe(1_700_000_000_000);
+    expect(sessionMessageTimestampMs({ timestamp: 1_700_000_000_000 })).toBe(1_700_000_000_000);
+    expect(sessionMessageTokenCount({ token_count: "123" })).toBe(123);
+    expect(sessionMessageTokenCount({ token_count: "not-a-number" })).toBeNull();
   });
 
   it("parses message reactions from display metadata", () => {
