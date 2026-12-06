@@ -23,6 +23,10 @@ jobs:
           node-version: 22
       - run: npm install --package-lock-only
       - run: npm ci
+      - name: Report dependency audit findings
+        run: |
+          npm audit --json > npm-audit.json || true
+          node -e 'const a=require("./npm-audit.json"); for (const [name, item] of Object.entries(a.vulnerabilities || {})) console.log(`${name}: ${item.severity}; fix=${JSON.stringify(item.fixAvailable)}`); console.log("Summary:", JSON.stringify(a.metadata?.vulnerabilities || {}));'
       - run: npm run typecheck
       - run: npm run build
       - run: npm test
