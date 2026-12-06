@@ -346,7 +346,7 @@ onUnmounted(() => {
 
         <section class="panel progress-panel">
           <h2>Porting progress</h2>
-          <p class="muted">Source inventory, 183 REST operations, the OpenRPC gateway method index, authentication probing, URL semantics, JSON-RPC frame handling and all seven theme presets are tracked against the pinned upstream revision.</p>
+          <p class="muted">Source inventory, 219 REST operations, the OpenRPC gateway method index, authentication probing, URL semantics, JSON-RPC frame handling and all seven theme presets are tracked against the pinned upstream revision.</p>
           <div class="control-row">
             <span class="control">Source baseline pinned</span>
             <span class="control">7 theme presets loaded</span>
