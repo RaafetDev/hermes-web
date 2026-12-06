@@ -2,6 +2,15 @@
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { applyTheme } from "./themes/applyTheme";
 import { themeOptions, resolveMode, type ThemeName, type ThemeMode } from "./themes/registry";
+import {
+  connectWithPassword,
+  connectWithToken,
+  deriveAuthMode,
+  probeGatewayAuth,
+  type AuthenticatedGatewayCredential,
+  type GatewayAuthInfo
+} from "./features/auth/authService";
+import { DEFAULT_BASE_URL, ServerEndpoint } from "./services/network/serverEndpoint";
 
 const storedTheme = localStorage.getItem("hermes-theme");
 const storedMode = localStorage.getItem("hermes-mode");
@@ -15,6 +24,32 @@ const currentThemeLabel = computed(() => themeOptions.find((item) => item.id ===
 const media = window.matchMedia("(prefers-color-scheme: dark)");
 const updateSystemMode = (event: MediaQueryListEvent) => { systemDark.value = event.matches; };
 
+const serverUrl = ref(DEFAULT_BASE_URL);
+const authInfo = ref<GatewayAuthInfo | null>(null);
+const selectedProvider = ref("");
+const token = ref("");
+const username = ref("");
+const password = ref("");
+const authMessage = ref("");
+const authError = ref("");
+const authState = ref<"idle" | "probing" | "ready" | "connecting" | "authenticated" | "error">("idle");
+const gatewayCredential = ref<AuthenticatedGatewayCredential | null>(null);
+const authMode = computed(() => authInfo.value ? deriveAuthMode(authInfo.value, selectedProvider.value) : null);
+const canValidateCredentials = computed(() => {
+  if (authState.value !== "ready") return false;
+  if (authMode.value === "token") return token.value.trim().length > 0;
+  if (authMode.value === "password") return username.value.trim().length > 0 && password.value.length > 0;
+  return false;
+});
+const connectionLabel = computed(() => ({
+  idle: "Not connected",
+  probing: "Checking dashboard",
+  ready: "Ready to authenticate",
+  connecting: "Authenticating",
+  authenticated: "Authenticated · gateway pending",
+  error: "Connection error"
+})[authState.value]);
+
 watch([theme, resolvedMode], ([nextTheme, nextMode]) => {
   applyTheme(nextTheme, nextMode);
   localStorage.setItem("hermes-theme", nextTheme);
@@ -24,6 +59,68 @@ watch(direction, (value) => {
   document.documentElement.dir = value;
   localStorage.setItem("hermes-direction", value);
 }, { immediate: true });
+watch(serverUrl, () => {
+  authInfo.value = null;
+  gatewayCredential.value = null;
+  authState.value = "idle";
+  authMessage.value = "";
+  authError.value = "";
+});
+
+async function probeServer(): Promise<void> {
+  authState.value = "probing";
+  authInfo.value = null;
+  gatewayCredential.value = null;
+  authMessage.value = "";
+  authError.value = "";
+  try {
+    const endpoint = ServerEndpoint.parseForBuild(serverUrl.value);
+    const info = await probeGatewayAuth({ endpoint });
+    if (!info) throw new Error("The dashboard did not return a supported authentication status.");
+    authInfo.value = info;
+    selectedProvider.value = info.providers[0]?.name ?? "";
+    token.value = info.extractedToken ?? "";
+    authState.value = "ready";
+    authMessage.value = info.authRequired
+      ? "Dashboard authentication is required. Choose one of the methods advertised by the server."
+      : "Dashboard is reachable without an authentication gate. Enter the session token if it was not detected automatically.";
+  } catch (error) {
+    authState.value = "error";
+    authError.value = error instanceof Error ? error.message : "Could not reach the Hermes dashboard.";
+  }
+}
+
+async function validateCredentials(): Promise<void> {
+  if (!authInfo.value || !authMode.value) return;
+  authState.value = "connecting";
+  authError.value = "";
+  authMessage.value = "";
+  gatewayCredential.value = null;
+  try {
+    const endpoint = ServerEndpoint.parseForBuild(serverUrl.value);
+    const credential = authMode.value === "token"
+      ? await connectWithToken(endpoint, token.value)
+      : authMode.value === "password"
+        ? await connectWithPassword(endpoint, {
+            username: username.value,
+            password: password.value,
+            provider: selectedProvider.value || "basic"
+          })
+        : null;
+
+    if (!credential) {
+      throw new Error("This provider requires a native loopback OAuth callback, which is not available in this browser build yet.");
+    }
+
+    gatewayCredential.value = credential;
+    password.value = "";
+    authState.value = "authenticated";
+    authMessage.value = "Authentication succeeded. The WebSocket gateway session is not attached yet; chat and live events remain unavailable.";
+  } catch (error) {
+    authState.value = "ready";
+    authError.value = error instanceof Error ? error.message : "Authentication failed.";
+  }
+}
 
 onMounted(() => media.addEventListener("change", updateSystemMode));
 onUnmounted(() => media.removeEventListener("change", updateSystemMode));
@@ -34,36 +131,36 @@ onUnmounted(() => media.removeEventListener("change", updateSystemMode));
     <aside class="sidebar">
       <div class="brand"><span class="brand-mark">H</span><span>Hermes Web</span></div>
       <div class="sidebar-caption">Project</div>
-      <p class="muted" style="padding-inline: 10px; font-size: 12px;">Full web port of the Hermes Mobile client.</p>
+      <p class="muted sidebar-copy">Full web port of the Hermes Mobile client.</p>
       <div class="sidebar-caption">Port status</div>
-      <p class="muted" style="padding-inline: 10px; font-size: 12px;">Source analysis and feature migration are in progress.</p>
+      <p class="muted sidebar-copy">Source analysis and feature migration are in progress.</p>
     </aside>
 
     <main class="main-area">
       <header class="topbar">
         <div class="topbar-title">Overview</div>
         <div class="control-row">
-          <span class="muted"><span class="status-dot"></span>Not connected</span>
+          <span class="muted"><span class="status-dot" :class="{ 'status-success': authState === 'authenticated' }"></span>{{ connectionLabel }}</span>
         </div>
       </header>
 
       <div class="content">
         <section class="page-intro">
           <h1>Hermes Mobile, on the web.</h1>
-          <div class="muted">A source-faithful web port. The upstream protocol and feature contracts are being mapped before live connection features are enabled.</div>
+          <div class="muted">A source-faithful web port. Features are enabled only after their real dashboard and gateway contracts are implemented.</div>
         </section>
 
         <section class="grid-two">
           <article class="panel">
             <h2>Appearance</h2>
             <p class="muted">Presets and semantic colors are extracted from the upstream Android theme implementation.</p>
-            <div class="control-row" style="margin-top: 16px;">
+            <div class="control-row field-spaced">
               <label for="theme-select">Theme</label>
               <select id="theme-select" class="control" v-model="theme">
                 <option v-for="item in themeOptions" :key="item.id" :value="item.id">{{ item.label }}</option>
               </select>
             </div>
-            <div class="control-row" style="margin-top: 12px;">
+            <div class="control-row field-spaced">
               <label for="mode-select">Color mode</label>
               <select id="mode-select" class="control" v-model="mode">
                 <option value="system">System</option>
@@ -71,7 +168,7 @@ onUnmounted(() => media.removeEventListener("change", updateSystemMode));
                 <option value="dark">Dark</option>
               </select>
             </div>
-            <div class="control-row" style="margin-top: 12px;">
+            <div class="control-row field-spaced">
               <label for="direction-select">Direction</label>
               <select id="direction-select" class="control" v-model="direction">
                 <option value="ltr">Left to right</option>
@@ -82,20 +179,73 @@ onUnmounted(() => media.removeEventListener("change", updateSystemMode));
           </article>
 
           <article class="panel">
-            <h2>Connection</h2>
-            <p><span class="status-dot"></span><strong>Not connected</strong></p>
-            <p class="muted">The REST and WebSocket authentication paths are still being ported. No demo data or simulated backend responses are shown.</p>
-            <p class="muted">Upstream baseline: <code>d6ebc909</code> · Hermes Mobile 4.5.1</p>
+            <h2>Connect to Hermes</h2>
+            <p class="muted">The endpoint and login flow follow the upstream Android implementation. Credentials are kept in memory by this page; the browser manages session cookies.</p>
+
+            <form class="auth-form" @submit.prevent="validateCredentials">
+              <div class="field">
+                <label class="field-label" for="server-url">Dashboard URL</label>
+                <input id="server-url" v-model="serverUrl" class="field-input" type="url" autocomplete="url" spellcheck="false" required />
+              </div>
+              <button class="primary-button" type="button" :disabled="authState === 'probing' || authState === 'connecting'" @click="probeServer">
+                {{ authState === "probing" ? "Checking…" : "Check dashboard" }}
+              </button>
+
+              <div v-if="authInfo" class="auth-details">
+                <div class="auth-mode-line">
+                  <span class="status-dot"></span>
+                  <strong>{{ authMode === "token" ? "Session token" : authMode === "password" ? "Password sign-in" : "Browser sign-in" }}</strong>
+                </div>
+
+                <div v-if="authInfo.providers.length > 1" class="field">
+                  <label class="field-label" for="provider-select">Sign-in provider</label>
+                  <select id="provider-select" class="field-input" v-model="selectedProvider">
+                    <option v-for="provider in authInfo.providers" :key="provider.name" :value="provider.name">{{ provider.displayName }}</option>
+                  </select>
+                </div>
+
+                <div v-if="authMode === 'token'" class="field">
+                  <label class="field-label" for="session-token">Session token</label>
+                  <input id="session-token" v-model="token" class="field-input" type="password" autocomplete="off" spellcheck="false" />
+                </div>
+
+                <template v-else-if="authMode === 'password'">
+                  <div class="field">
+                    <label class="field-label" for="username">Username</label>
+                    <input id="username" v-model="username" class="field-input" type="text" autocomplete="username" />
+                  </div>
+                  <div class="field">
+                    <label class="field-label" for="password">Password</label>
+                    <input id="password" v-model="password" class="field-input" type="password" autocomplete="current-password" />
+                  </div>
+                </template>
+
+                <p v-else class="muted">
+                  This provider uses native PKCE with a loopback callback. A normal browser page cannot open the required local callback listener, so this sign-in method is not available yet.
+                  <span v-if="!authInfo.browserSupported"> The dashboard does not advertise the native PKCE flow.</span>
+                </p>
+
+                <button class="primary-button" type="submit" :disabled="!canValidateCredentials">
+                  {{ authState === "connecting" ? "Authenticating…" : "Validate credentials" }}
+                </button>
+              </div>
+            </form>
+
+            <p v-if="authMessage" class="auth-message">{{ authMessage }}</p>
+            <p v-if="authError" class="auth-error" role="alert">{{ authError }}</p>
+            <p class="muted auth-footnote">Authentication success is not yet a live gateway connection. WebSocket lifecycle, replay and chat streaming are still being implemented.</p>
+            <p class="muted auth-footnote">Upstream baseline: <code>d6ebc909</code> · Hermes Mobile 4.5.1</p>
           </article>
         </section>
 
-        <section class="panel" style="margin-top: 16px;">
+        <section class="panel progress-panel">
           <h2>Porting progress</h2>
-          <p class="muted">The initial source inventory, feature parity matrix, architecture notes, protocol findings and theme registry have been committed. Feature screens remain unavailable until their real API and gateway behavior is implemented.</p>
+          <p class="muted">Source inventory, 183 REST operations, the OpenRPC gateway method index, authentication probing, URL semantics, JSON-RPC frame handling and all seven theme presets are tracked against the pinned upstream revision.</p>
           <div class="control-row">
             <span class="control">Source baseline pinned</span>
             <span class="control">7 theme presets loaded</span>
-            <span class="control">REST/RPC mapping in progress</span>
+            <span class="control">REST auth transport implemented</span>
+            <span class="control">Gateway stream pending</span>
           </div>
         </section>
       </div>
