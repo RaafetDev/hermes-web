@@ -1,0 +1,21 @@
+services:
+  hermes-web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: hermes-web:local
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      PORT: "3000"
+      SERVE_CLIENT: "true"
+      TRUST_PROXY: "${TRUST_PROXY:-false}"
+      CORS_ORIGIN: "${CORS_ORIGIN:-}"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
