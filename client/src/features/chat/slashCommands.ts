@@ -1,6 +1,7 @@
 export type SlashCommand =
   | { kind: "not-command" }
   | { kind: "interrupt" }
+  | { kind: "stop" }
   | { kind: "new-session" }
   | { kind: "open-history" }
   | { kind: "queue"; text: string }
@@ -16,6 +17,7 @@ export function classifySlashCommand(input: string): SlashCommand {
   const argument = tail.join(" ");
 
   if (name === "/interrupt") return { kind: "interrupt" };
+  if (name === "/stop") return { kind: "stop" };
   if (name === "/new") return { kind: "new-session" };
   if (name === "/resume" || name === "/history") return { kind: "open-history" };
   if (name === "/queue" || name === "/q") {
