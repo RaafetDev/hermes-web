@@ -78,3 +78,10 @@ The parser includes distinct streaming events such as `message.token`, `message.
 ## Browser transport constraint
 
 The browser WebSocket API does not allow arbitrary request headers. Since upstream custom headers are applied to WebSocket handshakes, exact parity for those configurations cannot be achieved with a direct browser WebSocket alone. A Node-side gateway transport/proxy is therefore under investigation. The final design must preserve ticket/token query semantics, cookie behavior, custom-header scoping, path prefixes, request IDs, server requests and event replay. No proxy routes have been implemented yet.
+
+
+## Current browser gateway transport
+
+`client/src/services/gateway/gatewaySocket.ts` now opens the upstream `api/ws` WebSocket using the token/ticket query parameter, correlates JSON-RPC responses by string ID, applies the upstream 120-second request timeout, and exposes server-to-client requests rather than silently discarding them. On `gateway.ready`, it sends `client.capabilities` with the web client identity. It intentionally does **not** advertise `server_requests: true` until the approval and other server-request handlers exist.
+
+The current transport is direct browser WebSocket only. It does not set custom handshake headers, automatically reconnect, refresh tokens, replay missed events, or restore pending RPC calls. Manual retry mints a fresh cookie-session ticket before opening a replacement socket. These gaps are tracked rather than hidden.
