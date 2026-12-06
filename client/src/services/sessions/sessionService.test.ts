@@ -90,9 +90,20 @@ describe("HermesSessionService", () => {
     expect(JSON.parse(String(fetcher.mock.calls[1]![1]?.body)).request_id).toMatch(/^[0-9a-f-]{36}$/i);
   });
 
-  it("refuses an unfenced PATCH when the backend omits a generation counter", async () => {
+  it("allows a revision-only fence when the upstream omits runtime generation", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ session_id: "session", exists: true, runtime_revision: 1 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const service = new HermesSessionService({ endpoint, authentication: { mode: "cookie" }, fetcher });
+    await service.renameSession("session", "New title");
+    const body = JSON.parse(String(fetcher.mock.calls[1]![1]?.body));
+    expect(body).toMatchObject({ title: "New title", expected_revision: 1 });
+    expect(body).not.toHaveProperty("expected_generation");
+  });
+
+  it("refuses an unfenced PATCH when the backend omits the required revision", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(json({
-      session_id: "session", exists: true, runtime_revision: 1
+      session_id: "session", exists: true, runtime_generation: 2
     }));
     const service = new HermesSessionService({ endpoint, authentication: { mode: "cookie" }, fetcher });
     await expect(service.renameSession("session", "New title")).rejects.toThrow("refusing an unfenced write");
