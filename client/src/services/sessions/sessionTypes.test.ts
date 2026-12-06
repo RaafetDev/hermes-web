@@ -59,7 +59,8 @@ describe("source-derived session data helpers", () => {
       reasoning_text: "normalized reasoning",
       display_reasoning: "visible reasoning"
     })).toBe("visible reasoning");
-    expect(sessionMessageDisplayReasoningText({ reasoning: "raw reasoning" })).toBe("raw reasoning");
+    expect(sessionMessageDisplayReasoningText({ reasoning: "raw reasoning", reasoning_text: "normalized reasoning" })).toBe("raw reasoning");
+    expect(sessionMessageDisplayReasoningText({ reasoning: { step: 1 } })).toBe('{"step":1}');
     expect(sessionMessageTimestampMs({ timestamp: 1_700_000_000 })).toBe(1_700_000_000_000);
     expect(sessionMessageTimestampMs({ timestamp: 1_700_000_000_000 })).toBe(1_700_000_000_000);
     expect(sessionMessageTokenCount({ token_count: "123" })).toBe(123);
