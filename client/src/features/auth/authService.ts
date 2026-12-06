@@ -58,9 +58,16 @@ function providersFromStatusNames(names: string[]): AuthProviderOption[] {
     }));
 }
 
-function deriveAuthMode(info: GatewayAuthInfo): DashboardAuthMode {
+export function modeForProvider(provider: AuthProviderOption): DashboardAuthMode {
+  return provider.supportsPassword ? "password" : "browser";
+}
+
+export function deriveAuthMode(info: GatewayAuthInfo, selectedProvider?: string): DashboardAuthMode {
   if (!info.authRequired) return "token";
-  if (info.providers.length > 0) return info.providers[0]!.supportsPassword ? "password" : "browser";
+  if (info.providers.length > 0) {
+    const selected = info.providers.find((provider) => provider.name === selectedProvider) ?? info.providers[0]!;
+    return modeForProvider(selected);
+  }
   if (info.sessionTokenSupported) return "token";
   return "password";
 }
@@ -214,4 +221,4 @@ export async function connectWithPassword(
   };
 }
 
-export { deriveAuthMode, parseAuthProviders, providersFromStatusNames };
+export { parseAuthProviders, providersFromStatusNames };
