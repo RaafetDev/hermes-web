@@ -1,195 +1,251 @@
 # REST API reference
 
-**Source:** [HermesApiService.kt at upstream commit d6ebc909c5fd7f76fe6224970bf4ac0415594e36](https://github.com/Hy4ri/hermes-mobile/blob/d6ebc909c5fd7f76fe6224970bf4ac0415594e36/app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt)
+**Pinned source:** `Hy4ri/hermes-mobile@d6ebc909c5fd7f76fe6224970bf4ac0415594e36`.
 
-The Retrofit service declares **183 HTTP operation declarations**. This table records the exact annotation method, path template and Kotlin method name. Repeated paths are intentional when the original client uses distinct operations or payloads. Query/body/header schemas and response types must be read from the source declaration before implementation.
+The Retrofit API surface contains **219 HTTP operation declarations**: 183 declared by `HermesApiService.kt` and 36 inherited from `KanbanApiService.kt`. The tables preserve the HTTP annotation, path template, Kotlin method signature (including `@Query`, `@Path`, `@Body`, `@Header`, `@Part` and response type) and upstream line range.
 
-| HTTP | Path | Kotlin method |
+Authentication routes implemented outside the Retrofit interface are listed separately below.
+
+## HermesApiService (183 operations)
+
+| HTTP | Path | Kotlin method signature | Source lines |
+|---|---|---|---|
+| `GET` | `api/skills/content` | `suspend fun getSkillContent( @Query("name") name: String, ): Response<SkillContentResponse>` | [189–192](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L189-L192) |
+| `PUT` | `api/skills/content` | `suspend fun saveSkillContent( @Body body: SaveSkillContentRequest, ): Response<Unit>` | [194–197](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L194-L197) |
+| `GET` | `api/status` | `suspend fun getStatus(): Response<StatusResponse>` | [199–200](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L199-L200) |
+| `GET` | `api/health` | `suspend fun getHealth(): Response<HealthStatus>` | [202–203](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L202-L203) |
+| `GET` | `api/sessions` | `suspend fun getSessions( @Query("limit") limit: Int = 20, @Query("offset") offset: Int = 0, @Query("order") order: String = "recent", @Query("source") source: String? = null, @Query("exclude_sources") excludeSources: String? = null, // exclude (backend default) \| include \| only (issue #1496) @Query("archived") archived: String? = null, ): Response<SessionListResponse>` | [205–214](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L205-L214) |
+| `GET` | `api/sessions/search` | `suspend fun searchSessions( @Query("q") q: String, @Query("profile") profile: String? = null, @Query("source") source: String? = null, @Query("exclude_sources") excludeSources: String? = null, @Query("limit") limit: Int = 20, @Query("offset") offset: Int = 0, ): Response<SessionSearchResponse>` | [216–224](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L216-L224) |
+| `GET` | `api/sessions/{id}/messages` | `suspend fun getSessionMessages( // Preserve slashes in session IDs — backend generates IDs containing '/' characters (issue #468). // Contract: The server-generated sessionId must only contain URL-safe characters (no ?, #, or spaces). @Path("id", encoded = true) sessionId: String, @Query("limit") limit: Int? = null, @Query("offset") offset: Int = 0, // Issue #859: order=latest pages back from the newest message (offset // measured from the end, page returned chronologically). Omitted on // legacy backends that don't know the param — they ignore it. @Query("order") order: String? = null, @Query("include_compacted") includeCompacted: Boolean? = true, @Query("profile") profile: String? = null, ): Response<SessionMessagesResponse>` | [226–239](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L226-L239) |
+| `GET` | `api/sessions/{id}/timeline` | `suspend fun getSessionTimeline( @Path("id", encoded = true) sessionId: String, @Query("profile") profile: String? = null, @Query("limit") limit: Int = 500, @Query("after_row_id") afterRowId: Int = 0, ): Response<SessionTimelineResponse>` | [241–247](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L241-L247) |
+| `GET` | `api/sessions/{id}/messages/around` | `suspend fun getSessionMessagesAround( @Path("id", encoded = true) sessionId: String, @Query("row_id") rowId: Int, @Query("profile") profile: String? = null, @Query("limit") limit: Int = 120, ): Response<SessionMessagesAroundResponse>` | [249–255](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L249-L255) |
+| `GET` | `api/sessions/stats` | `suspend fun getSessionStats(): Response<SessionStatsResponse>` | [257–258](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L257-L258) |
+| `PATCH` | `api/sessions/{id}` | `suspend fun renameSession( // Preserve slashes in session IDs — backend generates IDs containing '/' characters (issue #468). // Contract: The server-generated sessionId must only contain URL-safe characters (no ?, #, or spaces). @Path("id", encoded = true) sessionId: String, @Body body: SessionRenameRequest, ): Response<Unit>` | [262–268](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L262-L268) |
+| `PATCH` | `api/sessions/{id}` | `suspend fun setSessionPinned( @Path("id", encoded = true) sessionId: String, @Body body: SessionRenameRequest, ): Response<Unit>` | [272–276](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L272-L276) |
+| `PATCH` | `api/sessions/{id}` | `suspend fun setSessionRead( @Path("id", encoded = true) sessionId: String, @Body body: SessionRenameRequest, ): Response<Unit>` | [280–284](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L280-L284) |
+| `PATCH` | `api/sessions/{id}` | `suspend fun setSessionArchived( @Path("id", encoded = true) sessionId: String, @Body body: SessionRenameRequest, ): Response<Unit>` | [286–290](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L286-L290) |
+| `POST` | `api/sessions/bulk-delete` | `suspend fun bulkDeleteSessions( @Body body: BulkDeleteRequest, ): Response<BulkDeleteResponse>` | [292–295](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L292-L295) |
+| `DELETE` | `api/sessions/{id}` | `suspend fun deleteSession( // Preserve slashes in session IDs — backend generates IDs containing '/' characters (issue #468). // Contract: The server-generated sessionId must only contain URL-safe characters (no ?, #, or spaces). @Path("id", encoded = true) sessionId: String, // Mutation identity. Current backends commit no unfenced destructive write // (409 client_upgrade_required), so callers quote the snapshot counters. // Omitted on older backends, which is what those accept. @Query("request_id") requestId: String? = null, @Query("expected_revision") expectedRevision: Int? = null, @Query("expected_generation") expectedGeneration: Int? = null, ): Response<Unit>` | [297–308](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L297-L308) |
+| `GET` | `api/sessions/{id}/mutation-snapshot` | `suspend fun getSessionMutationSnapshot( @Path("id", encoded = true) sessionId: String, ): Response<SessionMutationSnapshot>` | [310–313](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L310-L313) |
+| `POST` | `api/sessions/prune` | `suspend fun pruneSessions( @Body body: PruneRequest, ): Response<PruneResponse>` | [315–318](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L315-L318) |
+| `GET` | `api/sessions/empty/count` | `suspend fun getEmptySessionCount(): Response<EmptySessionsCountResponse>` | [321–322](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L321-L322) |
+| `DELETE` | `api/sessions/empty` | `suspend fun deleteEmptySessions(): Response<EmptySessionsDeleteResponse>` | [324–325](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L324-L325) |
+| `GET` | `api/sessions/{id}/latest-descendant` | `suspend fun getLatestDescendant( @Path("id", encoded = true) sessionId: String, ): Response<LatestDescendantResponse>` | [327–330](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L327-L330) |
+| `GET` | `api/sessions/{id}` | `suspend fun getSessionDetail( // Preserve slashes in session IDs — backend generates IDs containing '/' characters (issue #468). // Contract: The server-generated sessionId must only contain URL-safe characters (no ?, #, or spaces). @Path("id", encoded = true) sessionId: String, @Query("profile") profile: String? = null, ): Response<SessionDetailResponse>` | [332–338](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L332-L338) |
+| `GET` | `api/sessions/{id}` | `suspend fun getSessionInfo( @Path("id", encoded = true) sessionId: String, @Query("profile") profile: String? = null, ): Response<SessionInfo>` | [340–344](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L340-L344) |
+| `GET` | `api/model/info` | `suspend fun getModelInfo( @Query("profile") profile: String? = null, ): Response<ModelInfoResponse>` | [346–349](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L346-L349) |
+| `GET` | `api/system/stats` | `suspend fun getSystemStats(): Response<SystemStatsResponse>` | [351–352](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L351-L352) |
+| `GET` | `api/analytics/usage` | `suspend fun getAnalytics( @Query("days") days: Int, @Query("profile") profile: String? = null, @Tag scope: DataScope? = null, ): Response<AnalyticsResponse>` | [354–359](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L354-L359) |
+| `GET` | `api/analytics/models` | `suspend fun getModelsAnalytics( @Query("days") days: Int, @Query("profile") profile: String? = null, @Tag scope: DataScope? = null, ): Response<ModelsAnalyticsResponse>` | [361–366](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L361-L366) |
+| `GET` | `api/skills` | `suspend fun getSkills(): Response<List<Skill>>` | [368–369](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L368-L369) |
+| `GET` | `api/skills/hub/search` | `suspend fun searchSkillsHub( @Query("q") q: String, @Query("source") source: String? = null, @Query("limit") limit: Int? = null, ): Response<SkillHubSearchResponse>` | [371–376](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L371-L376) |
+| `GET` | `api/skills/hub/preview` | `suspend fun previewHubSkill( @Query("identifier") identifier: String, ): Response<SkillHubPreviewResponse>` | [378–381](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L378-L381) |
+| `GET` | `api/skills/hub/scan` | `suspend fun scanHubSkill( @Query("identifier") identifier: String, ): Response<SkillScanResponse>` | [383–386](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L383-L386) |
+| `POST` | `api/skills/hub/install` | `suspend fun installHubSkill( @Body body: SkillHubInstallRequest, ): Response<ActionResponse>` | [388–391](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L388-L391) |
+| `POST` | `api/skills/hub/uninstall` | `suspend fun uninstallHubSkill( @Body body: SkillHubUninstallRequest, ): Response<ActionResponse>` | [393–396](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L393-L396) |
+| `GET` | `api/skills/hub/sources` | `suspend fun getSkillHubSources(): Response<SkillHubSourcesResponse>` | [398–399](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L398-L399) |
+| `PUT` | `api/skills/toggle` | `suspend fun toggleSkill( @Body body: ToggleSkillRequest, ): Response<Unit>` | [401–404](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L401-L404) |
+| `PUT` | `api/skills/lock` | `suspend fun lockSkill( @Body body: LockSkillRequest, ): Response<LockSkillResponse>` | [406–409](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L406-L409) |
+| `GET` | `api/cron/jobs` | `suspend fun getCronJobs( @Query("profile") profile: String? = null, ): Response<List<CronJob>>` | [411–414](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L411-L414) |
+| `POST` | `api/cron/jobs/{id}/pause` | `suspend fun pauseCronJob( @Path("id") id: String, ): Response<Unit>` | [416–419](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L416-L419) |
+| `POST` | `api/cron/jobs/{id}/resume` | `suspend fun resumeCronJob( @Path("id") id: String, ): Response<Unit>` | [421–424](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L421-L424) |
+| `GET` | `api/cron/jobs/{id}` | `suspend fun getCronJob( @Path("id") id: String, ): Response<CronJob>` | [426–429](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L426-L429) |
+| `POST` | `api/cron/jobs` | `suspend fun createCronJob( @Body body: CreateCronJobRequest, ): Response<CronJob>` | [431–434](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L431-L434) |
+| `PUT` | `api/cron/jobs/{id}` | `suspend fun updateCronJob( @Path("id") id: String, @Body body: UpdateCronJobRequest, ): Response<CronJob>` | [436–440](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L436-L440) |
+| `POST` | `api/cron/jobs/{id}/trigger` | `suspend fun triggerCronJob( @Path("id") id: String, ): Response<Unit>` | [442–445](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L442-L445) |
+| `POST` | `api/cron/jobs/{id}/cancel` | `suspend fun cancelCronJob( @Path("id") id: String, ): Response<CronCancelResult>` | [447–450](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L447-L450) |
+| `DELETE` | `api/cron/jobs/{id}` | `suspend fun deleteCronJob( @Path("id") id: String, ): Response<Unit>` | [452–455](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L452-L455) |
+| `GET` | `api/cron/blueprints` | `suspend fun getCronBlueprints(): Response<CronBlueprintListResponse>` | [457–458](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L457-L458) |
+| `POST` | `api/cron/blueprints/instantiate` | `suspend fun instantiateBlueprint( @Body body: InstantiateBlueprintRequest, ): Response<CronJob>` | [460–463](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L460-L463) |
+| `GET` | `api/cron/delivery-targets` | `suspend fun getCronDeliveryTargets(): Response<DeliveryTargetsResponse>` | [465–466](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L465-L466) |
+| `POST` | `api/gateway/start` | `suspend fun startGateway(): Response<Unit>` | [468–469](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L468-L469) |
+| `POST` | `api/gateway/stop` | `suspend fun stopGateway(): Response<Unit>` | [471–472](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L471-L472) |
+| `POST` | `api/gateway/restart` | `suspend fun restartGateway(): Response<Unit>` | [474–475](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L474-L475) |
+| `GET` | `api/gateway/migrate/plan` | `suspend fun getGatewayMigrationPlan(): Response<GatewayMigrationPlan>` | [477–478](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L477-L478) |
+| `POST` | `api/gateway/migrate` | `suspend fun startGatewayMigration(): Response<GatewayMigrationStartResponse>` | [480–481](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L480-L481) |
+| `GET` | `api/profiles` | `suspend fun getProfiles(): Response<ProfilesResponse>` | [483–484](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L483-L484) |
+| `POST` | `api/profiles` | `suspend fun createProfile( @Body body: CreateProfileRequest, ): Response<Unit>` | [486–489](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L486-L489) |
+| `GET` | `api/profiles/active` | `suspend fun getActiveProfile(): Response<ActiveProfileResponse>` | [491–492](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L491-L492) |
+| `POST` | `api/profiles/active` | `suspend fun setActiveProfile( @Body body: SetActiveProfileRequest, ): Response<Unit>` | [494–497](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L494-L497) |
+| `GET` | `api/profiles/{name}/soul` | `suspend fun getProfileSoul( @Path("name") name: String, ): Response<ProfileSoulResponse>` | [499–502](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L499-L502) |
+| `PUT` | `api/profiles/{name}/soul` | `suspend fun updateProfileSoul( @Path("name") name: String, @Body body: UpdateProfileSoulRequest, ): Response<Unit>` | [504–508](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L504-L508) |
+| `PUT` | `api/profiles/{name}/model` | `suspend fun updateProfileModel( @Path("name") name: String, @Body body: UpdateProfileModelRequest, ): Response<Unit>` | [510–514](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L510-L514) |
+| `PUT` | `api/profiles/{name}/description` | `suspend fun updateProfileDescription( @Path("name") name: String, @Body body: UpdateProfileDescriptionRequest, ): Response<Unit>` | [516–520](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L516-L520) |
+| `PATCH` | `api/profiles/{name}` | `suspend fun renameProfile( @Path("name") name: String, @Body body: RenameProfileRequest, ): Response<Unit>` | [522–526](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L522-L526) |
+| `DELETE` | `api/profiles/{name}` | `suspend fun deleteProfile( @Path("name") name: String, ): Response<Unit>` | [528–531](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L528-L531) |
+| `POST` | `api/profiles/{name}/describe-auto` | `suspend fun describeProfileAuto( @Path("name") name: String, @Body body: ProfileDescribeAutoRequest, ): Response<ProfileDescribeAutoResponse>` | [533–537](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L533-L537) |
+| `GET` | `api/profiles/{name}/setup-command` | `suspend fun getProfileSetupCommand( @Path("name") name: String, ): Response<ProfileSetupCommandResponse>` | [539–542](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L539-L542) |
+| `GET` | `api/tools/toolsets` | `suspend fun getToolsets(): Response<List<Toolset>>` | [544–545](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L544-L545) |
+| `PUT` | `api/tools/toolsets/{name}` | `suspend fun toggleToolset( @Path("name") name: String, @Body body: ToolsetToggleRequest, ): Response<Unit>` | [547–551](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L547-L551) |
+| `GET` | `api/tools/toolsets/{name}/config` | `suspend fun getToolsetConfig( @Path("name") name: String, ): Response<ToolsetConfigResponse>` | [554–557](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L554-L557) |
+| `PUT` | `api/tools/toolsets/{name}/provider` | `suspend fun selectToolsetProvider( @Path("name") name: String, @Body body: ToolsetProviderSelectRequest, ): Response<ToolsetProviderSelectResponse>` | [559–563](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L559-L563) |
+| `PUT` | `api/tools/toolsets/{name}/env` | `suspend fun saveToolsetEnv( @Path("name") name: String, @Body body: ToolsetEnvUpdateRequest, ): Response<ToolsetEnvUpdateResponse>` | [565–569](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L565-L569) |
+| `POST` | `api/tools/toolsets/{name}/post-setup` | `suspend fun runToolsetPostSetup( @Path("name") name: String, @Body body: ToolsetPostSetupRequest, ): Response<ToolsetPostSetupResponse>` | [571–575](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L571-L575) |
+| `GET` | `api/plugins/hermes-achievements/achievements` | `suspend fun getAchievements(): Response<AchievementsResponse>` | [577–578](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L577-L578) |
+| `GET` | `api/plugins/hermes-achievements/scan-status` | `suspend fun getAchievementScanStatus(): Response<ScanStatus>` | [580–581](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L580-L581) |
+| `POST` | `api/plugins/hermes-achievements/rescan` | `suspend fun rescanAchievements(): Response<AchievementsResponse>` | [583–584](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L583-L584) |
+| `POST` | `api/plugins/hermes-achievements/reset-state` | `suspend fun resetAchievementState(): Response<Unit>` | [586–587](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L586-L587) |
+| `GET` | `api/plugins/hermes-achievements/recent-unlocks` | `suspend fun getRecentUnlocks(): Response<List<RecentUnlock>>` | [589–590](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L589-L590) |
+| `GET` | `api/config/raw` | `suspend fun getRawConfig(): Response<RawConfigResponse>` | [592–593](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L592-L593) |
+| `PUT` | `api/config/raw` | `suspend fun updateRawConfig( @Body body: UpdateRawConfigRequest, ): Response<Unit>` | [595–598](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L595-L598) |
+| `GET` | `api/config` | `suspend fun getConfig(): Response<Map<String, JsonElement>>` | [600–601](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L600-L601) |
+| `GET` | `api/config` | `suspend fun getSavedConfig( @Query("profile") profile: String? = null, @Query("include_defaults") includeDefaults: Boolean = false, ): Response<Map<String, JsonElement>>` | [603–607](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L603-L607) |
+| `GET` | `api/config/schema` | `suspend fun getConfigSchema(): Response<ConfigSchemaResponse>` | [609–610](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L609-L610) |
+| `GET` | `api/config/defaults` | `suspend fun getConfigDefaults(): Response<Map<String, JsonElement>>` | [612–613](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L612-L613) |
+| `PUT` | `api/config` | `suspend fun updateConfig( @Body body: ConfigUpdateRequest, ): Response<Unit>` | [615–618](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L615-L618) |
+| `GET` | `api/mcp/servers` | `suspend fun getMcpServers(): Response<McpServersResponse>` | [620–621](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L620-L621) |
+| `PUT` | `api/mcp/servers/{name}/enabled` | `suspend fun toggleMcpServer( @Path("name") name: String, @Body body: McpServerToggleRequest, ): Response<Unit>` | [623–627](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L623-L627) |
+| `POST` | `api/mcp/servers/{name}/test` | `suspend fun testMcpServer( @Path("name") name: String, ): Response<McpServerTestResponse>` | [629–632](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L629-L632) |
+| `DELETE` | `api/mcp/servers/{name}` | `suspend fun deleteMcpServer( @Path("name") name: String, ): Response<Unit>` | [634–637](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L634-L637) |
+| `POST` | `api/mcp/servers` | `suspend fun addMcpServer( @Body body: AddMcpServerRequest, ): Response<McpServer>` | [639–642](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L639-L642) |
+| `PUT` | `api/mcp/servers` | `suspend fun replaceMcpServers( @Body body: McpServersReplaceRequest, ): Response<Unit>` | [644–647](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L644-L647) |
+| `POST` | `api/mcp/servers/{name}/auth` | `suspend fun authMcpServer( @Path("name") name: String, ): Response<McpOAuthFlowResponse>` | [649–652](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L649-L652) |
+| `GET` | `api/mcp/oauth/flows/{flow_id}` | `suspend fun getMcpOAuthFlowStatus( @Path("flow_id") flowId: String, ): Response<McpOAuthFlowResponse>` | [654–657](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L654-L657) |
+| `DELETE` | `api/mcp/oauth/flows/{flow_id}` | `suspend fun cancelMcpOAuthFlow( @Path("flow_id") flowId: String, ): Response<McpOAuthCancelResponse>` | [659–662](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L659-L662) |
+| `GET` | `api/mcp/catalog` | `suspend fun getMcpCatalog(): Response<McpCatalogResponse>` | [664–665](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L664-L665) |
+| `POST` | `api/mcp/catalog/install` | `suspend fun installMcpCatalogEntry( @Body body: McpCatalogInstallRequest, ): Response<ActionResponse>` | [667–670](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L667-L670) |
+| `GET` | `api/webhooks` | `suspend fun getWebhooks(): Response<WebhooksResponse>` | [672–673](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L672-L673) |
+| `POST` | `api/webhooks/enable` | `suspend fun toggleWebhooks( @Body body: WebhooksToggleRequest, ): Response<Unit>` | [675–678](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L675-L678) |
+| `POST` | `api/webhooks` | `suspend fun createWebhook( @Body body: CreateWebhookRequest, ): Response<WebhookSubscription>` | [680–683](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L680-L683) |
+| `DELETE` | `api/webhooks/{name}` | `suspend fun deleteWebhook( @Path("name") name: String, ): Response<DeleteWebhookResponse>` | [685–688](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L685-L688) |
+| `PUT` | `api/webhooks/{name}/enabled` | `suspend fun setWebhookEnabled( @Path("name") name: String, @Body body: WebhookToggleSubscriptionRequest, ): Response<Unit>` | [690–694](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L690-L694) |
+| `GET` | `api/model/options` | `suspend fun getModelOptions( @Query("refresh") refresh: Boolean = false, @Query("include_unconfigured") includeUnconfigured: Boolean = false, ): Response<ModelOptionsResponse>` | [696–700](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L696-L700) |
+| `GET` | `api/model/auxiliary` | `suspend fun getAuxiliaryModels(): Response<AuxiliaryModelsResponse>` | [702–703](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L702-L703) |
+| `GET` | `api/model/moa` | `suspend fun getMoaModels(): Response<MoaConfigResponse>` | [705–706](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L705-L706) |
+| `PUT` | `api/model/moa` | `suspend fun saveMoaModels( @Body body: MoaConfigResponse, ): Response<MoaConfigResponse>` | [708–711](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L708-L711) |
+| `POST` | `api/model/set` | `suspend fun setModelAssignment( @Body body: ModelAssignmentRequest, ): Response<ModelAssignmentResponse>` | [713–716](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L713-L716) |
+| `GET` | `api/local-models/status` | `suspend fun getLocalModelsStatus(): Response<LocalModelsStatus>` | [718–719](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L718-L719) |
+| `GET` | `api/local-models/hardware` | `suspend fun getLocalModelsHardware(): Response<LocalModelsHardware>` | [721–722](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L721-L722) |
+| `GET` | `api/local-models/jobs` | `suspend fun getLocalModelJobs(): Response<LocalModelJobsResponse>` | [724–725](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L724-L725) |
+| `POST` | `api/local-models/download/pause` | `suspend fun pauseLocalModelDownload( @Body body: LocalModelJobIdBody, ): Response<LocalModelJobActionResponse>` | [727–730](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L727-L730) |
+| `POST` | `api/local-models/download/resume` | `suspend fun resumeLocalModelDownload( @Body body: LocalModelJobIdBody, ): Response<LocalModelJobActionResponse>` | [732–735](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L732-L735) |
+| `GET` | `api/logs` | `suspend fun getLogs( @Query("file") file: String = "agent", @Query("lines") lines: Int = 100, @Query("level") level: String = "ALL", @Query("component") component: String = "all", ): Response<LogResponse>` | [737–743](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L737-L743) |
+| `GET` | `api/dashboard/plugins/hub` | `suspend fun getPlugins(): Response<PluginsHubResponse>` | [745–746](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L745-L746) |
+| `GET` | `api/dashboard/plugins/catalog` | `suspend fun getPluginCatalog(): Response<PluginCatalogResponse>` | [748–749](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L748-L749) |
+| `POST` | `api/dashboard/agent-plugins/install` | `suspend fun installPlugin( @Body body: AgentPluginInstallBody, ): Response<Unit>` | [751–754](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L751-L754) |
+| `POST` | `api/dashboard/agent-plugins/{name}/update` | `suspend fun updatePlugin( @Path("name", encoded = true) name: String, @Body body: com.m57.hermescontrol.data.model.PluginUpdateRequest, ): Response<com.m57.hermescontrol.data.model.PluginUpdateResult>` | [756–760](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L756-L760) |
+| `POST` | `api/dashboard/agent-plugins/{name}/enable` | `suspend fun enablePlugin( @Path("name", encoded = true) name: String, ): Response<Unit>` | [762–765](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L762-L765) |
+| `POST` | `api/dashboard/agent-plugins/{name}/disable` | `suspend fun disablePlugin( @Path("name", encoded = true) name: String, ): Response<Unit>` | [767–770](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L767-L770) |
+| `GET` | `api/dashboard/plugins/rescan` | `suspend fun rescanPlugins(): Response<Unit>` | [772–773](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L772-L773) |
+| `PUT` | `api/dashboard/plugin-providers` | `suspend fun savePluginProviders( @Body body: PluginProvidersPutRequest, ): Response<Unit>` | [775–778](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L775-L778) |
+| `POST` | `api/dashboard/plugins/{name}/visibility` | `suspend fun setPluginVisibility( @Path("name", encoded = true) name: String, @Body body: Map<String, Boolean>, ): Response<Unit>` | [780–784](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L780-L784) |
+| `GET` | `api/messaging/platforms` | `suspend fun getMessagingPlatforms( @Query("profile") profile: String? = null, ): Response<MessagingPlatformResponse>` | [786–789](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L786-L789) |
+| `PUT` | `api/messaging/platforms/{platform_id}` | `suspend fun configurePlatform( @Path("platform_id") platformId: String, @Body config: MessagingPlatformUpdate, ): Response<MessagingPlatformUpdateResponse>` | [791–795](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L791-L795) |
+| `POST` | `api/messaging/catalog/{name}/install` | `suspend fun installMessagingCatalogPlatform( @Path("name") name: String, @Body body: MessagingCatalogInstallRequest = MessagingCatalogInstallRequest(), ): Response<MessagingCatalogInstallResponse>` | [798–802](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L798-L802) |
+| `POST` | `api/messaging/platforms/{platform_id}/test` | `suspend fun testMessagingPlatform( @Path("platform_id") platformId: String, ): Response<MessagingPlatformTestResult>` | [804–807](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L804-L807) |
+| `POST` | `api/messaging/telegram/onboarding/start` | `suspend fun startTelegramOnboarding( @Body body: TelegramOnboardingStartRequest, ): Response<TelegramOnboardingStartResponse>` | [809–812](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L809-L812) |
+| `GET` | `api/messaging/telegram/onboarding/{pairing_id}` | `suspend fun getTelegramOnboardingStatus( @Path("pairing_id") pairingId: String, ): Response<TelegramOnboardingStatusResponse>` | [814–817](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L814-L817) |
+| `POST` | `api/messaging/telegram/onboarding/{pairing_id}/apply` | `suspend fun applyTelegramOnboarding( @Path("pairing_id") pairingId: String, @Body body: TelegramOnboardingApplyRequest, ): Response<TelegramOnboardingApplyResponse>` | [819–823](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L819-L823) |
+| `GET` | `api/pairing` | `suspend fun getPairing(): Response<PairingResponse>` | [836–837](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L836-L837) |
+| `POST` | `api/pairing/approve` | `suspend fun approvePairing( @Body body: PairingApproveRequest, ): Response<Unit>` | [839–842](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L839-L842) |
+| `POST` | `api/pairing/revoke` | `suspend fun revokePairing( @Body body: PairingRevokeRequest, ): Response<Unit>` | [844–847](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L844-L847) |
+| `POST` | `api/pairing/clear-pending` | `suspend fun clearPendingPairing(): Response<Unit>` | [849–850](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L849-L850) |
+| `GET` | `api/providers/oauth` | `suspend fun getOAuthProviders(): Response<OAuthProvidersResponse>` | [859–860](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L859-L860) |
+| `DELETE` | `api/providers/oauth/{provider_id}` | `suspend fun disconnectOAuthProvider( @Path("provider_id") providerId: String, ): Response<Unit>` | [862–865](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L862-L865) |
+| `POST` | `api/providers/oauth/{provider_id}/start` | `suspend fun startOAuthLogin( @Path("provider_id") providerId: String, ): Response<OAuthStartResponse>` | [867–870](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L867-L870) |
+| `POST` | `api/providers/oauth/{provider_id}/submit` | `suspend fun submitOAuthCode( @Path("provider_id") providerId: String, @Body body: OAuthSubmitRequest, ): Response<OAuthSubmitResponse>` | [872–876](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L872-L876) |
+| `GET` | `api/providers/oauth/{provider_id}/poll/{session_id}` | `suspend fun pollOAuthSession( @Path("provider_id") providerId: String, @Path("session_id") sessionId: String, ): Response<OAuthPollResponse>` | [878–882](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L878-L882) |
+| `GET` | `api/env` | `suspend fun getEnvVars(): Response<Map<String, EnvVarConfig>>` | [889–890](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L889-L890) |
+| `PUT` | `api/env` | `suspend fun updateEnvVar( @Body body: EnvVarUpdate, ): Response<Unit>` | [892–895](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L892-L895) |
+| `POST` | `api/env/reveal` | `suspend fun revealEnvVar( @Body request: EnvVarRevealRequest, ): Response<EnvVarRevealResponse>` | [897–900](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L897-L900) |
+| `POST` | `api/ops/backup` | `suspend fun triggerBackup( @Body body: BackupTriggerRequest, ): Response<ActionResponse>` | [908–911](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L908-L911) |
+| `POST` | `api/ops/doctor` | `suspend fun runDoctor(): Response<DoctorResponse>` | [913–914](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L913-L914) |
+| `GET` | `api/plugins/kanban/boards` | `suspend fun getKanbanBoards(): Response<KanbanBoardsResponse>` | [916–917](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L916-L917) |
+| `GET` | `api/plugins/kanban/board` | `suspend fun getKanbanBoard(): Response<KanbanBoardResponse>` | [919–920](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L919-L920) |
+| `POST` | `api/plugins/kanban/boards/{slug}/switch` | `suspend fun switchKanbanBoard( @Path("slug") slug: String, ): Response<Unit>` | [922–925](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L922-L925) |
+| `PATCH` | `api/plugins/kanban/tasks/{id}` | `suspend fun updateKanbanTask( @Path("id") taskId: String, @Body body: Map<String, String?>, ): Response<Unit>` | [927–931](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L927-L931) |
+| `POST` | `api/plugins/kanban/tasks` | `suspend fun createKanbanTask( @Query("board") board: String?, @Body task: CreateTaskBody, ): Response<Unit>` | [933–937](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L933-L937) |
+| `GET` | `api/hermes/update/check` | `suspend fun checkHermesUpdate( @Query("force") force: Boolean = false, ): Response<UpdateCheckResponse>` | [940–943](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L940-L943) |
+| `POST` | `api/hermes/update` | `suspend fun updateHermes(): Response<ActionResponse>` | [945–946](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L945-L946) |
+| `GET` | `api/hermes/update/receipt` | `suspend fun getUpdateReceipt(): Response<UpdateReceiptResponse>` | [951–952](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L951-L952) |
+| `GET` | `api/portal` | `suspend fun getPortal(): Response<PortalResponse>` | [955–956](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L955-L956) |
+| `GET` | `api/learning/graph` | `suspend fun getLearningGraph( @Query("profile") profile: String? = null, ): Response<LearningGraphResponse>` | [959–962](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L959-L962) |
+| `GET` | `api/curator` | `suspend fun getCurator(): Response<CuratorResponse>` | [964–965](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L964-L965) |
+| `PUT` | `api/curator/paused` | `suspend fun setCuratorPaused( @Body body: Map<String, Boolean>, ): Response<ActionResponse>` | [967–970](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L967-L970) |
+| `POST` | `api/curator/run` | `suspend fun runCurator(): Response<ActionResponse>` | [972–973](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L972-L973) |
+| `GET` | `api/memory` | `suspend fun getMemory(): Response<MemoryResponse>` | [976–977](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L976-L977) |
+| `GET` | `api/memory/providers/{name}/config` | `suspend fun getMemoryProviderConfig( @Path("name") name: String, ): Response<MemoryProviderConfigResponse>` | [979–982](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L979-L982) |
+| `PUT` | `api/memory/providers/{name}/config` | `suspend fun updateMemoryProviderConfig( @Path("name") name: String, @Body body: MemoryProviderConfigUpdateRequest, ): Response<MemoryProviderConfigUpdateResponse>` | [984–988](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L984-L988) |
+| `POST` | `api/memory/providers/{name}/setup` | `suspend fun setupMemoryProvider( @Path("name") name: String, @Body body: MemoryProviderSetupRequest, ): Response<MemoryProviderSetupResponse>` | [990–994](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L990-L994) |
+| `POST` | `api/memory/reset` | `suspend fun resetMemory( @Body body: MemoryResetRequest, ): Response<MemoryResetResponse>` | [996–999](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L996-L999) |
+| `GET` | `api/credentials/pool` | `suspend fun getCredentialPool(): Response<CredentialPoolResponse>` | [1002–1003](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L1002-L1003) |
+| `POST` | `api/credentials/pool` | `suspend fun addCredentialPoolEntry( @Body body: CredentialPoolAddRequest, ): Response<ActionResponse>` | [1005–1008](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L1005-L1008) |
+| `DELETE` | `api/credentials/pool/{provider}/{index}` | `suspend fun removeCredentialPoolEntry( @Path("provider") provider: String, @Path("index") index: Int, ): Response<ActionResponse>` | [1010–1014](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L1010-L1014) |
+| `POST` | `api/ops/security-audit` | `suspend fun runSecurityAudit(): Response<ActionResponse>` | [1017–1018](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L1017-L1018) |
+| `POST` | `api/ops/prompt-size` | `suspend fun runPromptSize(): Response<ActionResponse>` | [1020–1021](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L1020-L1021) |
+| `POST` | `api/ops/dump` | `suspend fun runDump(): Response<ActionResponse>` | [1023–1024](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L1023-L1024) |
+| `POST` | `api/ops/config-migrate` | `suspend fun runConfigMigrate(): Response<ActionResponse>` | [1026–1027](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L1026-L1027) |
+| `POST` | `api/skills/hub/update` | `suspend fun updateSkillsFromHub( @Body body: Map<String, String> = emptyMap(), ): Response<ActionResponse>` | [1029–1032](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L1029-L1032) |
+| `GET` | `api/ops/backup/download` | `suspend fun downloadBackup( @Query("archive") archive: String, ): Response<ResponseBody>` | [1037–1041](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L1037-L1041) |
+| `POST` | `api/ops/import-upload` | `suspend fun importUpload( @Part("force") force: okhttp3.RequestBody, @Part file: okhttp3.MultipartBody.Part, @Query("profile") profile: String? = null, ): Response<ActionResponse>` | [1047–1053](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L1047-L1053) |
+| `POST` | `api/ops/debug-share` | `suspend fun runDebugShare( @Body body: DebugShareRequest, ): Response<DebugShareResponse>` | [1056–1059](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L1056-L1059) |
+| `GET` | `api/ops/checkpoints` | `suspend fun getCheckpoints(): Response<CheckpointsResponse>` | [1062–1063](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L1062-L1063) |
+| `POST` | `api/ops/checkpoints/prune` | `suspend fun pruneCheckpoints(): Response<ActionResponse>` | [1065–1066](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L1065-L1066) |
+| `GET` | `api/ops/hooks` | `suspend fun getHooks(): Response<HookResponse>` | [1069–1070](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L1069-L1070) |
+| `POST` | `api/ops/hooks` | `suspend fun createHook( @Body body: HookCreateRequest, ): Response<ActionResponse>` | [1072–1075](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L1072-L1075) |
+| `GET` | `api/actions/{name}/status` | `suspend fun getActionStatus( @Path("name") name: String, @Query("lines") lines: Int = 200, ): Response<ActionStatusResponse>` | [1083–1087](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L1083-L1087) |
+| `GET` | `api/files` | `suspend fun listManagedFiles( @Query("path") path: String? = null, ): Response<ManagedFilesListResponse>` | [1093–1096](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L1093-L1096) |
+| `GET` | `api/files/read` | `suspend fun readManagedFile( @Query("path") path: String, ): Response<ManagedFileRead>` | [1098–1101](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L1098-L1101) |
+| `POST` | `api/files/upload` | `suspend fun uploadManagedFile( @Body body: ManagedFileUpload, ): Response<ManagedFileActionResponse>` | [1103–1106](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L1103-L1106) |
+| `POST` | `api/files/upload-stream` | `suspend fun uploadManagedFileStream( @Part("path") path: okhttp3.RequestBody, @Part("overwrite") overwrite: okhttp3.RequestBody, @Part file: okhttp3.MultipartBody.Part, ): Response<ManagedFileActionResponse>` | [1108–1114](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L1108-L1114) |
+| `POST` | `api/chat/image-upload` | `suspend fun uploadChatImage( @Query("profile") profile: String?, @Body body: okhttp3.RequestBody, ): Response<ChatImageUploadResponse>` | [1117–1121](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L1117-L1121) |
+| `POST` | `api/files/mkdir` | `suspend fun createManagedDirectory( @Body body: ManagedDirectoryCreate, ): Response<ManagedFileActionResponse>` | [1123–1126](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L1123-L1126) |
+| `POST` | `api/audio/transcribe` | `suspend fun transcribeAudio( @Body body: AudioTranscriptionRequest, ): Response<AudioTranscriptionResponse>` | [1138–1141](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L1138-L1141) |
+| `POST` | `api/auth/ws-ticket` | `suspend fun mintSpeechTicket(): Response<com.m57.hermescontrol.data.ws.WsTicketResponse>` | [1143–1144](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L1143-L1144) |
+| `POST` | `api/audio/speak` | `suspend fun speakText( @Body request: TtsSpeakRequest, @Query("profile") profile: String? = null, ): Response<TtsSpeakResponse>` | [1146–1150](app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt#L1146-L1150) |
+
+## Inherited KanbanApiService (36 operations)
+
+| HTTP | Path | Kotlin method signature | Source lines |
+|---|---|---|---|
+| `GET` | `api/plugins/kanban/boards` | `suspend fun getBoards( @Query("include_archived") includeArchived: Boolean = false, ): Response<KanbanBoardsResponse>` | [61–64](app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt#L61-L64) |
+| `GET` | `api/plugins/kanban/board` | `suspend fun getBoard( @Query("board") board: String? = null, @Query("include_archived") includeArchived: Boolean = false, @Query("tenant") tenant: String? = null, @Query("workflow_template_id") workflowTemplateId: String? = null, @Query("current_step_key") currentStepKey: String? = null, ): Response<KanbanBoardResponse>` | [66–73](app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt#L66-L73) |
+| `POST` | `api/plugins/kanban/boards` | `suspend fun createBoard( @Body body: CreateBoardBody, ): Response<CreateBoardResponse>` | [75–78](app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt#L75-L78) |
+| `PATCH` | `api/plugins/kanban/boards/{slug}` | `suspend fun updateBoard( @Path("slug") slug: String, @Body body: RenameBoardBody, ): Response<RenameBoardResponse>` | [80–84](app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt#L80-L84) |
+| `DELETE` | `api/plugins/kanban/boards/{slug}` | `suspend fun deleteBoard( @Path("slug") slug: String, @Query("delete") delete: Boolean = false, ): Response<DeleteBoardResponse>` | [86–90](app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt#L86-L90) |
+| `POST` | `api/plugins/kanban/boards/{slug}/switch` | `suspend fun switchBoard( @Path("slug") slug: String, ): Response<Unit>` | [92–95](app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt#L92-L95) |
+| `POST` | `api/plugins/kanban/boards/{slug}/export` | `suspend fun exportBoard( @Path("slug") slug: String, @Body body: ExportBoardBody = ExportBoardBody(), ): Response<BoardExportResult>` | [97–101](app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt#L97-L101) |
+| `POST` | `api/plugins/kanban/boards/import` | `suspend fun importBoard( @Body body: ImportBoardBody, ): Response<BoardImportResult>` | [103–106](app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt#L103-L106) |
+| `GET` | `api/plugins/kanban/tasks/{id}` | `suspend fun getTask( @Path("id") taskId: String, @Query("board") board: String? = null, @Query("run_state_type") runStateType: String? = null, @Query("run_state_name") runStateName: String? = null, ): Response<KanbanTaskDetailResponse>` | [108–114](app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt#L108-L114) |
+| `POST` | `api/plugins/kanban/tasks` | `suspend fun createTask( @Query("board") board: String? = null, @Body body: CreateTaskBody, ): Response<CreateTaskResponse>` | [116–120](app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt#L116-L120) |
+| `PATCH` | `api/plugins/kanban/tasks/{id}` | `suspend fun updateTask( @Path("id") taskId: String, @Query("board") board: String? = null, @Body body: UpdateTaskBody, ): Response<UpdateTaskResponse>` | [122–127](app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt#L122-L127) |
+| `DELETE` | `api/plugins/kanban/tasks/{id}` | `suspend fun deleteTask( @Path("id") taskId: String, @Query("board") board: String? = null, ): Response<Unit>` | [129–133](app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt#L129-L133) |
+| `POST` | `api/plugins/kanban/tasks/bulk` | `suspend fun bulkTasks( @Query("board") board: String? = null, @Body body: BulkTasksBody, ): Response<BulkTasksResponse>` | [135–139](app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt#L135-L139) |
+| `POST` | `api/plugins/kanban/tasks/{id}/comments` | `suspend fun addComment( @Path("id") taskId: String, @Query("board") board: String? = null, @Body body: Map<String, String>, ): Response<Unit>` | [141–146](app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt#L141-L146) |
+| `POST` | `api/plugins/kanban/tasks/{id}/reassign` | `suspend fun reassignTask( @Path("id") taskId: String, @Query("board") board: String? = null, @Body body: ReassignTaskBody, ): Response<ReassignTaskResponse>` | [148–153](app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt#L148-L153) |
+| `POST` | `api/plugins/kanban/tasks/{id}/reclaim` | `suspend fun reclaimTask( @Path("id") taskId: String, @Query("board") board: String? = null, @Body body: ReclaimTaskBody = ReclaimTaskBody(), ): Response<ReclaimTaskResponse>` | [155–160](app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt#L155-L160) |
+| `GET` | `api/plugins/kanban/tasks/{id}/log` | `suspend fun getTaskLog( @Path("id") taskId: String, @Query("tail") tail: Int = 16384, @Query("board") board: String? = null, ): Response<WorkerLog>` | [162–167](app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt#L162-L167) |
+| `POST` | `api/plugins/kanban/tasks/{id}/estimate` | `suspend fun estimateTask( @Path("id") taskId: String, @Query("board") board: String? = null, ): Response<TaskEstimate>` | [169–173](app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt#L169-L173) |
+| `POST` | `api/plugins/kanban/estimate` | `suspend fun estimateNew( @Body body: Map<String, String>, ): Response<TaskEstimate>` | [175–178](app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt#L175-L178) |
+| `POST` | `api/plugins/kanban/tasks/{id}/attachments` | `suspend fun uploadAttachment( @Path("id") taskId: String, @Query("board") board: String? = null, @Part file: MultipartBody.Part, ): Response<AttachmentUploadResponse>` | [180–186](app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt#L180-L186) |
+| `GET` | `api/plugins/kanban/tasks/{id}/attachments` | `suspend fun listAttachments( @Path("id") taskId: String, @Query("board") board: String? = null, ): Response<AttachmentListResponse>` | [188–192](app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt#L188-L192) |
+| `GET` | `api/plugins/kanban/attachments/{id}` | `suspend fun downloadAttachment( @Path("id") attachmentId: Long, @Query("board") board: String? = null, ): Response<ResponseBody>` | [194–199](app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt#L194-L199) |
+| `DELETE` | `api/plugins/kanban/attachments/{id}` | `suspend fun deleteAttachment( @Path("id") attachmentId: Long, @Query("board") board: String? = null, ): Response<DeleteAttachmentResponse>` | [201–205](app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt#L201-L205) |
+| `GET` | `api/plugins/kanban/workers/active` | `suspend fun getActiveWorkers( @Query("board") board: String? = null, ): Response<ActiveWorkersResponse>` | [207–210](app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt#L207-L210) |
+| `GET` | `api/plugins/kanban/runs/{id}` | `suspend fun getRun( @Path("id") runId: Long, @Query("board") board: String? = null, ): Response<KanbanRunResponse>` | [212–216](app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt#L212-L216) |
+| `GET` | `api/plugins/kanban/runs/{id}/inspect` | `suspend fun inspectRun( @Path("id") runId: Long, @Query("board") board: String? = null, ): Response<KanbanRunInspection>` | [218–222](app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt#L218-L222) |
+| `POST` | `api/plugins/kanban/runs/{id}/terminate` | `suspend fun terminateRun( @Path("id") runId: Long, @Query("board") board: String? = null, @Body body: TerminateRunBody = TerminateRunBody(), ): Response<TerminateRunResponse>` | [224–229](app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt#L224-L229) |
+| `POST` | `api/plugins/kanban/tasks/{id}/specify` | `suspend fun specifyTask( @Path("id") taskId: String, @Query("board") board: String? = null, @Body body: SpecifyTaskBody = SpecifyTaskBody(), ): Response<SpecifyTaskResponse>` | [231–236](app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt#L231-L236) |
+| `POST` | `api/plugins/kanban/links` | `suspend fun createTaskLink( @Query("board") board: String? = null, @Body body: TaskLinkBody, ): Response<TaskLinkResponse>` | [238–242](app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt#L238-L242) |
+| `GET` | `api/plugins/kanban/profiles` | `suspend fun getKanbanProfiles(): Response<KanbanProfilesResponse>` | [244–245](app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt#L244-L245) |
+| `PATCH` | `api/plugins/kanban/profiles/{name}` | `suspend fun updateProfileDescription( @Path("name") name: String, @Body body: Map<String, String>, ): Response<Unit>` | [247–251](app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt#L247-L251) |
+| `POST` | `api/plugins/kanban/profiles/{name}/describe-auto` | `suspend fun autoDescribeProfile( @Path("name") name: String, @Body body: Map<String, Boolean> = mapOf("overwrite" to true), ): Response<AutoDescribeResponse>` | [253–257](app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt#L253-L257) |
+| `GET` | `api/plugins/kanban/orchestration` | `suspend fun getOrchestration(): Response<OrchestrationSettings>` | [259–260](app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt#L259-L260) |
+| `PUT` | `api/plugins/kanban/orchestration` | `suspend fun updateOrchestration( @Body body: OrchestrationSettingsUpdate, ): Response<OrchestrationSettings>` | [262–265](app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt#L262-L265) |
+| `GET` | `api/plugins/kanban/projects` | `suspend fun getProjects(): Response<KanbanProjectsResponse>` | [267–268](app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt#L267-L268) |
+| `POST` | `api/plugins/kanban/dispatch` | `suspend fun nudgeDispatcher( @Query("board") board: String? = null, ): Response<DispatchResult>` | [270–273](app/src/main/java/com/m57/hermescontrol/data/remote/KanbanApiService.kt#L270-L273) |
+
+## Authentication endpoints outside Retrofit
+
+| HTTP | Path | Source |
 |---|---|---|
-| `GET` | `api/skills/content` | `getSkillContent` |
-| `PUT` | `api/skills/content` | `saveSkillContent` |
-| `GET` | `api/status` | `getStatus` |
-| `GET` | `api/health` | `getHealth` |
-| `GET` | `api/sessions` | `getSessions` |
-| `GET` | `api/sessions/search` | `searchSessions` |
-| `GET` | `api/sessions/{id}/messages` | `getSessionMessages` |
-| `GET` | `api/sessions/{id}/timeline` | `getSessionTimeline` |
-| `GET` | `api/sessions/{id}/messages/around` | `getSessionMessagesAround` |
-| `GET` | `api/sessions/stats` | `getSessionStats` |
-| `PATCH` | `api/sessions/{id}` | `renameSession` |
-| `PATCH` | `api/sessions/{id}` | `setSessionPinned` |
-| `PATCH` | `api/sessions/{id}` | `setSessionRead` |
-| `PATCH` | `api/sessions/{id}` | `setSessionArchived` |
-| `POST` | `api/sessions/bulk-delete` | `bulkDeleteSessions` |
-| `DELETE` | `api/sessions/{id}` | `deleteSession` |
-| `GET` | `api/sessions/{id}/mutation-snapshot` | `getSessionMutationSnapshot` |
-| `POST` | `api/sessions/prune` | `pruneSessions` |
-| `GET` | `api/sessions/empty/count` | `getEmptySessionCount` |
-| `DELETE` | `api/sessions/empty` | `deleteEmptySessions` |
-| `GET` | `api/sessions/{id}/latest-descendant` | `getLatestDescendant` |
-| `GET` | `api/sessions/{id}` | `getSessionDetail` |
-| `GET` | `api/sessions/{id}` | `getSessionInfo` |
-| `GET` | `api/model/info` | `getModelInfo` |
-| `GET` | `api/system/stats` | `getSystemStats` |
-| `GET` | `api/analytics/usage` | `getAnalytics` |
-| `GET` | `api/analytics/models` | `getModelsAnalytics` |
-| `GET` | `api/skills` | `getSkills` |
-| `GET` | `api/skills/hub/search` | `searchSkillsHub` |
-| `GET` | `api/skills/hub/preview` | `previewHubSkill` |
-| `GET` | `api/skills/hub/scan` | `scanHubSkill` |
-| `POST` | `api/skills/hub/install` | `installHubSkill` |
-| `POST` | `api/skills/hub/uninstall` | `uninstallHubSkill` |
-| `GET` | `api/skills/hub/sources` | `getSkillHubSources` |
-| `PUT` | `api/skills/toggle` | `toggleSkill` |
-| `PUT` | `api/skills/lock` | `lockSkill` |
-| `GET` | `api/cron/jobs` | `getCronJobs` |
-| `POST` | `api/cron/jobs/{id}/pause` | `pauseCronJob` |
-| `POST` | `api/cron/jobs/{id}/resume` | `resumeCronJob` |
-| `GET` | `api/cron/jobs/{id}` | `getCronJob` |
-| `POST` | `api/cron/jobs` | `createCronJob` |
-| `PUT` | `api/cron/jobs/{id}` | `updateCronJob` |
-| `POST` | `api/cron/jobs/{id}/trigger` | `triggerCronJob` |
-| `POST` | `api/cron/jobs/{id}/cancel` | `cancelCronJob` |
-| `DELETE` | `api/cron/jobs/{id}` | `deleteCronJob` |
-| `GET` | `api/cron/blueprints` | `getCronBlueprints` |
-| `POST` | `api/cron/blueprints/instantiate` | `instantiateBlueprint` |
-| `GET` | `api/cron/delivery-targets` | `getCronDeliveryTargets` |
-| `POST` | `api/gateway/start` | `startGateway` |
-| `POST` | `api/gateway/stop` | `stopGateway` |
-| `POST` | `api/gateway/restart` | `restartGateway` |
-| `GET` | `api/gateway/migrate/plan` | `getGatewayMigrationPlan` |
-| `POST` | `api/gateway/migrate` | `startGatewayMigration` |
-| `GET` | `api/profiles` | `getProfiles` |
-| `POST` | `api/profiles` | `createProfile` |
-| `GET` | `api/profiles/active` | `getActiveProfile` |
-| `POST` | `api/profiles/active` | `setActiveProfile` |
-| `GET` | `api/profiles/{name}/soul` | `getProfileSoul` |
-| `PUT` | `api/profiles/{name}/soul` | `updateProfileSoul` |
-| `PUT` | `api/profiles/{name}/model` | `updateProfileModel` |
-| `PUT` | `api/profiles/{name}/description` | `updateProfileDescription` |
-| `PATCH` | `api/profiles/{name}` | `renameProfile` |
-| `DELETE` | `api/profiles/{name}` | `deleteProfile` |
-| `POST` | `api/profiles/{name}/describe-auto` | `describeProfileAuto` |
-| `GET` | `api/profiles/{name}/setup-command` | `getProfileSetupCommand` |
-| `GET` | `api/tools/toolsets` | `getToolsets` |
-| `PUT` | `api/tools/toolsets/{name}` | `toggleToolset` |
-| `GET` | `api/tools/toolsets/{name}/config` | `getToolsetConfig` |
-| `PUT` | `api/tools/toolsets/{name}/provider` | `selectToolsetProvider` |
-| `PUT` | `api/tools/toolsets/{name}/env` | `saveToolsetEnv` |
-| `POST` | `api/tools/toolsets/{name}/post-setup` | `runToolsetPostSetup` |
-| `GET` | `api/plugins/hermes-achievements/achievements` | `getAchievements` |
-| `GET` | `api/plugins/hermes-achievements/scan-status` | `getAchievementScanStatus` |
-| `POST` | `api/plugins/hermes-achievements/rescan` | `rescanAchievements` |
-| `POST` | `api/plugins/hermes-achievements/reset-state` | `resetAchievementState` |
-| `GET` | `api/plugins/hermes-achievements/recent-unlocks` | `getRecentUnlocks` |
-| `GET` | `api/config/raw` | `getRawConfig` |
-| `PUT` | `api/config/raw` | `updateRawConfig` |
-| `GET` | `api/config` | `getConfig` |
-| `GET` | `api/config` | `getSavedConfig` |
-| `GET` | `api/config/schema` | `getConfigSchema` |
-| `GET` | `api/config/defaults` | `getConfigDefaults` |
-| `PUT` | `api/config` | `updateConfig` |
-| `GET` | `api/mcp/servers` | `getMcpServers` |
-| `PUT` | `api/mcp/servers/{name}/enabled` | `toggleMcpServer` |
-| `POST` | `api/mcp/servers/{name}/test` | `testMcpServer` |
-| `DELETE` | `api/mcp/servers/{name}` | `deleteMcpServer` |
-| `POST` | `api/mcp/servers` | `addMcpServer` |
-| `PUT` | `api/mcp/servers` | `replaceMcpServers` |
-| `POST` | `api/mcp/servers/{name}/auth` | `authMcpServer` |
-| `GET` | `api/mcp/oauth/flows/{flow_id}` | `getMcpOAuthFlowStatus` |
-| `DELETE` | `api/mcp/oauth/flows/{flow_id}` | `cancelMcpOAuthFlow` |
-| `GET` | `api/mcp/catalog` | `getMcpCatalog` |
-| `POST` | `api/mcp/catalog/install` | `installMcpCatalogEntry` |
-| `GET` | `api/webhooks` | `getWebhooks` |
-| `POST` | `api/webhooks/enable` | `toggleWebhooks` |
-| `POST` | `api/webhooks` | `createWebhook` |
-| `DELETE` | `api/webhooks/{name}` | `deleteWebhook` |
-| `PUT` | `api/webhooks/{name}/enabled` | `setWebhookEnabled` |
-| `GET` | `api/model/options` | `getModelOptions` |
-| `GET` | `api/model/auxiliary` | `getAuxiliaryModels` |
-| `GET` | `api/model/moa` | `getMoaModels` |
-| `PUT` | `api/model/moa` | `saveMoaModels` |
-| `POST` | `api/model/set` | `setModelAssignment` |
-| `GET` | `api/local-models/status` | `getLocalModelsStatus` |
-| `GET` | `api/local-models/hardware` | `getLocalModelsHardware` |
-| `GET` | `api/local-models/jobs` | `getLocalModelJobs` |
-| `POST` | `api/local-models/download/pause` | `pauseLocalModelDownload` |
-| `POST` | `api/local-models/download/resume` | `resumeLocalModelDownload` |
-| `GET` | `api/logs` | `getLogs` |
-| `GET` | `api/dashboard/plugins/hub` | `getPlugins` |
-| `GET` | `api/dashboard/plugins/catalog` | `getPluginCatalog` |
-| `POST` | `api/dashboard/agent-plugins/install` | `installPlugin` |
-| `POST` | `api/dashboard/agent-plugins/{name}/update` | `updatePlugin` |
-| `POST` | `api/dashboard/agent-plugins/{name}/enable` | `enablePlugin` |
-| `POST` | `api/dashboard/agent-plugins/{name}/disable` | `disablePlugin` |
-| `GET` | `api/dashboard/plugins/rescan` | `rescanPlugins` |
-| `PUT` | `api/dashboard/plugin-providers` | `savePluginProviders` |
-| `POST` | `api/dashboard/plugins/{name}/visibility` | `setPluginVisibility` |
-| `GET` | `api/messaging/platforms` | `getMessagingPlatforms` |
-| `PUT` | `api/messaging/platforms/{platform_id}` | `configurePlatform` |
-| `POST` | `api/messaging/catalog/{name}/install` | `installMessagingCatalogPlatform` |
-| `POST` | `api/messaging/platforms/{platform_id}/test` | `testMessagingPlatform` |
-| `POST` | `api/messaging/telegram/onboarding/start` | `startTelegramOnboarding` |
-| `GET` | `api/messaging/telegram/onboarding/{pairing_id}` | `getTelegramOnboardingStatus` |
-| `POST` | `api/messaging/telegram/onboarding/{pairing_id}/apply` | `applyTelegramOnboarding` |
-| `GET` | `api/pairing` | `getPairing` |
-| `POST` | `api/pairing/approve` | `approvePairing` |
-| `POST` | `api/pairing/revoke` | `revokePairing` |
-| `POST` | `api/pairing/clear-pending` | `clearPendingPairing` |
-| `GET` | `api/providers/oauth` | `getOAuthProviders` |
-| `DELETE` | `api/providers/oauth/{provider_id}` | `disconnectOAuthProvider` |
-| `POST` | `api/providers/oauth/{provider_id}/start` | `startOAuthLogin` |
-| `POST` | `api/providers/oauth/{provider_id}/submit` | `submitOAuthCode` |
-| `GET` | `api/providers/oauth/{provider_id}/poll/{session_id}` | `pollOAuthSession` |
-| `GET` | `api/env` | `getEnvVars` |
-| `PUT` | `api/env` | `updateEnvVar` |
-| `POST` | `api/env/reveal` | `revealEnvVar` |
-| `POST` | `api/ops/backup` | `triggerBackup` |
-| `POST` | `api/ops/doctor` | `runDoctor` |
-| `GET` | `api/plugins/kanban/boards` | `getKanbanBoards` |
-| `GET` | `api/plugins/kanban/board` | `getKanbanBoard` |
-| `POST` | `api/plugins/kanban/boards/{slug}/switch` | `switchKanbanBoard` |
-| `PATCH` | `api/plugins/kanban/tasks/{id}` | `updateKanbanTask` |
-| `POST` | `api/plugins/kanban/tasks` | `createKanbanTask` |
-| `GET` | `api/hermes/update/check` | `checkHermesUpdate` |
-| `POST` | `api/hermes/update` | `updateHermes` |
-| `GET` | `api/hermes/update/receipt` | `getUpdateReceipt` |
-| `GET` | `api/portal` | `getPortal` |
-| `GET` | `api/learning/graph` | `getLearningGraph` |
-| `GET` | `api/curator` | `getCurator` |
-| `PUT` | `api/curator/paused` | `setCuratorPaused` |
-| `POST` | `api/curator/run` | `runCurator` |
-| `GET` | `api/memory` | `getMemory` |
-| `GET` | `api/memory/providers/{name}/config` | `getMemoryProviderConfig` |
-| `PUT` | `api/memory/providers/{name}/config` | `updateMemoryProviderConfig` |
-| `POST` | `api/memory/providers/{name}/setup` | `setupMemoryProvider` |
-| `POST` | `api/memory/reset` | `resetMemory` |
-| `GET` | `api/credentials/pool` | `getCredentialPool` |
-| `POST` | `api/credentials/pool` | `addCredentialPoolEntry` |
-| `DELETE` | `api/credentials/pool/{provider}/{index}` | `removeCredentialPoolEntry` |
-| `POST` | `api/ops/security-audit` | `runSecurityAudit` |
-| `POST` | `api/ops/prompt-size` | `runPromptSize` |
-| `POST` | `api/ops/dump` | `runDump` |
-| `POST` | `api/ops/config-migrate` | `runConfigMigrate` |
-| `POST` | `api/skills/hub/update` | `updateSkillsFromHub` |
-| `GET` | `api/ops/backup/download` | `downloadBackup` |
-| `POST` | `api/ops/import-upload` | `importUpload` |
-| `POST` | `api/ops/debug-share` | `runDebugShare` |
-| `GET` | `api/ops/checkpoints` | `getCheckpoints` |
-| `POST` | `api/ops/checkpoints/prune` | `pruneCheckpoints` |
-| `GET` | `api/ops/hooks` | `getHooks` |
-| `POST` | `api/ops/hooks` | `createHook` |
-| `GET` | `api/actions/{name}/status` | `getActionStatus` |
-| `GET` | `api/files` | `listManagedFiles` |
-| `GET` | `api/files/read` | `readManagedFile` |
-| `POST` | `api/files/upload` | `uploadManagedFile` |
-| `POST` | `api/files/upload-stream` | `uploadManagedFileStream` |
-| `POST` | `api/chat/image-upload` | `uploadChatImage` |
-| `POST` | `api/files/mkdir` | `createManagedDirectory` |
-| `POST` | `api/audio/transcribe` | `transcribeAudio` |
-| `POST` | `api/auth/ws-ticket` | `mintSpeechTicket` |
-| `POST` | `api/audio/speak` | `speakText` |
+| `POST` | `auth/password-login` | `ui/authlogin/AuthLoginViewModel.kt` — `AuthPayloads.kt` |
+| `POST` | `api/auth/ws-ticket` | `ui/authlogin/AuthLoginViewModel.kt` — cookie-session ticket minting |
 
-## Implementation rule
+## Implementation rules
 
-Do not generate requests from this index alone. Before implementing an operation, inspect its complete Retrofit declaration (including `@Query`, `@Path`, `@Body`, `@Header`, `@Part`, `@Streaming`, response wrapper and model types). Preserve authentication, profile scoping, serialization and error handling from the actual client.
+- Do not generate requests from the route table alone. Preserve the exact request DTOs, serializers, nullability, response wrappers and profile scoping from the referenced declarations and models.
+- Do not assume every operation is a JSON request. Some declarations use multipart upload, streaming download, binary bodies or special headers.
+- The 219 count is the Retrofit declaration count, not a claim that all dashboard routes are covered by those two interfaces.
+- Keep auth login and WebSocket ticket issuance separate from generic REST operations; they have distinct cookie/session behavior.
+
