@@ -21,10 +21,6 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - run: npm install --package-lock-only
-      - name: Export generated lockfile for initial repository bootstrap
-        run: |
-          node -e 'const fs=require("node:fs"); const b=fs.readFileSync("package-lock.json").toString("base64"); console.log("LOCKFILE_BASE64_BEGIN"); for(let i=0;i<b.length;i+=4000) console.log(b.slice(i,i+4000)); console.log("LOCKFILE_BASE64_END");'
       - run: npm ci
       - name: Report dependency audit findings
         run: |
@@ -36,4 +32,14 @@ jobs:
       - run: npm run build
       - name: Build production Docker image
         run: docker build --tag hermes-web:ci .
+      - name: Smoke test production container
+        run: |
+          docker run -d --name hermes-web-smoke -p 127.0.0.1:3000:3000 hermes-web:ci
+          trap 'docker rm -f hermes-web-smoke >/dev/null 2>&1 || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3000/api/health > /tmp/hermes-health.json; then break; fi
+            sleep 1
+          done
+          cat /tmp/hermes-health.json
+          curl -fsS http://127.0.0.1:3000/ | grep -q "Hermes Web"
       - run: npm test
