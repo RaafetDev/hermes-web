@@ -52,3 +52,29 @@ Transport observations from source:
 - Which upload/download operations can use browser streams and which require server mediation.
 
 Do not implement an endpoint or RPC method until its exact declaration and schema have been read.
+
+
+## Authentication and endpoint semantics (source-verified)
+
+The upstream login flow has distinct modes; they must not be collapsed into one generic bearer-token implementation.
+
+- **Token-only / loopback mode:** REST requests carry `Authorization: Bearer <token>`. The WebSocket URL uses the `token` query parameter.
+- **Dashboard-gated mode:** the login request uses the Basic password provider payload and the HTTP cookie jar captures the dashboard session cookie. REST requests rely on that cookie rather than adding a bearer header. The client then calls `POST /api/auth/ws-ticket`; the WebSocket URL uses the `ticket` query parameter.
+- **Native browser OAuth / PKCE:** `NativeLogin.kt` creates an S256 PKCE challenge, opens `/auth/native/authorize`, receives the authorization code on an ephemeral loopback callback bound to `127.0.0.1`, then exchanges it at `POST /auth/native/token`. The resulting tokens are installed as the session cookies used by the app.
+- **Custom headers:** `ServerHeaders.kt` validates and scopes custom headers to the canonical server URL, including reverse-proxy path prefixes. It rejects reserved authentication/cookie/proxy headers and `sec-websocket-*` names. The same custom-header policy is applied to WebSocket handshakes by the Android OkHttp transport.
+- **Endpoint paths:** `ServerEndpoint.kt` defaults to `https://127.0.0.1:9119/`, derives `api/ws` and auth URLs from a canonical endpoint, and preserves reverse-proxy path prefixes.
+
+Source anchors: `ui/authlogin/AuthLoginViewModel.kt`, `data/remote/AuthPayloads.kt`, `NativeLogin.kt`, `ApiClient.kt`, `CookieManager.kt`, `ServerHeaders.kt`, `ServerEndpoint.kt`, `data/ws/WsTransport.kt`.
+
+## Gateway frame semantics (source-verified)
+
+The Android client models JSON-RPC 2.0 requests with `jsonrpc: "2.0"`, an ID, a method and params. Incoming frames are separated by `EventParser.kt` into:
+- RPC responses: an ID with result or error and no method.
+- Gateway-to-client requests: an ID and method; these require a same-ID response path.
+- Gateway event notifications: no ID, method `event`, with `params.type` and `params.payload`.
+
+The parser includes distinct streaming events such as `message.token`, `message.delta`, `thinking.delta`, `reasoning.delta`, message lifecycle events, tool lifecycle/progress events, subagent events and connection operations. The complete event mapping is in the upstream `EventParser.kt` and `WsEvent.kt`; do not replace it with a generic text-only stream.
+
+## Browser transport constraint
+
+The browser WebSocket API does not allow arbitrary request headers. Since upstream custom headers are applied to WebSocket handshakes, exact parity for those configurations cannot be achieved with a direct browser WebSocket alone. A Node-side gateway transport/proxy is therefore under investigation. The final design must preserve ticket/token query semantics, cookie behavior, custom-header scoping, path prefixes, request IDs, server requests and event replay. No proxy routes have been implemented yet.
