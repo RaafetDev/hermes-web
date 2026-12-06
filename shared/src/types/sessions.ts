@@ -1,4 +1,4 @@
-import type { LenientNullableBoolean } from "./serialization";
+import type { LenientNullableBoolean } from "./serialization.js";
 
 export interface SessionListResponse {
   sessions: SessionInfo[];

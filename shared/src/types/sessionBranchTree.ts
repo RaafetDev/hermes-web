@@ -1,4 +1,4 @@
-import type { SessionInfo, SessionTreeItem } from "./sessions";
+import type { SessionInfo, SessionTreeItem } from "./sessions.js";
 
 function recency(session: SessionInfo): number {
   return session.last_active ?? session.started_at ?? 0;
