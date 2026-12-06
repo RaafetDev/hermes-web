@@ -20,7 +20,7 @@ The Retrofit interface includes (non-exhaustive initial extraction):
 - Skills list, hub search/preview/scan/install/uninstall/sources, toggle and lock
 - Cron job list/detail/create/update/pause/resume/trigger/cancel/delete
 
-The complete interface contains 1,152 lines. Endpoint, parameter, header and response-model extraction remains in progress; this summary must not be used as a substitute for the actual interface.
+The complete interface contains 1,152 lines. The initial route sample above is not exhaustive. Exact method, path, query, header, body and response extraction remains in progress; this summary must not be used as a substitute for the actual interface.
 
 ## WebSocket / JSON-RPC
 
