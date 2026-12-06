@@ -1,4 +1,4 @@
-/** Exact Material palette slots extracted from Hermes Mobile d6ebc909c5fd7f76fe6224970bf4ac0415594e36. Do not hand-edit without checking upstream. */
+/** Exact semantic palette slots extracted from Hermes Mobile 4.5.1 at d6ebc909c5fd7f76fe6224970bf4ac0415594e36. */
 export const upstreamPalettes = {
   "default": {
     "dark": {
@@ -787,8 +787,5 @@ export type ThemeName = keyof typeof upstreamPalettes;
 export type ThemeMode = "system" | "light" | "dark";
 
 export function resolvePalette(theme: ThemeName, mode: "light" | "dark") {
-  const selected = upstreamPalettes[theme];
-  const palette = selected[mode];
-  if (palette) return palette;
-  return upstreamPalettes.default[mode];
+  return upstreamPalettes[theme][mode] ?? upstreamPalettes.default[mode];
 }
