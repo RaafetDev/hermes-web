@@ -1,4 +1,4 @@
-import { mobileGatewayMethods } from "./methods";
+import { mobileGatewayMethods, type MobileGatewayMethod } from "./methods";
 import { classifyGatewayFrame, createJsonRpcRequest, type IncomingGatewayFrame, type JsonRpcError } from "./jsonRpc";
 import { ServerEndpoint } from "../network/serverEndpoint";
 
@@ -103,7 +103,7 @@ export class HermesGatewaySocket {
     });
   }
 
-  sendRpc<T = unknown>(method: string, params: Record<string, unknown> = {}): Promise<T> {
+  sendRpc<T = unknown>(method: MobileGatewayMethod, params: Record<string, unknown> = {}): Promise<T> {
     const socket = this.socket;
     if (!socket || socket.readyState !== WebSocket.OPEN) {
       return Promise.reject(new Error("Gateway socket is not open"));
