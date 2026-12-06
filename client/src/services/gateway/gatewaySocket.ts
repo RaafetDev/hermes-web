@@ -92,7 +92,7 @@ export class HermesGatewaySocket {
 
       socket.onclose = (event) => {
         clearTimeout(connectTimer);
-        this.setStatus("closed");
+        if (this.status !== "error") this.setStatus("closed");
         this.rejectPending(new Error(`Gateway socket closed (${event.code})`));
         if (!settled) {
           settled = true;
