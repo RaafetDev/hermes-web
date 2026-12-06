@@ -131,6 +131,8 @@ async function openSession(session: SessionInfo): Promise<void> {
   errorMessage.value = "";
   loadingTranscript.value = true;
   messages.value = [];
+  selectedSessionId.value = null;
+  runtimeSessionId.value = null;
   streamGate.reset();
   activeTurnId.value = null;
   isStreaming.value = false;
