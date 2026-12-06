@@ -6,6 +6,8 @@ All icon geometry must come from the pinned Android source:
 
 - Repository: `Hy4ri/hermes-mobile`
 - Baseline: `d6ebc909c5fd7f76fe6224970bf4ac0415594e36`
+- Android Compose BOM: `2026.11.01` (`gradle/libs.versions.toml`)
+- Icon dependency: `androidx.compose.material:material-icons-extended`, version resolved through the upstream Compose BOM
 - Navigation registry: `app/src/main/java/com/m57/hermescontrol/ScreenRegistry.kt`
 - Custom Memory icon: `app/src/main/java/com/m57/hermescontrol/ui/common/NeurologyIcon.kt`
 - Launcher icon layers:
