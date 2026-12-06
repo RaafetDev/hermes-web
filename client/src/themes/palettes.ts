@@ -800,5 +800,7 @@ export type ThemeName = keyof typeof upstreamPalettes;
 export type ThemeMode = "system" | "light" | "dark";
 
 export function resolvePalette(theme: ThemeName, mode: "light" | "dark") {
-  return upstreamPalettes[theme][mode] ?? upstreamPalettes.default[mode];
+  const selected = upstreamPalettes[theme] as Partial<Record<"light" | "dark", Record<string, unknown>>>;
+  const fallback = upstreamPalettes.default as Record<"light" | "dark", Record<string, unknown>>;
+  return selected[mode] ?? fallback[mode];
 }
