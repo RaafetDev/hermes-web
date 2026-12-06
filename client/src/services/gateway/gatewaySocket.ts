@@ -27,6 +27,7 @@ export class GatewayRpcError extends Error {
  */
 export class HermesGatewaySocket {
   static readonly REQUEST_TIMEOUT_MS = 120_000;
+  static readonly CONNECT_TIMEOUT_MS = 15_000;
 
   private socket: WebSocket | null = null;
   private readonly pending = new Map<string, PendingRequest>();
@@ -60,10 +61,18 @@ export class HermesGatewaySocket {
       let opened = false;
       const socket = this.socketFactory(url);
       this.socket = socket;
+      const connectTimer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        this.setStatus("error");
+        reject(new Error("WebSocket connection timed out"));
+        socket.close();
+      }, HermesGatewaySocket.CONNECT_TIMEOUT_MS);
 
       socket.onopen = () => {
         opened = true;
         settled = true;
+        clearTimeout(connectTimer);
         this.setStatus("open");
         resolve();
       };
@@ -72,13 +81,17 @@ export class HermesGatewaySocket {
 
       socket.onerror = () => {
         this.setStatus("error");
+        this.rejectPending(new Error("Gateway socket error"));
         if (!settled) {
           settled = true;
+          clearTimeout(connectTimer);
           reject(new Error("WebSocket connection failed"));
         }
+        socket.close();
       };
 
       socket.onclose = (event) => {
+        clearTimeout(connectTimer);
         this.setStatus("closed");
         this.rejectPending(new Error(`Gateway socket closed (${event.code})`));
         if (!settled) {
@@ -135,6 +148,7 @@ export class HermesGatewaySocket {
       this.setStatus("disconnected");
       return;
     }
+    this.rejectPending(new Error("Gateway socket disconnected"));
     if (socket.readyState === WebSocket.CONNECTING || socket.readyState === WebSocket.OPEN) {
       socket.close(1000, "Client closed");
     } else {
