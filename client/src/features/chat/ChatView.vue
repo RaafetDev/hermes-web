@@ -29,6 +29,7 @@ interface ChatMessage {
   preview?: string;
   warning?: string;
   paused?: boolean;
+  attachments?: Array<{ name: string; mimeType: string; size: number }>;
 }
 
 const sessions = ref<SessionInfo[]>([]);
@@ -36,6 +37,9 @@ const selectedSessionId = ref<string | null>(null);
 const runtimeSessionId = ref<string | null>(null);
 const messages = ref<ChatMessage[]>([]);
 const composer = ref("");
+const pendingAttachments = ref<File[]>([]);
+const fileInput = ref<HTMLInputElement | null>(null);
+const sessionAuthority = ref(false);
 const loadingSessions = ref(false);
 const loadingTranscript = ref(false);
 const isSending = ref(false);
@@ -57,7 +61,7 @@ const activeTitle = computed(() =>
   || (selectedSessionId.value ? selectedSessionId.value : "New conversation")
 );
 const canSend = computed(() =>
-  composer.value.trim().length > 0 && !isSending.value && !loadingTranscript.value && !isResumingSession.value &&
+  (composer.value.trim().length > 0 || pendingAttachments.value.length > 0) && !isSending.value && !loadingTranscript.value && !isResumingSession.value &&
   (!selectedSessionId.value || runtimeSessionId.value !== null) && props.socket.status === "ready"
 );
 
@@ -162,6 +166,7 @@ function startNewChat(): void {
   runtimeSessionId.value = null;
   messages.value = [];
   composer.value = "";
+  pendingAttachments.value = [];
   activeTurnId.value = null;
   isStreaming.value = false;
   isSending.value = false;
@@ -238,6 +243,7 @@ async function resumeSelectedSession(socket: HermesGatewaySocket): Promise<void>
 
 function handleGatewayEvent(event: ParsedGatewayEvent): void {
   if (event.type === "gateway.ready") {
+    sessionAuthority.value = event.sessionAuthority === true;
     if (selectedSessionId.value) void resumeSelectedSession(props.socket);
     return;
   }
@@ -364,20 +370,69 @@ function addLocalAssistantMessage(content: string): void {
   messages.value.push({ id: newId(), role: "assistant", content, createdAt: Date.now() });
 }
 
-async function submitPromptText(text: string, queued = false): Promise<void> {
+async function submitPromptText(text: string, queued = false, attachments: File[] = []): Promise<void> {
   const submissionId = newId();
   const userMessage: ChatMessage = {
-    id: submissionId, role: "user", content: text, createdAt: Date.now(), status: "sending"
+    id: submissionId, role: "user", content: text, createdAt: Date.now(), status: "sending",
+    ...(attachments.length ? { attachments: attachments.map((file) => ({ name: file.name, mimeType: file.type || "application/octet-stream", size: file.size })) } : {})
   };
   messages.value.push(userMessage);
   isSending.value = true;
+  const fileRefs: string[] = [];
+  const imageRefs: Array<{ path: string; mime: string }> = [];
+  const cleanupPaths: string[] = [];
+  const retainedCleanupPaths = new Set<string>();
   try {
     const runtimeId = runtimeSessionId.value ?? await mintDraftSession();
+    for (const file of attachments) {
+      const mimeType = file.type || "application/octet-stream";
+      const isImage = mimeType.toLowerCase().startsWith("image/");
+      let staged: Awaited<ReturnType<HermesSessionService["stageChatAttachment"]>> | null = null;
+      if (file.size > 10 * 1024 * 1024) {
+        staged = await props.service.stageChatAttachment(file);
+        if (staged.cleanupPath) cleanupPaths.push(staged.cleanupPath);
+      }
+      if (isImage) {
+        let path: string | null = null;
+        let imageMime = staged?.mimeType || mimeType;
+        if (staged) {
+          path = staged.path;
+          if (!sessionAuthority.value) {
+            const reply = await props.socket.sendRpc<Record<string, unknown>>("image.attach", { session_id: runtimeId, path });
+            if (reply.attached !== true) throw new Error(`Image attachment was not accepted: ${file.name}`);
+          }
+        } else {
+          const reply = await props.socket.sendRpc<Record<string, unknown>>("image.attach_bytes", {
+            session_id: runtimeId,
+            content_base64: await fileToDataUrl(file),
+            filename: file.name,
+            ext: file.name.includes(".") ? file.name.split(".").pop()?.toLowerCase() : ""
+          });
+          if (reply.attached !== true) throw new Error(`Image attachment was not accepted: ${file.name}`);
+          if (sessionAuthority.value) {
+            path = stringValue(reply.path);
+            imageMime = stringValue(reply.mime) || imageMime;
+          }
+        }
+        if (sessionAuthority.value) {
+          if (!path) throw new Error(`Gateway returned no image path for ${file.name}`);
+          imageRefs.push({ path, mime: imageMime });
+        }
+        continue;
+      }
+      const reply = staged
+        ? await props.socket.sendRpc<Record<string, unknown>>("file.attach", { session_id: runtimeId, path: staged.path, name: file.name })
+        : await props.socket.sendRpc<Record<string, unknown>>("file.attach", { session_id: runtimeId, data_url: await fileToDataUrl(file), name: file.name });
+      const refText = stringValue(reply.ref_text);
+      if (!refText?.trim()) throw new Error(`File attachment was not accepted: ${file.name}`);
+      fileRefs.push(refText);
+      if (staged?.cleanupPath && reply.uploaded === false) retainedCleanupPaths.add(staged.cleanupPath);
+    }
+    const promptText = fileRefs.length ? fileRefs.join("\n") + (text.trim() ? `\n\n${text}` : "") : text;
     const result = await props.socket.sendRpc<Record<string, unknown>>("prompt.submit", {
-      session_id: runtimeId,
-      text,
-      submission_id: submissionId,
-      ...(queued ? { queued: true } : {})
+      session_id: runtimeId, text: promptText, submission_id: submissionId,
+      ...(queued ? { queued: true } : {}),
+      ...(sessionAuthority.value && imageRefs.length ? { attachments: imageRefs } : {})
     });
     const status = stringValue(result.status);
     if (status === "rejected") throw new Error(stringValue(result.error) ?? "The gateway rejected this prompt.");
@@ -388,10 +443,36 @@ async function submitPromptText(text: string, queued = false): Promise<void> {
     isStreaming.value = true;
   } catch (error) {
     userMessage.status = "failed";
+    composer.value = text;
+    if (attachments.length) pendingAttachments.value = [...attachments, ...pendingAttachments.value];
     throw error;
   } finally {
     isSending.value = false;
+    for (const path of cleanupPaths) {
+      if (retainedCleanupPaths.has(path)) continue;
+      try { await props.service.deleteStagedChatAttachment(path); } catch { /* best-effort cleanup */ }
+    }
   }
+}
+
+async function fileToDataUrl(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  }
+  return `data:${file.type || "application/octet-stream"};base64,${btoa(binary)}`;
+}
+
+function addSelectedFiles(event: Event): void {
+  const input = event.target as HTMLInputElement;
+  const selected = Array.from(input.files ?? []);
+  if (selected.length) pendingAttachments.value = [...pendingAttachments.value, ...selected];
+  input.value = "";
+}
+
+function removePendingFile(index: number): void {
+  pendingAttachments.value = pendingAttachments.value.filter((_, current) => current !== index);
 }
 
 async function executeSlashCommand(command: string, depth = 0): Promise<void> {
@@ -440,15 +521,17 @@ async function executeSlashCommand(command: string, depth = 0): Promise<void> {
 
 async function sendMessage(): Promise<void> {
   const text = composer.value.trim();
-  if (!text || isSending.value || props.socket.status !== "ready") return;
-  const route = classifySlashCommand(text);
+  const selectedFiles = [...pendingAttachments.value];
+  if ((!text && selectedFiles.length === 0) || isSending.value || props.socket.status !== "ready") return;
+  const route = selectedFiles.length ? { kind: "not-command" as const } : classifySlashCommand(text);
   composer.value = "";
+  pendingAttachments.value = [];
   errorMessage.value = "";
 
   try {
     switch (route.kind) {
       case "not-command":
-        await submitPromptText(text, isStreaming.value);
+        await submitPromptText(text, isStreaming.value, selectedFiles);
         return;
       case "interrupt":
         await interrupt();
@@ -604,6 +687,11 @@ onUnmounted(() => {
             <span v-else-if="message.paused" class="chat-message-state">Paused</span>
           </header>
           <pre v-if="message.content" class="chat-message-content">{{ message.content }}</pre>
+          <ul v-if="message.attachments?.length" class="chat-message-attachments">
+            <li v-for="attachment in message.attachments" :key="attachment.name + attachment.size">
+              {{ attachment.name }} <span>{{ attachment.mimeType }} · {{ (attachment.size / 1024).toFixed(1) }} KB</span>
+            </li>
+          </ul>
           <div v-if="message.toolStatus" class="chat-tool-status">
             <span class="chat-tool-dot" :class="{ 'chat-tool-dot-done': message.toolStatus === 'complete' }"></span>
             {{ message.toolStatus === "running" ? "Running" : "Completed" }}
@@ -619,6 +707,13 @@ onUnmounted(() => {
 
       <form class="chat-composer" @submit.prevent="sendMessage">
         <label class="chat-composer-label" for="chat-prompt">Message Hermes</label>
+        <input ref="fileInput" class="chat-file-input" type="file" multiple aria-label="Choose chat attachments" @change="addSelectedFiles" />
+        <div v-if="pendingAttachments.length" class="chat-pending-files">
+          <div v-for="(file, index) in pendingAttachments" :key="file.name + file.size + index" class="chat-pending-file">
+            <span>{{ file.name }} <small>{{ (file.size / 1024).toFixed(1) }} KB</small></span>
+            <button type="button" :aria-label="`Remove ${file.name}`" @click="removePendingFile(index)">×</button>
+          </div>
+        </div>
         <textarea
           id="chat-prompt"
           v-model="composer"
@@ -632,6 +727,7 @@ onUnmounted(() => {
         <footer class="chat-composer-footer">
           <span class="chat-muted">{{ isStreaming ? "New prompts are queued while Hermes is working." : "Ctrl/⌘ + Enter to send" }}</span>
           <div class="chat-composer-actions">
+            <button class="chat-attach-button" type="button" :disabled="isSending || props.socket.status !== 'ready'" @click="fileInput?.click()">Attach files</button>
             <button v-if="isStreaming" class="chat-stop-button" type="button" @click="interrupt">Stop</button>
             <button class="chat-send-button" type="submit" :disabled="!canSend">{{ isSending ? "Sending…" : "Send" }}</button>
           </div>
@@ -724,6 +820,15 @@ onUnmounted(() => {
 .chat-typing-dots { color: var(--md-sys-color-primary); letter-spacing: 3px; }
 .chat-spinner { width: 22px; height: 22px; border: 2px solid var(--md-sys-color-outline-variant); border-top-color: var(--md-sys-color-primary); border-radius: 50%; animation: chat-spin .8s linear infinite; }
 .chat-composer { padding: 12px 16px 14px; border-top: 1px solid var(--md-sys-color-outline-variant); background: var(--md-sys-color-surface); }
+.chat-file-input { display: none; }
+.chat-pending-files { display: flex; flex-wrap: wrap; gap: 7px; margin: 0 0 9px; }
+.chat-pending-file { display: flex; align-items: center; gap: 8px; padding: 6px 9px; border-radius: 12px; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); font-size: 12px; }
+.chat-pending-file small, .chat-message-attachments span { color: var(--md-sys-color-on-surface-variant); font-size: 10px; }
+.chat-pending-file button { border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 17px; }
+.chat-message-attachments { margin: 8px 0 0; padding-inline-start: 18px; font-size: 11px; }
+.chat-message-attachments span { display: block; }
+.chat-attach-button { border: 1px solid var(--md-sys-color-outline-variant); border-radius: 999px; padding: 9px 13px; background: transparent; color: var(--md-sys-color-on-surface-variant); font: inherit; font-size: 12px; cursor: pointer; }
+.chat-attach-button:disabled { opacity: .5; cursor: not-allowed; }
 .chat-composer-label { display: block; margin-bottom: 7px; color: var(--md-sys-color-on-surface-variant); font-size: 12px; font-weight: 600; }
 .chat-composer-input {
   display: block; width: 100%; min-height: 72px; resize: vertical; border: 1px solid var(--md-sys-color-outline-variant);
