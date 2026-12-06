@@ -67,6 +67,7 @@ describe("HermesGatewaySocket", () => {
     expect(hello.method).toBe("client.capabilities");
     expect(hello.params).toEqual({ client: { name: "hermes-web", version: "0.1.0", kind: "webapp" } });
     expect(hello.params.server_requests).toBeUndefined();
+    fake.receive({ id: hello.id, result: { server_requests: [] } });
   });
 
   it("surfaces gateway-to-client requests without pretending to handle them", async () => {
