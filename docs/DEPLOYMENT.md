@@ -6,7 +6,7 @@ Requires Node.js 22+ and npm 10+.
 
 ```bash
 cp .env.example .env
-npm install
+npm ci
 npm run dev
 ```
 
