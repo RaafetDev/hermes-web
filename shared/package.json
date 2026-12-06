@@ -1,0 +1,21 @@
+{
+  "name": "@hermes-web/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./gateway/methods": {
+      "types": "./src/gateway/methods.ts",
+      "import": "./dist/gateway/methods.js"
+    },
+    "./gateway/jsonRpc": {
+      "types": "./src/gateway/jsonRpc.ts",
+      "import": "./dist/gateway/jsonRpc.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test"
+  }
+}
