@@ -14,9 +14,9 @@ function forkParentId(session: SessionInfo): string | null {
 
 function treeItem(session: SessionInfo, depth: number, siblingIndex: number, siblingCount: number): SessionTreeItem {
   const isFork = forkParentId(session) !== null;
-  const title = session.title?.trim()
-    || session.display_name?.trim()
-    || (isFork && depth > 0 ? `branch ${siblingIndex + 1}` : session.preview?.trim().slice(0, 80) || "Untitled");
+  const title = (session.title?.trim() ? session.title : null)
+    || (session.display_name?.trim() ? session.display_name : null)
+    || (isFork && depth > 0 ? `branch ${siblingIndex + 1}` : session.preview?.trim() ? session.preview.slice(0, 80) : "Untitled");
   return {
     session,
     depth,
