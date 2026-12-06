@@ -30,3 +30,22 @@ Use immutable URLs in implementation notes:
 `https://github.com/Hy4ri/hermes-mobile/blob/d6ebc909c5fd7f76fe6224970bf4ac0415594e36/<path>`
 
 The baseline commit is an analysis snapshot, not a promise that upstream has stopped changing.
+
+
+## Tracking scripts
+
+The repository includes a pinned machine-readable baseline at `scripts/upstream-config.json` and three scripts:
+
+```bash
+npm run upstream:check
+npm run upstream:diff
+npm run upstream:report
+```
+
+- `upstream:check` queries the upstream `main` commit and compares it with the pinned baseline. Add `-- --strict` to return exit code 2 when upstream has advanced.
+- `upstream:diff` uses the GitHub compare API and lists added/modified/removed/renamed paths, change counts and likely web modules.
+- `upstream:report` writes a Markdown impact report under `reports/` with the changed files, mapped target areas and required human review steps.
+
+Set `GITHUB_TOKEN` to increase the unauthenticated GitHub API rate limit. The scripts do not automatically modify the baseline or apply upstream changes.
+
+The file-to-web mapping is a triage hint derived from paths. It does not claim semantic equivalence; changed source files must be inspected with their imports, callers, models, protocol contracts and tests before the baseline is advanced.
