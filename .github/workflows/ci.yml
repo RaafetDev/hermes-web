@@ -24,7 +24,7 @@ jobs:
       - run: npm install --package-lock-only
       - name: Export generated lockfile for initial repository bootstrap
         run: |
-          node -e 'const fs=require("node:fs"); console.log("LOCKFILE_BASE64_BEGIN"); console.log(fs.readFileSync("package-lock.json").toString("base64")); console.log("LOCKFILE_BASE64_END");'
+          node -e 'const fs=require("node:fs"); const b=fs.readFileSync("package-lock.json").toString("base64"); console.log("LOCKFILE_BASE64_BEGIN"); for(let i=0;i<b.length;i+=4000) console.log(b.slice(i,i+4000)); console.log("LOCKFILE_BASE64_END");'
       - run: npm ci
       - name: Report dependency audit findings
         run: |
