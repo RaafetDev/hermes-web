@@ -1,0 +1,461 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from "vue";
+import {
+  flattenSessionsWithBranches,
+  parseLenientNullableBoolean,
+  sessionMessageDisplayReasoningText,
+  sessionMessageTimestampMs,
+  sessionMessageVisibleText,
+  type SessionInfo,
+  type SessionMessage,
+  type SessionSearchResult,
+  type SessionTreeItem
+} from "@hermes-web/shared";
+import { HermesSessionService } from "../../services/sessions/sessionService";
+
+const props = defineProps<{ service: HermesSessionService }>();
+const PAGE_SIZE = 50;
+const SEARCH_PAGE_SIZE = 20;
+const sessions = ref<SessionInfo[]>([]);
+const total = ref(0);
+const nextOffset = ref(0);
+const hasMore = ref(false);
+const loading = ref(false);
+const loadingMore = ref(false);
+const error = ref("");
+const archivedMode = ref<"exclude" | "include" | "only">("exclude");
+const searchQuery = ref("");
+const isSearchMode = ref(false);
+const searchResults = ref<SessionSearchResult[]>([]);
+const searchHasMore = ref(false);
+const searchNextOffset = ref<number | null>(null);
+const searchLoading = ref(false);
+const busySessionId = ref<string | null>(null);
+const selectedSession = ref<SessionInfo | null>(null);
+const transcript = ref<SessionMessage[]>([]);
+const transcriptLoading = ref(false);
+const transcriptError = ref("");
+const transcriptOffset = ref(0);
+const transcriptTotal = ref(0);
+const hasOlderMessages = ref(false);
+const loadingOlder = ref(false);
+
+const sessionTree = computed(() => flattenSessionsWithBranches(sessions.value));
+const visibleItems = computed<SessionTreeItem[]>(() => {
+  if (!isSearchMode.value) return sessionTree.value;
+  return searchResults.value.map((result) => {
+    const session = searchResultToSession(result);
+    return {
+      session,
+      depth: 0,
+      branchStem: null,
+      isFork: false,
+      forkDepth: 0,
+      displayTitle: session.title?.trim() || session.preview?.trim().slice(0, 80) || session.id
+    };
+  });
+});
+const selectedTitle = computed(() => selectedSession.value?.title?.trim()
+  || selectedSession.value?.display_name?.trim()
+  || selectedSession.value?.id
+  || "Session");
+
+function searchResultToSession(result: SessionSearchResult): SessionInfo {
+  return {
+    id: result.session_id,
+    title: result.title,
+    preview: result.snippet,
+    source: result.source,
+    model: result.model,
+    started_at: result.session_started,
+    last_active: result.last_active,
+    message_count: result.message_count,
+    archived: result.archived,
+    _lineage_root_id: result.lineage_root
+  };
+}
+
+function formatEpochSeconds(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value) || value <= 0) return "";
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value * 1000));
+}
+
+function formatTimestampMs(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return "";
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "short", timeStyle: "short" }).format(new Date(value));
+}
+
+async function loadSessions(reset = true): Promise<void> {
+  if (loading.value || loadingMore.value) return;
+  if (reset) {
+    loading.value = true;
+    sessions.value = [];
+    nextOffset.value = 0;
+    hasMore.value = false;
+  } else {
+    loadingMore.value = true;
+  }
+  error.value = "";
+  try {
+    const requestOffset = reset ? 0 : nextOffset.value;
+    const page = await props.service.getSessions({
+      limit: PAGE_SIZE,
+      offset: requestOffset,
+      order: "recent",
+      archived: archivedMode.value
+    });
+    const incoming = page.sessions ?? [];
+    let addedCount = incoming.length;
+    if (reset) {
+      sessions.value = incoming;
+    } else {
+      const existing = new Set(sessions.value.map((session) => session.id));
+      const added = incoming.filter((session) => !existing.has(session.id));
+      addedCount = added.length;
+      sessions.value = [...sessions.value, ...added];
+    }
+    total.value = page.total ?? sessions.value.length;
+    nextOffset.value = (page.offset ?? requestOffset) + incoming.length;
+    hasMore.value = incoming.length >= PAGE_SIZE
+      && sessions.value.length < total.value
+      && (reset || addedCount > 0);
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not load session history.";
+  } finally {
+    loading.value = false;
+    loadingMore.value = false;
+  }
+}
+
+async function submitSearch(): Promise<void> {
+  if (!searchQuery.value.trim()) {
+    clearSearch();
+    return;
+  }
+  searchLoading.value = true;
+  error.value = "";
+  isSearchMode.value = true;
+  searchResults.value = [];
+  searchNextOffset.value = null;
+  searchHasMore.value = false;
+  try {
+    const page = await props.service.searchSessions(searchQuery.value, { limit: SEARCH_PAGE_SIZE, offset: 0 });
+    searchResults.value = page.results ?? [];
+    searchNextOffset.value = page.next_offset ?? (page.results?.length ?? 0);
+    searchHasMore.value = page.has_more === true && searchNextOffset.value > 0;
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Session search failed.";
+  } finally {
+    searchLoading.value = false;
+  }
+}
+
+async function loadMoreSearch(): Promise<void> {
+  if (searchLoading.value || searchNextOffset.value === null) return;
+  searchLoading.value = true;
+  error.value = "";
+  try {
+    const page = await props.service.searchSessions(searchQuery.value, {
+      limit: SEARCH_PAGE_SIZE,
+      offset: searchNextOffset.value
+    });
+    const existing = new Set(searchResults.value.map((item) => item.session_id));
+    const added = (page.results ?? []).filter((item) => !existing.has(item.session_id));
+    searchResults.value = [...searchResults.value, ...added];
+    const next = page.next_offset ?? (searchNextOffset.value + (page.results?.length ?? 0));
+    searchNextOffset.value = next > searchNextOffset.value ? next : null;
+    searchHasMore.value = page.has_more === true && added.length > 0 && searchNextOffset.value !== null;
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not load more search results.";
+  } finally {
+    searchLoading.value = false;
+  }
+}
+
+function clearSearch(): void {
+  isSearchMode.value = false;
+  searchQuery.value = "";
+  searchResults.value = [];
+  searchNextOffset.value = null;
+  searchHasMore.value = false;
+  error.value = "";
+}
+
+async function refresh(): Promise<void> {
+  if (isSearchMode.value) await submitSearch();
+  else await loadSessions(true);
+}
+
+async function togglePinned(session: SessionInfo): Promise<void> {
+  busySessionId.value = session.id;
+  error.value = "";
+  try {
+    await props.service.setSessionPinned(session.id, !parseLenientNullableBoolean(session.pinned));
+    await loadSessions(true);
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not update the pinned state.";
+  } finally {
+    busySessionId.value = null;
+  }
+}
+
+async function toggleArchived(session: SessionInfo): Promise<void> {
+  busySessionId.value = session.id;
+  error.value = "";
+  try {
+    await props.service.setSessionArchived(session.id, !parseLenientNullableBoolean(session.archived));
+    await loadSessions(true);
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not update the archived state.";
+  } finally {
+    busySessionId.value = null;
+  }
+}
+
+async function deleteSession(session: SessionInfo): Promise<void> {
+  const label = session.title?.trim() || session.id;
+  if (!window.confirm(`Delete session "${label}"? This cannot be undone.`)) return;
+  busySessionId.value = session.id;
+  error.value = "";
+  try {
+    await props.service.deleteSession(session.id);
+    if (selectedSession.value?.id === session.id) closeTranscript();
+    await loadSessions(true);
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not delete the session.";
+  } finally {
+    busySessionId.value = null;
+  }
+}
+
+async function openTranscript(session: SessionInfo): Promise<void> {
+  selectedSession.value = session;
+  transcript.value = [];
+  transcriptOffset.value = 0;
+  transcriptTotal.value = 0;
+  hasOlderMessages.value = false;
+  transcriptLoading.value = true;
+  transcriptError.value = "";
+  try {
+    const page = await props.service.getSessionMessages(session.id, {
+      limit: PAGE_SIZE,
+      offset: 0,
+      order: "latest",
+      includeCompacted: true
+    });
+    transcript.value = page.messages ?? [];
+    transcriptTotal.value = page.total ?? page.pagination?.total ?? transcript.value.length;
+    transcriptOffset.value = transcript.value.length;
+    hasOlderMessages.value = transcript.value.length >= PAGE_SIZE && transcriptOffset.value < transcriptTotal.value;
+  } catch (cause) {
+    transcriptError.value = cause instanceof Error ? cause.message : "Could not load this session's messages.";
+  } finally {
+    transcriptLoading.value = false;
+  }
+}
+
+async function loadOlderMessages(): Promise<void> {
+  if (!selectedSession.value || loadingOlder.value || !hasOlderMessages.value) return;
+  loadingOlder.value = true;
+  transcriptError.value = "";
+  try {
+    const page = await props.service.getSessionMessages(selectedSession.value.id, {
+      limit: PAGE_SIZE,
+      offset: transcriptOffset.value,
+      order: "latest",
+      includeCompacted: true
+    });
+    const existing = new Set(transcript.value.map((message) => message.id).filter((id): id is number => id !== null && id !== undefined));
+    const older = (page.messages ?? []).filter((message) => message.id === null || message.id === undefined || !existing.has(message.id));
+    transcript.value = [...older, ...transcript.value];
+    transcriptTotal.value = page.total ?? page.pagination?.total ?? transcriptTotal.value;
+    transcriptOffset.value += page.messages?.length ?? 0;
+    hasOlderMessages.value = (page.messages?.length ?? 0) >= PAGE_SIZE && transcriptOffset.value < transcriptTotal.value;
+  } catch (cause) {
+    transcriptError.value = cause instanceof Error ? cause.message : "Could not load older messages.";
+  } finally {
+    loadingOlder.value = false;
+  }
+}
+
+function closeTranscript(): void {
+  selectedSession.value = null;
+  transcript.value = [];
+  transcriptError.value = "";
+  hasOlderMessages.value = false;
+}
+
+watch(archivedMode, () => {
+  if (!isSearchMode.value) void loadSessions(true);
+});
+
+onMounted(() => void loadSessions(true));
+</script>
+
+<template>
+  <section class="sessions-page">
+    <header class="sessions-heading">
+      <div>
+        <h1>Session history</h1>
+        <p class="muted">Browse, search and inspect stored Hermes sessions. Transcript view is read-only.</p>
+      </div>
+      <button class="control" type="button" :disabled="loading || searchLoading" @click="refresh">Refresh</button>
+    </header>
+
+    <div class="sessions-layout">
+      <section class="panel session-list-panel">
+        <form class="session-search" @submit.prevent="submitSearch">
+          <input v-model="searchQuery" class="field-input" type="search" placeholder="Search session history…" aria-label="Search session history" />
+          <button class="primary-button" type="submit" :disabled="searchLoading">Search</button>
+          <button v-if="isSearchMode" class="control" type="button" @click="clearSearch">Clear</button>
+        </form>
+
+        <div v-if="!isSearchMode" class="session-list-toolbar">
+          <label for="archived-filter">Show</label>
+          <select id="archived-filter" v-model="archivedMode" class="control">
+            <option value="exclude">Active sessions</option>
+            <option value="include">All sessions</option>
+            <option value="only">Archived only</option>
+          </select>
+          <span class="muted session-total">{{ total }} sessions</span>
+        </div>
+        <div v-else class="session-list-toolbar">
+          <span class="muted">{{ searchResults.length }} search results</span>
+        </div>
+
+        <p v-if="error" class="session-error" role="alert">{{ error }}</p>
+        <div v-if="loading || (searchLoading && visibleItems.length === 0)" class="session-empty">Loading sessions…</div>
+        <div v-else-if="!visibleItems.length" class="session-empty">
+          {{ isSearchMode ? "No matching sessions." : "No sessions found for this filter." }}
+        </div>
+        <div v-else class="session-list">
+          <article
+            v-for="item in visibleItems"
+            :key="item.session.id"
+            class="session-row"
+            :class="{ 'session-row-selected': selectedSession?.id === item.session.id }"
+            @click="openTranscript(item.session)"
+          >
+            <div class="session-row-content" :style="{ paddingInlineStart: (item.depth * 16) + 'px' }">
+              <div class="session-title-line">
+                <span v-if="item.branchStem" class="session-branch">{{ item.branchStem }}</span>
+                <strong>{{ item.displayTitle }}</strong>
+                <span v-if="parseLenientNullableBoolean(item.session.pinned)" class="session-chip">Pinned</span>
+                <span v-if="parseLenientNullableBoolean(item.session.unread)" class="session-chip session-chip-unread">Unread</span>
+              </div>
+              <p class="session-preview">{{ item.session.preview || "No preview available" }}</p>
+              <div class="session-meta">
+                <span>{{ item.session.source || "Unknown source" }}</span>
+                <span v-if="item.session.message_count !== undefined && item.session.message_count !== null">{{ item.session.message_count }} messages</span>
+                <span>{{ formatEpochSeconds(item.session.last_active ?? item.session.started_at) }}</span>
+              </div>
+            </div>
+            <div v-if="!isSearchMode" class="session-actions" @click.stop>
+              <button class="icon-control" type="button" :disabled="busySessionId === item.session.id" :aria-label="parseLenientNullableBoolean(item.session.pinned) ? 'Unpin session' : 'Pin session'" @click="togglePinned(item.session)">
+                {{ parseLenientNullableBoolean(item.session.pinned) ? "★" : "☆" }}
+              </button>
+              <button class="icon-control" type="button" :disabled="busySessionId === item.session.id" :aria-label="parseLenientNullableBoolean(item.session.archived) ? 'Unarchive session' : 'Archive session'" @click="toggleArchived(item.session)">
+                {{ parseLenientNullableBoolean(item.session.archived) ? "Unarchive" : "Archive" }}
+              </button>
+              <button class="icon-control danger-control" type="button" :disabled="busySessionId === item.session.id" aria-label="Delete session" @click="deleteSession(item.session)">Delete</button>
+            </div>
+          </article>
+        </div>
+
+        <button v-if="!isSearchMode && hasMore" class="control load-more" type="button" :disabled="loadingMore" @click="loadSessions(false)">
+          {{ loadingMore ? "Loading…" : "Load more sessions" }}
+        </button>
+        <button v-if="isSearchMode && searchHasMore" class="control load-more" type="button" :disabled="searchLoading" @click="loadMoreSearch">
+          {{ searchLoading ? "Loading…" : "Load more results" }}
+        </button>
+      </section>
+
+      <section class="panel transcript-panel">
+        <template v-if="selectedSession">
+          <header class="transcript-heading">
+            <div>
+              <h2>{{ selectedTitle }}</h2>
+              <p class="muted">{{ transcriptTotal }} messages · Read-only</p>
+            </div>
+            <button class="control" type="button" @click="closeTranscript">Close</button>
+          </header>
+
+          <p v-if="transcriptError" class="session-error" role="alert">{{ transcriptError }}</p>
+          <div v-if="transcriptLoading" class="session-empty">Loading transcript…</div>
+          <div v-else class="transcript-scroll">
+            <button v-if="hasOlderMessages" class="control load-more" type="button" :disabled="loadingOlder" @click="loadOlderMessages">
+              {{ loadingOlder ? "Loading…" : "Load older messages" }}
+            </button>
+            <article v-for="(message, index) in transcript" :key="message.id ?? (message.role + '-' + index)" class="message-row" :class="'message-' + (message.role || 'unknown')">
+              <div class="message-heading">
+                <strong>{{ message.role || "Message" }}</strong>
+                <span class="muted">{{ formatTimestampMs(sessionMessageTimestampMs(message)) }}</span>
+                <span v-if="message.display_kind" class="session-chip">{{ message.display_kind }}</span>
+              </div>
+              <p class="message-content">{{ sessionMessageVisibleText(message) || message.type || "Non-text content" }}</p>
+              <details v-if="sessionMessageDisplayReasoningText(message)" class="message-reasoning">
+                <summary>Reasoning</summary>
+                <p>{{ sessionMessageDisplayReasoningText(message) }}</p>
+              </details>
+            </article>
+          </div>
+        </template>
+        <div v-else class="transcript-placeholder">
+          <h2>Session transcript</h2>
+          <p class="muted">Select a session to inspect its messages. Sending messages and live streaming are not implemented yet.</p>
+        </div>
+      </section>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.sessions-page { display: grid; gap: 18px; }
+.sessions-heading, .transcript-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sessions-heading h1, .transcript-heading h2 { margin: 0; }
+.sessions-heading p, .transcript-heading p { margin: 5px 0 0; }
+.sessions-layout { display: grid; grid-template-columns: minmax(300px, 0.9fr) minmax(340px, 1.1fr); gap: 16px; align-items: start; }
+.session-list-panel, .transcript-panel { min-width: 0; }
+.session-search { display: flex; gap: 8px; }
+.session-search .field-input { min-width: 0; flex: 1; }
+.session-list-toolbar { display: flex; align-items: center; gap: 10px; margin: 14px 0; font-size: 12px; }
+.session-total { margin-inline-start: auto; }
+.session-list { display: grid; gap: 7px; }
+.session-row { display: flex; align-items: center; gap: 10px; padding: 11px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--hermes-shape-medium); cursor: pointer; }
+.session-row-selected { background: var(--md-sys-color-surface-container-high); border-color: var(--md-sys-color-primary); }
+.session-row-content { min-width: 0; flex: 1; }
+.session-title-line { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+.session-title-line strong { min-width: 0; overflow-wrap: anywhere; }
+.session-branch { color: var(--md-sys-color-outline); font-family: monospace; }
+.session-preview { margin: 5px 0; color: var(--md-sys-color-on-surface-variant); font-size: 12px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.session-meta { display: flex; flex-wrap: wrap; gap: 8px; color: var(--md-sys-color-outline); font-size: 10px; }
+.session-chip { padding: 2px 7px; border-radius: 99px; background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface-variant); font-size: 10px; }
+.session-chip-unread { color: var(--md-sys-color-primary); }
+.session-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.icon-control { border: 0; border-radius: 8px; padding: 6px 8px; background: transparent; color: var(--md-sys-color-on-surface-variant); cursor: pointer; font-size: 11px; }
+.icon-control:hover { background: var(--md-sys-color-surface-container-high); }
+.icon-control:disabled { opacity: .45; cursor: wait; }
+.danger-control { color: var(--md-sys-color-error); }
+.load-more { width: 100%; margin-top: 12px; }
+.session-empty, .transcript-placeholder { padding: 30px 12px; text-align: center; color: var(--md-sys-color-on-surface-variant); font-size: 13px; }
+.session-error { color: var(--md-sys-color-error); font-size: 12px; }
+.transcript-panel { min-height: 420px; }
+.transcript-scroll { display: grid; gap: 10px; max-height: 72vh; overflow: auto; margin-top: 14px; }
+.message-row { padding: 12px; border-radius: var(--hermes-shape-medium); background: var(--md-sys-color-surface-container-low); }
+.message-user { background: var(--md-sys-color-surface-container-high); }
+.message-heading { display: flex; align-items: center; gap: 8px; font-size: 11px; }
+.message-heading .muted { margin-inline-start: auto; }
+.message-content, .message-reasoning p { margin: 9px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.55; }
+.message-reasoning { margin-top: 8px; color: var(--md-sys-color-on-surface-variant); font-size: 11px; }
+.message-reasoning summary { cursor: pointer; }
+@media (max-width: 900px) {
+  .sessions-layout { grid-template-columns: minmax(0, 1fr); }
+  .transcript-scroll { max-height: none; }
+}
+@media (max-width: 520px) {
+  .session-row { align-items: flex-start; flex-direction: column; }
+  .session-actions { width: 100%; justify-content: flex-end; }
+  .session-search { flex-wrap: wrap; }
+  .session-search .field-input { flex-basis: 100%; }
+}
+</style>
