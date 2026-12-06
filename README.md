@@ -1,0 +1,36 @@
+# Hermes Web
+
+A full web-platform port of [Hermes Mobile](https://github.com/Hy4ri/hermes-mobile), built with Vue 3, TypeScript, and Node.js.
+
+> **Status: forensic analysis in progress.** This repository is not yet a feature-complete application. The parity matrix is the source of truth for implementation and verification status.
+
+## Upstream baseline
+
+- Repository: https://github.com/Hy4ri/hermes-mobile
+- Branch: `main`
+- Inspected commit: `d6ebc909c5fd7f76fe6224970bf4ac0415594e36` (2026-12-06; upstream release 4.5.1)
+- License: Apache-2.0. See [LICENSE](https://github.com/Hy4ri/hermes-mobile/blob/main/LICENSE).
+
+## Project principles
+
+- Upstream Kotlin implementation is the behavioral source of truth.
+- No invented API routes, RPC methods, payloads, or fake feature data.
+- Every ported feature must be tied to source references and tests.
+- Theme values must be extracted from upstream theme definitions.
+- Platform-specific Android capabilities must be explicitly mapped or documented as unavailable.
+
+## Documentation
+
+- [Source inventory](docs/SOURCE_INVENTORY.md)
+- [Feature parity](docs/FEATURE_PARITY.md)
+- [Source mapping](docs/SOURCE_MAPPING.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Protocols](docs/PROTOCOLS.md)
+- [Design system](docs/DESIGN_SYSTEM.md)
+- [Themes](docs/THEMES.md)
+- [Platform differences](docs/PLATFORM_DIFFERENCES.md)
+- [Upstream sync](docs/UPSTREAM_SYNC.md)
+
+## Development
+
+Setup instructions will be added with the initial runnable application scaffold. Until then, implementation status is tracked in `docs/FEATURE_PARITY.md`.
