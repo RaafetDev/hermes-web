@@ -57,6 +57,7 @@ export interface SessionMessageLike {
   reasoning_text?: unknown;
   display_reasoning?: unknown;
   display_commentary?: unknown;
+  display_metadata?: unknown;
   timestamp?: unknown;
   token_count?: unknown;
 }
