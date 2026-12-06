@@ -11,6 +11,7 @@ import { HermesGatewaySocket, GatewayRpcError } from "../../services/gateway/gat
 import type { ParsedGatewayEvent } from "../../services/gateway/eventParser";
 import { StreamSegmentGate } from "../../services/gateway/streamSegmentGate";
 import { HermesSessionService } from "../../services/sessions/sessionService";
+import { classifySlashCommand } from "./slashCommands";
 
 const props = defineProps<{ service: HermesSessionService; socket: HermesGatewaySocket }>();
 
@@ -359,17 +360,16 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
   }
 }
 
-async function sendMessage(): Promise<void> {
-  const text = composer.value.trim();
-  if (!text || isSending.value || props.socket.status !== "ready") return;
+function addLocalAssistantMessage(content: string): void {
+  messages.value.push({ id: newId(), role: "assistant", content, createdAt: Date.now() });
+}
+
+async function submitPromptText(text: string, queued = false): Promise<void> {
   const submissionId = newId();
   const userMessage: ChatMessage = {
     id: submissionId, role: "user", content: text, createdAt: Date.now(), status: "sending"
   };
-  const shouldQueue = isStreaming.value;
   messages.value.push(userMessage);
-  composer.value = "";
-  errorMessage.value = "";
   isSending.value = true;
   try {
     const runtimeId = runtimeSessionId.value ?? await mintDraftSession();
@@ -377,21 +377,112 @@ async function sendMessage(): Promise<void> {
       session_id: runtimeId,
       text,
       submission_id: submissionId,
-      ...(shouldQueue ? { queued: true } : {})
+      ...(queued ? { queued: true } : {})
     });
     const status = stringValue(result.status);
     if (status === "rejected") throw new Error(stringValue(result.error) ?? "The gateway rejected this prompt.");
     if (status && !["accepted", "queued", "streaming", "redirected", "steered"].includes(status)) {
       throw new Error("Unexpected prompt submission status: " + status);
     }
-    userMessage.status = status === "queued" ? "queued" : "sent";
+    userMessage.status = status === "queued" ? "queued" : queued ? "queued" : "sent";
     isStreaming.value = true;
   } catch (error) {
     userMessage.status = "failed";
-    composer.value = text;
-    errorMessage.value = errorText(error);
+    throw error;
   } finally {
     isSending.value = false;
+  }
+}
+
+async function executeSlashCommand(command: string, depth = 0): Promise<void> {
+  if (depth > 5) throw new Error("Slash command alias recursion limit reached.");
+  const sessionId = runtimeSessionId.value;
+  if (!sessionId) throw new Error("Create or resume a conversation before running this command.");
+
+  const parts = command.trim().split(/\\s+/, 2);
+  const name = (parts[0] ?? "").toLowerCase().replace(/^\\//, "");
+  const argument = parts[1] ?? "";
+  let result: Record<string, unknown>;
+  try {
+    result = await props.socket.sendRpc<Record<string, unknown>>("slash.exec", {
+      session_id: sessionId,
+      command: command.replace(/^\\//, "")
+    });
+  } catch (primaryError) {
+    try {
+      result = await props.socket.sendRpc<Record<string, unknown>>("command.dispatch", {
+        name,
+        arg: argument,
+        session_id: sessionId
+      });
+    } catch {
+      throw primaryError;
+    }
+  }
+
+  const type = stringValue(result.type);
+  if (type === "send" || type === "skill") {
+    const message = stringValue(result.message) ?? "";
+    if (!message.trim()) throw new Error("The command returned an empty prompt.");
+    await submitPromptText(message);
+    return;
+  }
+  if (type === "alias") {
+    const target = stringValue(result.target);
+    if (!target) throw new Error("The command returned an invalid alias target.");
+    await executeSlashCommand(target, depth + 1);
+    return;
+  }
+  const output = stringValue(result.output) ?? stringValue(result.message)
+    ?? (type ? `/${name}: command completed (${type})` : `/${name}: no output`);
+  addLocalAssistantMessage(output);
+}
+
+async function sendMessage(): Promise<void> {
+  const text = composer.value.trim();
+  if (!text || isSending.value || props.socket.status !== "ready") return;
+  const route = classifySlashCommand(text);
+  composer.value = "";
+  errorMessage.value = "";
+
+  try {
+    switch (route.kind) {
+      case "not-command":
+        await submitPromptText(text, isStreaming.value);
+        return;
+      case "interrupt":
+        await interrupt();
+        return;
+      case "new-session":
+        startNewChat();
+        return;
+      case "open-history":
+        addLocalAssistantMessage("Choose a saved conversation from the Conversations list to resume it.");
+        return;
+      case "queue":
+        await submitPromptText(route.text, true);
+        return;
+      case "queue-management":
+        addLocalAssistantMessage(`/queue ${route.verb} is not supported in the web client yet. Use /queue <prompt> to queue a message.`);
+        return;
+      case "dispatch": {
+        const commandBubble: ChatMessage = {
+          id: newId(), role: "user", content: text, createdAt: Date.now(), status: "sending"
+        };
+        messages.value.push(commandBubble);
+        try {
+          await executeSlashCommand(text);
+          commandBubble.status = "sent";
+        } catch (error) {
+          commandBubble.status = "failed";
+          throw error;
+        }
+        return;
+      }
+    }
+  } catch (error) {
+    composer.value = text;
+    errorMessage.value = errorText(error);
   }
 }
 async function interrupt(): Promise<void> {
