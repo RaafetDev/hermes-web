@@ -75,10 +75,19 @@ watch(direction, (value) => {
   document.documentElement.dir = value;
   localStorage.setItem("hermes-direction", value);
 }, { immediate: true });
-watch(serverUrl, () => {
-  gatewaySocket?.disconnect();
+function closeGatewaySocket(): void {
+  const previous = gatewaySocket;
   gatewaySocket = null;
+  if (previous) {
+    previous.onStatus = undefined;
+    previous.onFrame = undefined;
+    previous.disconnect();
+  }
   gatewayStatus.value = "disconnected";
+}
+
+watch(serverUrl, () => {
+  closeGatewaySocket();
   authInfo.value = null;
   gatewayCredential.value = null;
   authState.value = "idle";
@@ -87,9 +96,7 @@ watch(serverUrl, () => {
 });
 
 async function probeServer(): Promise<void> {
-  gatewaySocket?.disconnect();
-  gatewaySocket = null;
-  gatewayStatus.value = "disconnected";
+  closeGatewaySocket();
   gatewayEventCount.value = 0;
   serverRequestCount.value = 0;
   lastGatewayEvent.value = "";
@@ -130,7 +137,7 @@ async function attachGateway(refreshTicket: boolean): Promise<void> {
     gatewayCredential.value = credential;
   }
 
-  gatewaySocket?.disconnect();
+  closeGatewaySocket();
   const socket = new HermesGatewaySocket();
   gatewaySocket = socket;
   gatewayStatus.value = "connecting";
@@ -206,7 +213,7 @@ async function validateCredentials(): Promise<void> {
 onMounted(() => media.addEventListener("change", updateSystemMode));
 onUnmounted(() => {
   media.removeEventListener("change", updateSystemMode);
-  gatewaySocket?.disconnect();
+  closeGatewaySocket();
 });
 </script>
 
