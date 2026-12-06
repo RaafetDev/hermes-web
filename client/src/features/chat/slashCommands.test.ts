@@ -7,6 +7,7 @@ describe("Android-compatible slash command routing", () => {
   });
   it("routes local commands case-insensitively", () => {
     expect(classifySlashCommand("/INTERRUPT")).toEqual({ kind: "interrupt" });
+    expect(classifySlashCommand("/STOP")).toEqual({ kind: "stop" });
     expect(classifySlashCommand("/New")).toEqual({ kind: "new-session" });
     expect(classifySlashCommand("/history")).toEqual({ kind: "open-history" });
     expect(classifySlashCommand("/resume")).toEqual({ kind: "open-history" });
