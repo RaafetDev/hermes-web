@@ -242,7 +242,7 @@ onUnmounted(() => {
 <template>
   <div class="app-shell">
     <aside class="sidebar">
-      <div class="brand"><span class="brand-mark">H</span><span>Hermes Web</span></div>
+      <div class="brand"><img class="brand-mark" src="/hermes-icon.svg" alt="" aria-hidden="true" /><span>Hermes Web</span></div>
       <nav class="side-nav" aria-label="Main navigation">
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'overview' }" type="button" @click="activeView = 'overview'">Overview</button>
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'sessions' }" type="button" :disabled="!sessionService" @click="activeView = 'sessions'">Sessions</button>
