@@ -149,6 +149,34 @@ export async function probeGatewayAuth(options: AuthProbeOptions): Promise<Gatew
   };
 }
 
+async function mintTicketWithClient(client: HermesHttpClient): Promise<{ ticket: string; ttlSeconds?: number }> {
+  const body = await client.request<unknown>("api/auth/ws-ticket", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}"
+  });
+  if (!isRecord(body) || typeof body.ticket !== "string" || !body.ticket) {
+    throw new TypeError("Hermes dashboard returned an invalid WebSocket ticket response");
+  }
+  return {
+    ticket: body.ticket,
+    ...(typeof body.ttl_seconds === "number" ? { ttlSeconds: body.ttl_seconds } : {})
+  };
+}
+
+export async function mintWebSocketTicket(
+  endpoint: ServerEndpoint,
+  options: Pick<AuthProbeOptions, "fetcher" | "customHeaders"> = {}
+): Promise<{ ticket: string; ttlSeconds?: number }> {
+  const client = new HermesHttpClient({
+    endpoint,
+    authentication: { mode: "cookie" },
+    customHeaders: options.customHeaders,
+    fetcher: options.fetcher
+  });
+  return mintTicketWithClient(client);
+}
+
 export interface AuthenticatedGatewayCredential {
   authParameter: "token" | "ticket";
   credential: string;
@@ -203,21 +231,12 @@ export async function connectWithPassword(
     })
   });
 
-  const ticketBody = await client.request<unknown>("api/auth/ws-ticket", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: "{}"
-  });
-
-  if (!isRecord(ticketBody) || typeof ticketBody.ticket !== "string" || !ticketBody.ticket) {
-    throw new TypeError("Hermes dashboard returned an invalid WebSocket ticket response");
-  }
-
+  const ticket = await mintTicketWithClient(client);
   return {
     authParameter: "ticket",
-    credential: ticketBody.ticket,
+    credential: ticket.ticket,
     mode: "password",
-    ...(typeof ticketBody.ttl_seconds === "number" ? { ticketTtlSeconds: ticketBody.ttl_seconds } : {})
+    ...(ticket.ttlSeconds === undefined ? {} : { ticketTtlSeconds: ticket.ttlSeconds })
   };
 }
 
