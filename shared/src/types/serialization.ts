@@ -3,7 +3,7 @@ export type LenientNullableBoolean = boolean | number | string | null;
 /** Mirrors the upstream LenientNullableBooleanSerializer (SQLite 0/1 included). */
 export function parseLenientNullableBoolean(value: unknown): boolean | null {
   if (typeof value === "boolean") return value;
-  if (typeof value === "number" && Number.isFinite(value)) return value !== 0;
+  if (typeof value === "number" && Number.isInteger(value)) return value !== 0;
   if (typeof value === "string") {
     switch (value.trim().toLowerCase()) {
       case "true":
@@ -48,4 +48,67 @@ export function parseMessageReactions(displayMetadata: unknown): Array<{ emoji: 
     if (typeof value.emoji !== "string" || !value.emoji.trim()) return [];
     return [{ emoji: value.emoji, author: typeof value.author === "string" ? value.author : "" }];
   });
+}
+
+export interface SessionMessageLike {
+  content?: unknown;
+  display_content?: unknown;
+  reasoning?: unknown;
+  reasoning_text?: unknown;
+  display_reasoning?: unknown;
+  display_commentary?: unknown;
+  timestamp?: unknown;
+  token_count?: unknown;
+}
+
+function primitiveContent(value: unknown): string | null {
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return String(value);
+  return null;
+}
+
+export function sessionMessageContentText(message: SessionMessageLike): string {
+  return transcriptText(message.content);
+}
+
+export function sessionMessageDisplayContentText(message: SessionMessageLike): string {
+  return message.display_content === null || message.display_content === undefined
+    ? sessionMessageContentText(message)
+    : transcriptText(message.display_content);
+}
+
+export function sessionMessageReasoningText(message: SessionMessageLike): string {
+  return primitiveContent(message.reasoning_text) ?? primitiveContent(message.reasoning) ?? "";
+}
+
+export function sessionMessageDisplayReasoningText(message: SessionMessageLike): string {
+  return primitiveContent(message.display_reasoning) ?? sessionMessageReasoningText(message);
+}
+
+export function sessionMessageDisplayCommentary(message: SessionMessageLike): string[] {
+  if (!Array.isArray(message.display_commentary)) return [];
+  return message.display_commentary.flatMap((value) => {
+    const content = primitiveContent(value);
+    return content === null ? [] : [content];
+  });
+}
+
+export function sessionMessageVisibleText(message: SessionMessageLike): string {
+  const reply = sessionMessageDisplayContentText(message);
+  const commentary = sessionMessageDisplayCommentary(message).join("\n\n");
+  if (!commentary) return reply;
+  if (!reply.trim()) return commentary;
+  const normalize = (value: string) => value.replace(/\s+/g, " ").trim();
+  if (normalize(commentary) === normalize(reply)) return reply;
+  return `${commentary}\n\n${reply}`;
+}
+
+export function sessionMessageTimestampMs(message: SessionMessageLike): number | null {
+  return timestampEpochMs(message.timestamp);
+}
+
+export function sessionMessageTokenCount(message: SessionMessageLike): number | null {
+  const value = message.token_count;
+  if (typeof value === "number" && Number.isInteger(value)) return value;
+  if (typeof value === "string" && /^-?\d+$/.test(value.trim())) return Number(value.trim());
+  return null;
 }
