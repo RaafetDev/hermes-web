@@ -11,16 +11,7 @@ The upstream test resource `app/src/test/resources/gateway-contract/openrpc.json
 
 ## REST API
 
-The Retrofit interface includes (non-exhaustive initial extraction):
-
-- `GET api/status`, `GET api/health`
-- Session list, search, messages, timeline, around-message, stats, detail and mutation snapshot routes under `api/sessions`
-- Session patch, bulk-delete, delete, prune and empty-session operations
-- Model info, system stats, analytics usage and model analytics
-- Skills list, hub search/preview/scan/install/uninstall/sources, toggle and lock
-- Cron job list/detail/create/update/pause/resume/trigger/cancel/delete
-
-The complete interface contains 1,152 lines. The initial route sample above is not exhaustive. Exact method, path, query, header, body and response extraction remains in progress; this summary must not be used as a substitute for the actual interface.
+The Retrofit API surface contains **219 HTTP operation declarations**: 183 in `HermesApiService.kt` and 36 inherited from `KanbanApiService.kt`. The full method-level annotation, path, Kotlin signature, query/body/header annotations, response wrapper and source line range are indexed in [REST_API_REFERENCE.md](REST_API_REFERENCE.md). Two authentication endpoints (`auth/password-login` and `api/auth/ws-ticket`) are implemented outside those Retrofit interfaces and are documented separately.
 
 ## WebSocket / JSON-RPC
 
@@ -34,7 +25,7 @@ Source anchors:
 - `data/ws/contract/*.kt`
 - `app/src/test/resources/gateway-contract/openrpc.json`
 
-Confirmed method families include sessions, projects, prompts, approvals, vault, client activity/capabilities, commands/configuration and billing. The method registry is much larger than the excerpt and must be generated from the upstream contract rather than manually guessed.
+The mobile app declares **102 method constants** in `WsMethods.kt`. The full vendored OpenRPC 1.3.2 contract contains **265 methods and 926 component schemas** in `shared/src/schemas/gateway.openrpc.json`. The method names and summaries are indexed in [GATEWAY_METHODS.md](GATEWAY_METHODS.md); `npm run contract:check` verifies the contract counts and the mobile method registry.
 
 Transport observations from source:
 - A WebSocket ticket may be minted/refreshed before the handshake.
@@ -43,15 +34,16 @@ Transport observations from source:
 - The RPC client has a 120-second request timeout constant.
 - The upstream client includes replay tracking and event parsing; reconnect must preserve the protocol's replay semantics.
 
-## Browser compatibility questions (unresolved)
+## Browser compatibility and remaining work
 
-- Whether dashboard auth can be represented using browser cookies without leaking secrets.
-- Which REST calls require custom headers, native TLS trust or client certificates.
-- Exact WebSocket URL derivation, ticket query/header behavior and origin requirements.
-- Whether a Node gateway proxy is required for mTLS, custom CA trust, SSH tunnels or non-browser-compatible authentication.
-- Which upload/download operations can use browser streams and which require server mediation.
+- Direct cookie-based login depends on the upstream dashboard's credentialed CORS and cookie SameSite/Secure policy. The web app does not bypass those browser controls.
+- The browser WebSocket API cannot send arbitrary handshake headers. Custom-header parity requires a separately secured Node transport bridge.
+- Custom CA trust, client-certificate selection and SSH tunnels cannot be reproduced directly by browser JavaScript.
+- Native PKCE uses a loopback callback listener on `127.0.0.1`; the standard browser build cannot bind that listener.
+- Upload/download operations still need per-endpoint review for multipart, streaming, binary and size-limit behavior.
+- Automatic reconnect, event replay, server-request handlers and feature-specific event reducers remain incomplete.
 
-Do not implement an endpoint or RPC method until its exact declaration and schema have been read.
+Do not implement an endpoint or RPC method until its exact declaration and schema have been read. The route and method indexes are inventories, not a substitute for reading each model/parameter schema.
 
 
 ## Authentication and endpoint semantics (source-verified)
