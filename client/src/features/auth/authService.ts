@@ -93,7 +93,8 @@ export async function probeGatewayAuth(options: AuthProbeOptions): Promise<Gatew
   try {
     status = await client.request<unknown>("api/status");
   } catch (error) {
-    if (!(error instanceof HermesApiError) || error.status !== 401) throw error;
+    if (!(error instanceof HermesApiError)) throw error;
+    if (error.status !== 401) return null;
     const providers = await readAuthProviders(options);
     if (!providers?.length) return null;
     return {
@@ -112,7 +113,10 @@ export async function probeGatewayAuth(options: AuthProbeOptions): Promise<Gatew
   if (!authRequired) {
     let extractedToken: string | undefined;
     try {
-      const response = await (options.fetcher ?? fetch)(options.endpoint.baseUrl, { credentials: "include" });
+      const response = await (options.fetcher ?? fetch)(options.endpoint.baseUrl, {
+        credentials: "include",
+        headers: new Headers(options.customHeaders)
+      });
       if (response.ok) {
         const html = await response.text();
         extractedToken = /__HERMES_SESSION_TOKEN__\s*=\s*"([^"]+)"/.exec(html)?.[1];
