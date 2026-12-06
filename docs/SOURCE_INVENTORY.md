@@ -63,6 +63,7 @@ A source file is not considered fully inventoried merely because it appears in t
 
 | `client/src/services/gateway/gatewaySocket.ts` | `data/ws/WsTransport.kt`, `HermesWsClient.kt` | Browser WebSocket and JSON-RPC lifecycle foundation | IMPLEMENTED; unit-tested; reconnect/replay pending |
 | `client/src/features/auth/authService.ts` | `ui/authlogin/GatewayAuth.kt`, `AuthProviders.kt`, `AuthLoginViewModel.kt` | Auth discovery, token validation, password login and ticket minting | IMPLEMENTED; unit-tested |
+| `client/src/features/chat/ChatView.vue` | `ui/chat/ChatViewModel.kt`, `SessionPrompt.kt`, `ChatStreamingController.kt` | Session selection/resume, draft creation, prompt submission, queued sends, interrupt, reasoning/tool stream display, stream-gap transcript refresh; reattaches the selected session after a replacement socket announces `gateway.ready` | IMPLEMENTATION_IN_PROGRESS; manual reconnect reattachment added; event replay, attachments, slash commands, approvals, model/profile controls and rich transcript rendering remain pending |
 | `shared/src/schemas/gateway.openrpc.json` | `app/src/test/resources/gateway-contract/openrpc.json` | Pinned OpenRPC 1.3.2 contract | VENDORED; contract count check |
 
 
