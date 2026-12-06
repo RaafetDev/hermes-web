@@ -46,3 +46,14 @@ npm run dev
 The Vue client runs at `http://localhost:5173`; the Node service runs at `http://localhost:3000`. The current server exposes only its own health endpoint (`GET /api/health`); it is not yet a Hermes dashboard proxy. Run checks with `npm run typecheck`, `npm run build`, and `npm test`.
 
 The initial client foundation includes source-derived theme palettes, endpoint URL handling, REST auth-mode transport, dashboard token/password authentication, WebSocket ticket minting, a direct JSON-RPC WebSocket transport and frame classification. Full event replay, reconnect, native OAuth and feature-level parity are still in progress. Implementation status is tracked in `docs/FEATURE_PARITY.md`.
+
+
+## Upstream tracking
+
+```bash
+npm run upstream:check
+npm run upstream:diff
+npm run upstream:report
+```
+
+These commands compare the pinned upstream baseline with the current Hermes Mobile `main` branch. See [UPSTREAM_SYNC.md](docs/UPSTREAM_SYNC.md) for the safe review/update procedure.
