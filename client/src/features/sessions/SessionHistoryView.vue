@@ -244,7 +244,7 @@ async function openTranscript(session: SessionInfo): Promise<void> {
       includeCompacted: true
     });
     transcript.value = page.messages ?? [];
-    transcriptTotal.value = page.total ?? page.pagination?.total ?? transcript.value.length;
+    transcriptTotal.value = page.total ?? transcript.value.length;
     transcriptOffset.value = transcript.value.length;
     hasOlderMessages.value = transcript.value.length >= PAGE_SIZE && transcriptOffset.value < transcriptTotal.value;
   } catch (cause) {
@@ -268,7 +268,7 @@ async function loadOlderMessages(): Promise<void> {
     const existing = new Set(transcript.value.map((message) => message.id).filter((id): id is number => id !== null && id !== undefined));
     const older = (page.messages ?? []).filter((message) => message.id === null || message.id === undefined || !existing.has(message.id));
     transcript.value = [...older, ...transcript.value];
-    transcriptTotal.value = page.total ?? page.pagination?.total ?? transcriptTotal.value;
+    transcriptTotal.value = page.total ?? transcriptTotal.value;
     transcriptOffset.value += page.messages?.length ?? 0;
     hasOlderMessages.value = (page.messages?.length ?? 0) >= PAGE_SIZE && transcriptOffset.value < transcriptTotal.value;
   } catch (cause) {
