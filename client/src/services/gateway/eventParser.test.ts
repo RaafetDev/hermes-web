@@ -63,10 +63,12 @@ describe("upstream gateway event parser", () => {
         text: "final",
         reasoning: "trace",
         completion_id: "completion-1",
+        turn_id: "turn-1",
         paused: true,
         admission_id: "admission-1"
       }
     })).toMatchObject({
+      turnId: "turn-1",
       text: "final",
       reasoning: "trace",
       completionId: "completion-1",

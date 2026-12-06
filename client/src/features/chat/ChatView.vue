@@ -159,7 +159,6 @@ function startNewChat(): void {
   isStreaming.value = false;
   isSending.value = false;
   errorMessage.value = "";
-  guiCreateSourceRequired.value = false;
   streamGate.reset();
 }
 async function mintDraftSession(): Promise<string> {
@@ -258,11 +257,10 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       if (event.text !== undefined && event.text !== null) assistant.content = event.text;
       assistant.streaming = false;
       assistant.paused = event.paused === true;
-      if (event.sessionId && activeTurnId.value) {
-        streamGate.markTurnCompleted(event.sessionId, activeTurnId.value);
+      if (event.sessionId && (event.turnId ?? activeTurnId.value)) {
+        streamGate.markTurnCompleted(event.sessionId, event.turnId ?? activeTurnId.value!);
       }
       isStreaming.value = false;
-      void loadSessions();
       break;
     }
     case "message.done": {
@@ -348,6 +346,7 @@ async function sendMessage(): Promise<void> {
       throw new Error("Unexpected prompt submission status: " + status);
     }
     userMessage.status = status === "queued" ? "queued" : "sent";
+    isStreaming.value = true;
   } catch (error) {
     userMessage.status = "failed";
     composer.value = text;
