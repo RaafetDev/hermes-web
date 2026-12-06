@@ -185,6 +185,7 @@ async function mintDraftSession(): Promise<string> {
 function ensureAssistantMessage(): ChatMessage {
   for (let index = messages.value.length - 1; index >= 0; index -= 1) {
     const message = messages.value[index];
+    if (!message) continue;
     if (message.role === "assistant" && message.streaming) return message;
     if (message.role === "user") break;
   }
