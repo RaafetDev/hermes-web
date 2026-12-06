@@ -18,6 +18,7 @@ export interface ParsedGatewayEvent {
   paused?: boolean;
   admissionId?: string | null;
   epoch?: string | null;
+  sessionAuthority?: boolean;
   name?: string | null;
   toolId?: string | null;
   preview?: string | null;
@@ -80,6 +81,7 @@ export function parseGatewayEvent(params: unknown): ParsedGatewayEvent | null {
   switch (type) {
     case "gateway.ready":
       event.epoch = nonEmptyString(payload?.epoch);
+      event.sessionAuthority = payload?.session_authority === true;
       return event;
 
     case "message.start":
