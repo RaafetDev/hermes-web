@@ -18,10 +18,11 @@
     "dev:server": "npm --workspace server run dev",
     "build": "npm run typecheck && npm --workspace shared run build && npm --workspace client run build && npm --workspace server run build",
     "typecheck": "npm --workspace shared run typecheck && npm --workspace client run typecheck && npm --workspace server run typecheck && tsc -p scripts/tsconfig.json",
-    "test": "npm --workspace shared run test && npm --workspace client run test && npm --workspace server run test && tsx --test scripts/upstream-lib.test.ts",
+    "test": "npm --workspace shared run test && npm --workspace client run test && npm --workspace server run test && tsx --test scripts/upstream-lib.test.ts && npm run contract:check",
     "upstream:check": "tsx scripts/upstream-check.ts",
     "upstream:diff": "tsx scripts/upstream-diff.ts",
-    "upstream:report": "tsx scripts/upstream-report.ts"
+    "upstream:report": "tsx scripts/upstream-report.ts",
+    "contract:check": "tsx scripts/contract-check.ts"
   },
   "devDependencies": {
     "concurrently": "9.1.2",
