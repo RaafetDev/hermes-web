@@ -303,6 +303,12 @@ function scanTone(value: string | null | undefined): string {
   return "neutral";
 }
 
+function scanVerdictTone(value: string | null | undefined): string {
+  if (value === "safe") return "success";
+  if (value === "dangerous") return "error";
+  return "warning";
+}
+
 onMounted(() => { void load(); });
 </script>
 
@@ -437,7 +443,7 @@ onMounted(() => { void load(); });
           <div class="skills-dialog-actions"><button class="control" type="button" :disabled="hubScanLoading" @click="scanSelectedHubSkill">{{ hubScanLoading ? "Scanning…" : "Run security scan" }}</button><span class="muted">Scan result is advisory; the server remains authoritative during installation.</span></div>
           <div v-if="hubScanError" class="skills-error" role="alert">{{ hubScanError }}</div>
           <div v-if="hubScan" class="hub-scan-result">
-            <div class="hub-scan-header"><strong :data-tone="scanTone(hubScan.verdict)">{{ (hubScan.verdict || "unknown").toUpperCase() }}</strong><span class="skills-chip" :data-tone="scanTone(hubScan.policy)">{{ hubScan.policy || "No policy" }}</span></div>
+            <div class="hub-scan-header"><strong :data-tone="scanVerdictTone(hubScan.verdict)">{{ (hubScan.verdict || "unknown").toUpperCase() }}</strong><span class="skills-chip" :data-tone="scanTone(hubScan.policy)">{{ hubScan.policy || "No policy" }}</span></div>
             <p>{{ hubScan.summary || hubScan.policy_reason || "No scan summary provided." }}</p>
             <p v-if="hubScan.policy_reason" class="muted">{{ hubScan.policy_reason }}</p>
             <div class="hub-severity-list"><template v-for="severity in ['critical','high','medium','low']" :key="severity"><span v-if="hubScan.severity_counts[severity]">{{ hubScan.severity_counts[severity] }} {{ severity }}</span></template></div>
