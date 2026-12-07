@@ -130,8 +130,8 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 
 | Upstream file | Responsibility | Target web file | Status |
 |---|---|---|---|
-| `ui/cron/CronJobsScreen.kt` | Scheduled job list, details, actions and editor entry point | `client/src/features/cron/CronJobsView.vue` | PARTIAL; list/detail and existing server-backed actions implemented; editor pending |
-| `ui/cron/CronJobsViewModel.kt` | Cron state, SWR load, scoped mutations, editor, blueprints and event refresh | `client/src/features/cron/CronJobsView.vue`, `client/src/services/cron/cronService.ts` | PARTIAL; core read/actions implemented, scoped cache/event/editor still pending |
+| `ui/cron/CronJobsScreen.kt` | Scheduled job list, details, actions and editor entry point | `client/src/features/cron/CronJobsView.vue`, `client/src/features/cron/CronJobEditor.vue` | PARTIAL; list/detail/editor and server-backed actions implemented; UI regression and visual comparison pending |
+| `ui/cron/CronJobsViewModel.kt` | Cron state, SWR load, scoped mutations, editor, blueprints and event refresh | `client/src/features/cron/CronJobsView.vue`, `client/src/features/cron/CronJobEditor.vue`, `client/src/services/cron/cronService.ts` | PARTIAL; CRUD and editor ported, profile cache/event refresh/background notification parity pending |
 | `ui/cron/CronJobDisplayState.kt` | Backend-state to UI-state classification | `shared/src/types/cron.ts` | IMPLEMENTED; unit-tested |
 | `data/model/CronJob.kt`, `CronJobRequests.kt`, `CronBlueprint.kt` | Cron job, execution, cancel, blueprint and request DTOs | `shared/src/types/cron.ts` | IMPLEMENTED; type and behavior contract tests |
 | `data/remote/HermesApiService.kt` (cron methods) | Cron REST contract | `client/src/services/cron/cronService.ts` | IMPLEMENTED; request-path and method tests |
@@ -143,3 +143,13 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 |---|---|---|---|
 | `ui/cron/CronJobsScreen.kt` | Cron list, details, editor, blueprint fields, delivery and monitor controls | `client/src/features/cron/CronJobsView.vue`, `client/src/features/cron/CronJobEditor.vue` | PARTIAL; form workflows ported; UI regression and visual comparison pending |
 | `util/CronExpressionFormatter.kt` | Cron expression to human-readable schedule description | `client/src/features/cron/cronExpression.ts` | IMPLEMENTED; upstream example, malformed input, interval boundary and out-of-range fallback tests |
+
+
+## Webhooks source review and web port
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `ui/webhooks/WebhooksScreen.kt` | Global status, searchable subscriptions, cards, create/delete/detail dialogs | `client/src/features/webhooks/WebhooksView.vue` | PARTIAL; primary screen interactions ported, visual comparison pending |
+| `ui/webhooks/WebhooksViewModel.kt` | Profile-fenced global toggle, SWR cache, create, per-subscription toggle and delete | `client/src/features/webhooks/WebhooksView.vue` | PARTIAL; CRUD/toggles and profile-aware state implemented; full data-scope identity and live event refresh pending |
+| `data/model/Webhook.kt`, `MessagingPlatform.kt` | Webhook subscription and platform update wire DTOs | `shared/src/types/webhooks.ts` | IMPLEMENTED; contract-tested |
+| `data/remote/HermesApiService.kt` (webhook methods) | Webhook REST paths and payloads | `client/src/services/webhooks/webhookService.ts` | IMPLEMENTED; endpoint and payload tests |
