@@ -31,21 +31,21 @@ export class HermesBillingService {
   }
 
   previewSubscription(subscriptionTypeId: string): Promise<SubscriptionPreviewResponse> {
-    return this.call(mobileGatewayMethods.SUBSCRIPTION_PREVIEW, { subscription_type_id: subscriptionTypeId });
+    return this.call<SubscriptionPreviewResponse>(mobileGatewayMethods.SUBSCRIPTION_PREVIEW, { subscription_type_id: subscriptionTypeId });
   }
 
   changeSubscription(subscriptionTypeId?: string | null, cancel?: boolean | null): Promise<SubscriptionChangeResponse> {
     const params: Record<string, unknown> = {};
     if (subscriptionTypeId != null) params.subscription_type_id = subscriptionTypeId;
     if (cancel != null) params.cancel = cancel;
-    return this.call(mobileGatewayMethods.SUBSCRIPTION_CHANGE, params);
+    return this.call<SubscriptionChangeResponse>(mobileGatewayMethods.SUBSCRIPTION_CHANGE, params);
   }
 
   resumeSubscription(): Promise<SubscriptionResumeResponse> {
-    return this.call(mobileGatewayMethods.SUBSCRIPTION_RESUME);
+    return this.call<SubscriptionResumeResponse>(mobileGatewayMethods.SUBSCRIPTION_RESUME);
   }
 
   upgradeSubscription(subscriptionTypeId: string): Promise<SubscriptionUpgradeResponse> {
-    return this.call(mobileGatewayMethods.SUBSCRIPTION_UPGRADE, { subscription_type_id: subscriptionTypeId });
+    return this.call<SubscriptionUpgradeResponse>(mobileGatewayMethods.SUBSCRIPTION_UPGRADE, { subscription_type_id: subscriptionTypeId });
   }
 }
