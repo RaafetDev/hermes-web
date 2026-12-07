@@ -215,3 +215,13 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `data/model/ModelOption.kt`, `ModelInfoResponse.kt`, `ModelAssignment.kt` | `shared/src/types/models.ts` | IMPLEMENTED; normalization tests | Provider catalog, capability map, usage/limits, model-info enrichment, auxiliary assignments, MOA config and expensive-model confirmation DTOs. |
 | Model endpoints in `data/remote/HermesApiService.kt` | `client/src/services/models/modelsService.ts`, `client/src/services/profiles/profileService.ts` | IMPLEMENTED; REST/RPC contract tests | GET options/info/auxiliary/MOA; POST model assignment; PUT MOA; profile default model uses existing profile service PUT route. |
 | `data/model/PinnedModel.kt`, `AuthManager.getPinnedModels/savePinnedModels` | `client/src/features/models/ModelsView.vue` | PARTIAL | Max 15 pins; localStorage namespace includes dashboard URL and active profile rather than Android encrypted preferences. |
+
+## Skills and Skills Hub
+
+| Upstream source | Web equivalent | Port status | Notes |
+|---|---|---|---|
+| `ui/skills/SkillsScreen.kt`, `SkillsViewModel.kt`, `components/InstalledSkillsView.kt`, `SkillCard.kt`, `SkillDetailDialog.kt`, `SkillEditorDialog.kt` | `client/src/features/skills/SkillsView.vue` | PARTIAL | Installed list, filters, optimistic enable/disable, lock against agent edits, editor with discard confirmation and Hub uninstall. |
+| `ui/skills/components/HubBrowseView.kt`, `HubSkillCard.kt`, `SkillScanViews.kt`, `ui/skills/SkillScanPresentation.kt` | `client/src/features/skills/SkillsView.vue` | PARTIAL | Sources/featured/search, full preview, security scan verdict/policy/severity/finding presentation and install. |
+| `data/model/Skill.kt`, `SkillHub*Response.kt`, `SkillScanResponse.kt`, `LockSkillRequest.kt`, `ToggleSkillRequest.kt`, `SaveSkillContentRequest.kt` | `shared/src/types/skills.ts` | IMPLEMENTED; normalization tests | Installed skill, Hub, preview, scan, content and lock DTOs. |
+| Skills methods in `data/remote/HermesApiService.kt` | `client/src/services/skills/skillsService.ts` | IMPLEMENTED; REST contract tests | Profile-scoped GET/POST/PUT routes, lock request carries explicit profile, Hub update sends empty JSON object. |
+| `data/local/SwrCache.kt` and skills cache use | `client/src/services/skills/skillsService.ts`, `SkillsView.vue` | PARTIAL | Five-minute service-local cache with stale display + background revalidation; component generation guards replace coroutine cancellation. |
