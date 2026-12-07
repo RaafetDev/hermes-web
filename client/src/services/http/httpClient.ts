@@ -87,7 +87,10 @@ export class HermesHttpClient {
       credentials: "include"
     });
     if (!response.ok) {
-      const body = await response.text().catch(() => "");
+      const contentType = response.headers.get("content-type") ?? "";
+      const rawBody = await response.text().catch(() => "");
+      let body: unknown = rawBody;
+      if (contentType.includes("application/json")) { try { body = JSON.parse(rawBody); } catch { body = undefined; } }
       throw new HermesApiError(
         `Hermes dashboard request failed with HTTP ${response.status}`,
         response.status,
