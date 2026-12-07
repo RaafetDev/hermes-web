@@ -76,6 +76,7 @@ export function mapUpstreamPath(path: string): string {
     const relative = path.slice(prefix.length);
     const [area, feature] = relative.split("/");
     if (relative === "ui/achievements/AchievementIcon.kt") return "shared/src/types/achievements.ts";
+    if (relative === "ui/billing/BillingPlanFormat.kt") return "shared/src/types/billing.ts";
     if (area === "ui") {
       return feature === "common" ? "client/src/components/" : `client/src/features/${feature ?? "root"}/`;
     }
@@ -94,7 +95,7 @@ export function mapUpstreamPath(path: string): string {
       if (relative === "data/model/LogResponse.kt") return "shared/src/types/logs.ts";
       if (relative === "data/model/Pairing.kt") return "shared/src/types/pairing.ts";
       if (relative === "data/model/EnvVarConfig.kt") return "shared/src/types/envVars.ts";
-      if (relative === "data/model/BillingModels.kt" || relative === "ui/billing/BillingPlanFormat.kt") return "shared/src/types/billing.ts";
+      if (relative === "data/model/BillingModels.kt") return "shared/src/types/billing.ts";
       if (relative === "data/ws/BillingRepository.kt" || relative === "data/ws/contract/BillingVault.kt") return "client/src/services/billing/billingService.ts";
       if (relative === "data/remote/ProfileScopeInterceptor.kt") return "client/src/services/http/profileScope.ts";
       if (relative === "data/session/ProfileSwitchCoordinator.kt" || relative === "data/local/AuthManager.kt") {
