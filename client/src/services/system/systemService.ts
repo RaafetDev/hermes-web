@@ -5,7 +5,7 @@ export interface HermesSystemServiceOptions {
   endpoint: HermesHttpClientOptions["endpoint"];
   authentication: HermesHttpClientOptions["authentication"];
   customHeaders?: Readonly<Record<string, string>>;
-  /** Accepted for service-factory symmetry; source System endpoints are not profile-scoped. */
+  /** The upstream allowlist scopes /api/status; system stats and update checks are unscoped. */
   profile?: string | null;
   fetcher?: typeof fetch;
 }
