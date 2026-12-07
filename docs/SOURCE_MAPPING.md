@@ -94,3 +94,13 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `data/model/AnalyticsResponses.kt` | `shared/src/types/analytics.ts` | IMPLEMENTED; typed DTOs | Usage, daily, model, auxiliary, skills, tools and detailed model capability response schemas |
 | `data/model/AnalyticsSummary.kt` | `shared/src/types/analytics.ts` | IMPLEMENTED; source-parity tests | Distinct valid active days, calendar gap fill bounded to 365 days, positive-only estimated/actual cost, input/output-only token total |
 | `data/remote/HermesApiService.kt` analytics methods | `client/src/services/analytics/analyticsService.ts` | IMPLEMENTED; endpoint tests | GET usage and model analytics with selected days; active profile query injected by the exact REST scope allowlist |
+
+
+## Achievements module mapping
+
+| Upstream source | Web equivalent | Port status | Notes |
+|---|---|---|---|
+| `ui/achievements/AchievementsScreen.kt`, `AchievementsViewModel.kt` | `client/src/features/achievements/AchievementsView.vue` | IMPLEMENTATION_IN_PROGRESS | Stats, filters, search, recent unlocks, rescan/reset, scan polling and expandable criteria; Android visual regression pending |
+| `ui/achievements/AchievementIcon.kt` | `shared/src/types/achievements.ts` | IMPLEMENTED; mapping tests | Exact mobile Lucide-name-to-emoji mapping is retained because Android itself renders these achievement icons as emoji |
+| `data/model/Achievement.kt` | `shared/src/types/achievements.ts` | IMPLEMENTED; normalization tests | Achievements, recent unlocks, scan metadata and Kotlin default values |
+| Achievement methods in `data/remote/HermesApiService.kt` | `client/src/services/achievements/achievementsService.ts` | IMPLEMENTED; endpoint tests | Plugin achievements, scan status, rescan, reset-state and recent-unlocks endpoints |
