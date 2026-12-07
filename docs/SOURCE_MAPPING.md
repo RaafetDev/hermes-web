@@ -236,3 +236,12 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `client/src/services/system/systemService.ts` | `data/remote/HermesApiService.kt` operations methods | POST doctor, security audit, prompt size, dump, config migrate and skills Hub update (empty JSON body) | `systemService.test.ts` verifies exact routes, methods and body |
 | `shared/src/types/system.ts` | `data/model/DoctorResponse.kt`, `ActionResponse.kt`, `ActionStatusResponse.kt` | Doctor response and generic action status/log DTOs | TypeScript typecheck |
 | `client/src/features/system/SystemView.vue` | `OperationsSection.kt`, `SystemViewModel.kt` | Six operation actions, doctor response success gate, async action polling, log tail and exit status | CI typecheck/build/tests; full Android action-progress dialog visual parity pending |
+
+
+## System backup, restore and debug share
+
+| Web target | Android source | Ported behavior | Verification |
+|---|---|---|---|
+| `client/src/services/http/httpClient.ts` | Retrofit `@Streaming` download behavior and upstream auth/profile interceptors | Authenticated `requestStream` returns a response body without parsing/buffering it; profile scope and bearer/cookie auth are retained | Stream service test verifies a readable response body and profile query |
+| `client/src/services/system/systemService.ts` | `HermesApiService.kt`, `ActionResponse.kt`, `DebugShareResponse.kt` | Backup POST with `{}`, download GET with archive query, multipart restore with `force=false`/file and active profile, debug-share POST with redact flag | Service tests assert route, method, query and multipart fields |
+| `client/src/features/system/SystemView.vue` | `OperationsSection.kt`, `SystemViewModel.kt` | Backup creation, streamed file save with 404 retry, 100 MiB restore picker/confirmation/action tracking, redacted debug-share links/failures/copy | CI typecheck/build/tests; download requires browser File System Access API; upload progress indicator and fallback for unsupported browsers remain |
