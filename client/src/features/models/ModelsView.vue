@@ -63,8 +63,8 @@ function capabilityLabels(capabilities: ModelCapabilities | null | undefined): s
   return labels;
 }
 
-function providerCapability(provider: ModelProvider, model: string): ModelCapabilities | null {
-  return provider.capabilities?.[model] ?? null;
+function providerCapability(provider: ModelProvider | null | undefined, model: string): ModelCapabilities | null {
+  return provider?.capabilities?.[model] ?? null;
 }
 
 function formatReset(value: string | null): string {
@@ -193,6 +193,12 @@ function assignmentFor(task: string): AuxiliaryTaskAssignment | undefined {
   return auxiliary.value.find(item => item.task === task);
 }
 
+function openPickerForModel(provider: string, model: string): void {
+  openPicker(null);
+  pickerProvider.value = provider;
+  pickerQuery.value = model;
+}
+
 onMounted(() => { void load(); });
 </script>
 
@@ -265,7 +271,7 @@ onMounted(() => { void load(); });
         <select v-model="pickerProvider" class="field-input"><option v-for="provider in providers" :key="provider.slug" :value="provider.slug">{{ provider.name }}</option></select>
         <input v-model="pickerQuery" class="field-input" type="search" placeholder="Search models…" />
         <div class="models-picker-list">
-          <button v-for="model in filteredPickerModels" :key="model" class="models-picker-item" type="button" :disabled="pickerBusy" @click="chooseModel(pickerProvider, model)"><span>{{ model }}</span><small class="muted">{{ capabilityLabels(providerCapability(selectedPickerProvider!, model)).join(" · ") }}</small></button>
+          <button v-for="model in filteredPickerModels" :key="model" class="models-picker-item" type="button" :disabled="pickerBusy" @click="chooseModel(pickerProvider, model)"><span>{{ model }}</span><small class="muted">{{ capabilityLabels(providerCapability(selectedPickerProvider, model)).join(" · ") }}</small></button>
           <p v-if="!filteredPickerModels.length" class="muted">No matching models in this provider.</p>
         </div>
       </section>
@@ -276,18 +282,6 @@ onMounted(() => { void load(); });
     </div>
   </section>
 </template>
-
-<script lang="ts">
-export default {
-  methods: {
-    openPickerForModel(provider: string, model: string) {
-      this.openPicker(null);
-      this.pickerProvider = provider;
-      this.pickerQuery = model;
-    }
-  }
-};
-</script>
 
 <style scoped>
 .models-page { display: grid; gap: 14px; }
