@@ -85,10 +85,14 @@ function findLastToolRowIndex(matches: (row: typeof liveRows.value[number]) => b
 const selectedSession = computed(() =>
   sessions.value.find((session) => session.id === selectedSessionId.value) ?? null
 );
+const hasUncertainReceipt = computed(() =>
+  pendingSends.value.some((receipt) => receipt.state === "UNKNOWN")
+);
 const canSend = computed(() =>
   Boolean(runtimeSessionId.value) &&
   props.gateway.status === "ready" &&
   outboxReady.value &&
+  !hasUncertainReceipt.value &&
   !sending.value &&
   !resuming.value &&
   !serverRunning.value &&
@@ -98,6 +102,7 @@ const canQueue = computed(() =>
   Boolean(runtimeSessionId.value) &&
   props.gateway.status === "ready" &&
   outboxReady.value &&
+  !hasUncertainReceipt.value &&
   !sending.value &&
   !resuming.value &&
   serverRunning.value &&
@@ -694,10 +699,16 @@ onUnmounted(() => {
       <button class="control" type="button" :disabled="!selectedSessionId || resuming || gateway.status !== 'ready'" @click="resumeSession">
         {{ resuming ? "Resuming…" : "Resume" }}
       </button>
+      <button class="control" type="button" :disabled="!runtimeSessionId || transcriptLoading || resuming" @click="refreshTranscript()">
+        {{ transcriptLoading ? "Refreshing…" : "Refresh transcript" }}
+      </button>
     </section>
 
     <p v-if="error" class="chat-error" role="alert">{{ error }}</p>
     <p v-if="notice" class="chat-notice" aria-live="polite">{{ notice }}</p>
+    <p v-if="hasUncertainReceipt" class="chat-error" role="status">
+      A previous prompt has uncertain delivery. Refresh the transcript to reconcile its exact receipt before sending another prompt in this session.
+    </p>
 
     <section v-if="pendingSends.length" class="panel chat-outbox">
       <header>
