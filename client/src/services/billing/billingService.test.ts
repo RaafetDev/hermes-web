@@ -39,7 +39,7 @@ describe("HermesBillingService", () => {
     });
     const service = new HermesBillingService(() => ({ sendRpc } as never));
     const state = await service.getSubscriptionState();
-    expect(state?.tiers[0].tier_id).toBe("opaque-free-id");
-    expect(state?.tiers[0].tier_order).toBe(1);
+    expect(state?.tiers[0]?.tier_id).toBe("opaque-free-id");
+    expect(state?.tiers[0]?.tier_order).toBe(1);
   });
 });
