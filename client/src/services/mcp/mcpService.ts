@@ -30,8 +30,11 @@ export class HermesMcpService {
     });
   }
 
-  testServer(name: string): Promise<McpServerTestResponse> {
-    return this.client.request(`api/mcp/servers/${encodeURIComponent(name)}/test`, { method: "POST" });
+  async testServer(name: string): Promise<McpServerTestResponse> {
+    const result = await this.client.request<Partial<McpServerTestResponse>>(
+      `api/mcp/servers/${encodeURIComponent(name)}/test`, { method: "POST" }
+    );
+    return { ok: result.ok ?? false, error: result.error ?? null, tools: result.tools ?? [] };
   }
 
   deleteServer(name: string): Promise<void> {

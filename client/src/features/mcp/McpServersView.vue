@@ -55,7 +55,8 @@ function serverState(server: McpServer): string {
   const result = testResults.value[server.name];
   if (testing.value.has(server.name)) return "Testing";
   if (result) return result.ok ? "Healthy" : "Error";
-  return server.status || (server.enabled ? "Unknown" : "Disabled");
+  const raw = (server.status || (server.enabled ? "Unknown" : "Disabled")).toLowerCase();
+  return raw === "auth_required" ? "Needs auth" : raw.replaceAll("_", " ");
 }
 function stateClass(value: string): string {
   const v = value.toLowerCase();
