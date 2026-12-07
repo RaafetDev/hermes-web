@@ -217,7 +217,7 @@ async function validateCredentials(): Promise<void> {
     gatewayCredential.value = credential;
     const outboxIdentity = credential.mode === "token"
       ? `token:${credential.credential}`
-      : `password:${username.value.trim().toLowerCase()}:${selectedProvider.value.trim().toLowerCase()}:${password.value}`;
+      : `password:${username.value.trim().toLowerCase()}:${selectedProvider.value.trim().toLowerCase()}`;
     outboxScope.value = await deriveOutboxScope(endpoint.baseUrl.toString(), outboxIdentity);
     sessionService.value = new HermesSessionService({
       endpoint,
