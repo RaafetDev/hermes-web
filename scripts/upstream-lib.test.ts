@@ -90,3 +90,19 @@ test("maps profile management and scope source files to their web counterparts",
     "shared/src/gateway/profileScope.ts"
   );
 });
+
+
+test("maps analytics source models and UI to their web counterparts", () => {
+  assert.equal(
+    mapUpstreamPath("app/src/main/java/com/m57/hermescontrol/data/model/AnalyticsResponses.kt"),
+    "shared/src/types/analytics.ts"
+  );
+  assert.equal(
+    mapUpstreamPath("app/src/main/java/com/m57/hermescontrol/data/model/AnalyticsSummary.kt"),
+    "shared/src/types/analytics.ts"
+  );
+  assert.equal(
+    mapUpstreamPath("app/src/main/java/com/m57/hermescontrol/ui/analytics/AnalyticsScreen.kt"),
+    "client/src/features/analytics/"
+  );
+});
