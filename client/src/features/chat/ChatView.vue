@@ -13,6 +13,7 @@ import type { ParsedGatewayEvent } from "../../services/gateway/eventParser";
 import { StreamSegmentGate } from "../../services/gateway/streamSegmentGate";
 import type { HermesSessionService } from "../../services/sessions/sessionService";
 import { submitPrompt } from "./chatService";
+import { StreamingBuffer } from "./streamingBuffer";
 
 const props = defineProps<{
   service: HermesSessionService;
@@ -45,6 +46,9 @@ const liveRows = ref<Array<{
   status?: "running" | "completed";
 }>>([]);
 const streamGate = new StreamSegmentGate();
+const tokenBuffer = new StreamingBuffer(33, (content) => { streamingText.value = content; });
+const thinkingBuffer = new StreamingBuffer(33, (content) => { thinkingText.value = content; });
+const reasoningBuffer = new StreamingBuffer(33, (content) => { reasoningText.value = content; });
 let liveRowCounter = 0;
 let previousGatewayEventHandler: ((event: ParsedGatewayEvent) => void) | undefined;
 
@@ -89,14 +93,22 @@ function addAssistantSegment(content: string, reasoning = ""): void {
 }
 
 function sealCurrentSegment(fallbackText = ""): void {
+  tokenBuffer.flushPending();
+  reasoningBuffer.flushPending();
   const text = streamingText.value.trim() ? streamingText.value : fallbackText;
   addAssistantSegment(text, reasoningText.value);
   streamingText.value = "";
   reasoningText.value = "";
   thinkingText.value = "";
+  tokenBuffer.clear();
+  reasoningBuffer.clear();
+  thinkingBuffer.clear();
 }
 
 function clearLiveTurn(): void {
+  tokenBuffer.clear();
+  reasoningBuffer.clear();
+  thinkingBuffer.clear();
   streamingText.value = "";
   reasoningText.value = "";
   thinkingText.value = "";
@@ -122,7 +134,7 @@ async function loadSessions(): Promise<void> {
   }
 }
 
-async function refreshTranscript(): Promise<void> {
+async function refreshTranscript(clearLive = false): Promise<void> {
   const sessionId = selectedSessionId.value;
   if (!sessionId) return;
   transcriptLoading.value = true;
@@ -136,7 +148,10 @@ async function refreshTranscript(): Promise<void> {
     if (selectedSessionId.value === sessionId) {
       transcript.value = page.messages ?? [];
       // The REST transcript is authoritative after a terminal gateway event.
-      liveRows.value = [];
+      if (clearLive) {
+        liveRows.value = [];
+        clearLiveTurn();
+      }
     }
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : "Could not refresh the transcript.";
@@ -229,6 +244,9 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       if (admission.kind !== "accept") return;
       // Upstream seals a non-empty orphan segment before a new turn starts.
       if (streamingText.value || reasoningText.value) sealCurrentSegment();
+      tokenBuffer.clear();
+      reasoningBuffer.clear();
+      thinkingBuffer.clear();
       streamingText.value = "";
       reasoningText.value = "";
       thinkingText.value = "";
@@ -241,12 +259,14 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
     case "message.token": {
       const admission = streamGate.evaluate(event);
       if (admission.kind === "gap") {
+        tokenBuffer.flushPending();
+        reasoningBuffer.flushPending();
         error.value = "A gap was detected in the streamed response. Reloading the authoritative transcript.";
-        void refreshTranscript();
+        void refreshTranscript(true);
         return;
       }
       if (admission.kind === "accept") {
-        streamingText.value += admission.event.token ?? "";
+        tokenBuffer.append(admission.event.token ?? "", false);
       }
       break;
     }
@@ -254,6 +274,8 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
     case "message.interim": {
       const admission = streamGate.evaluate(event);
       if (admission.kind !== "accept") return;
+      tokenBuffer.flushPending();
+      reasoningBuffer.flushPending();
       const fallback = event.text ?? "";
       const resolved = streamingText.value.trim() ? streamingText.value : fallback;
       if (resolved.trim()) {
@@ -265,18 +287,27 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       streamingText.value = "";
       reasoningText.value = "";
       thinkingText.value = "";
+      tokenBuffer.clear();
+      reasoningBuffer.clear();
+      thinkingBuffer.clear();
       break;
     }
 
     case "thinking.delta":
-      thinkingText.value = event.token ?? "";
+      if (!event.token) {
+        thinkingBuffer.clear();
+        thinkingText.value = "";
+      } else {
+        thinkingBuffer.append(event.token, false);
+      }
       break;
 
     case "reasoning.delta":
-      reasoningText.value += event.token ?? "";
+      reasoningBuffer.append(event.token ?? "", false);
       break;
 
     case "reasoning.available":
+      reasoningBuffer.clear();
       if (event.text) reasoningText.value = event.text;
       break;
 
@@ -326,6 +357,9 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
     }
 
     case "message.complete": {
+      tokenBuffer.flushPending();
+      reasoningBuffer.flushPending();
+      thinkingBuffer.flushPending();
       const fullText = event.text ?? "";
       const sealedPrefix = liveRows.value
         .filter((row) => row.role === "assistant")
@@ -339,9 +373,12 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       streamingText.value = "";
       reasoningText.value = "";
       thinkingText.value = "";
+      tokenBuffer.clear();
+      reasoningBuffer.clear();
+      thinkingBuffer.clear();
       serverRunning.value = false;
       notice.value = "Response completed. Refreshing the server transcript…";
-      void refreshTranscript();
+      void refreshTranscript(true);
       break;
     }
 
@@ -349,7 +386,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       if (streamingText.value || reasoningText.value) sealCurrentSegment();
       serverRunning.value = false;
       notice.value = "Response finished. Refreshing the server transcript…";
-      void refreshTranscript();
+      void refreshTranscript(true);
       break;
   }
 }
