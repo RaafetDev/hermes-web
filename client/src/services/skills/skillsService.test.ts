@@ -37,6 +37,35 @@ describe("HermesSkillsService", () => {
     expect(JSON.parse(String(calls[2]![1]?.body))).toEqual({ name: "notes", enabled: false });
   });
 
+  it("uses the source-defined hub search, sources, preview, scan, install and update routes", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ results: [{ name: "hub-skill", identifier: "repo/hub-skill" }] }))
+      .mockResolvedValueOnce(json({ sources: [], featured: [] }))
+      .mockResolvedValueOnce(json({ name: "hub-skill", skill_md: "# Skill" }))
+      .mockResolvedValueOnce(json({ identifier: "repo/hub-skill", verdict: "safe", findings: [] }))
+      .mockResolvedValueOnce(json({ ok: true }))
+      .mockResolvedValueOnce(json({ ok: true }));
+    const service = new HermesSkillsService({ endpoint, authentication: { mode: "cookie" }, profile: "work", fetcher });
+    await expect(service.searchHub("agent")).resolves.toMatchObject({ results: [{ name: "hub-skill" }] });
+    await expect(service.getHubSources()).resolves.toMatchObject({ sources: [], featured: [] });
+    await expect(service.previewHubSkill("repo/hub-skill")).resolves.toMatchObject({ skill_md: "# Skill" });
+    await expect(service.scanHubSkill("repo/hub-skill")).resolves.toMatchObject({ verdict: "safe", findings: [] });
+    await service.installHubSkill("hub-skill");
+    await service.updateSkillsFromHub();
+    const calls = fetcher.mock.calls;
+    expect(new URL(String(calls[0]![0])).searchParams.get("q")).toBe("agent");
+    expect(calls.map(call => new URL(String(call[0])).pathname)).toEqual([
+      "/proxy/api/skills/hub/search",
+      "/proxy/api/skills/hub/sources",
+      "/proxy/api/skills/hub/preview",
+      "/proxy/api/skills/hub/scan",
+      "/proxy/api/skills/hub/install",
+      "/proxy/api/skills/hub/update"
+    ]);
+    expect(JSON.parse(String(calls[4]![1]?.body))).toEqual({ identifier: "hub-skill" });
+    expect(calls.every(call => new URL(String(call[0])).searchParams.get("profile") === "work")).toBe(true);
+  });
+
   it("includes the active profile in lock payload and profile-scopes uninstall", async () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(json({ ok: true, name: "notes", locked: true }))
