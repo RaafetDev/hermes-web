@@ -58,3 +58,10 @@ This document records capabilities declared or used by the upstream Android appl
 - Provider setup is a synchronous server request. The browser displays the returned per-step command/output records and does not run dependency installation locally.
 - Secret fields are write-only in the browser: stored values are never populated into inputs, and an empty secret field is sent as an empty string so the backend can preserve the stored secret according to its contract.
 - The Android `ProfileScopeInterceptor` scopes the `/api/memory` prefix and the exact `/api/learning/graph` route. The web client applies the same allowlist, so memory reads, provider configuration/setup and resets all carry the active profile.
+
+
+## Installed skills
+
+- Installed skill operations use the dashboard's profile-scoped REST endpoints; the browser does not read local Android skill files directly.
+- The installed skill editor operates on the server-provided content and requires an explicit save. Unsaved edits prompt before discard.
+- Hub search, source browsing, security scanning and install are not exposed in this stage. In particular, the install-time security scan workflow is intentionally not bypassed by a direct install action.
