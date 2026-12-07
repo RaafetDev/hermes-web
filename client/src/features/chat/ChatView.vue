@@ -125,7 +125,13 @@ async function initializeOutbox(): Promise<boolean> {
         notice.value = "IndexedDB is unavailable; pending sends are kept only for this tab.";
       }
       if (selectedSessionId.value && transcript.value.length) {
-        await reconcilePendingSends(transcript.value, selectedSessionId.value);
+        try {
+          await reconcilePendingSends(transcript.value, selectedSessionId.value);
+        } catch (cause) {
+          error.value = cause instanceof Error
+            ? `Could not reconcile existing send receipts: ${cause.message}`
+            : "Could not reconcile existing send receipts.";
+        }
       }
       return true;
     } catch (cause) {
@@ -243,6 +249,7 @@ async function refreshTranscript(clearLive = false): Promise<void> {
     if (requestGeneration === transcriptRequestGeneration && selectedSessionId.value === sessionId) {
       transcript.value = page.messages ?? [];
       await reconcilePendingSends(page.messages ?? [], sessionId);
+      if (requestGeneration !== transcriptRequestGeneration || selectedSessionId.value !== sessionId) return;
       // The REST transcript is authoritative after a terminal gateway event.
       if (clearLive) {
         liveRows.value = [];
