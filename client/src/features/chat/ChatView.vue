@@ -14,6 +14,7 @@ import { StreamSegmentGate } from "../../services/gateway/streamSegmentGate";
 import type { HermesSessionService } from "../../services/sessions/sessionService";
 import { createSubmissionId, interruptSession, submitPrompt } from "./chatService";
 import { StreamingBuffer } from "./streamingBuffer";
+import { applyToolOutputRisk } from "./toolRisk";
 import {
   ChatSendStore,
   createBrowserChatSendStore,
@@ -865,36 +866,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
     }
 
     case "tool.output_risk": {
-      const matchesId = (row: typeof liveRows.value[number]) =>
-        Boolean(event.toolId) && row.toolId === event.toolId;
-      const matchesName = (row: typeof liveRows.value[number]) =>
-        Boolean(event.name) && row.toolName === event.name;
-      let index = findLastToolRowIndex((row) =>
-        row.role === "tool" && row.status === "running" && matchesId(row)
-      );
-      if (index < 0) {
-        index = findLastToolRowIndex((row) =>
-          row.role === "tool" && row.status === "running" && matchesName(row)
-        );
-      }
-      if (index < 0) {
-        index = findLastToolRowIndex((row) =>
-          row.role === "tool" && row.status === "completed" && matchesId(row)
-        );
-      }
-      if (index < 0) {
-        index = findLastToolRowIndex((row) =>
-          row.role === "tool" && row.status === "completed" && matchesName(row)
-        );
-      }
-      if (index >= 0 && liveRows.value[index]) {
-        liveRows.value[index] = {
-          ...liveRows.value[index]!,
-          risk: event.risk ?? "low",
-          findings: event.findings ?? [],
-          redacted: event.redacted === true
-        };
-      }
+      liveRows.value = applyToolOutputRisk(liveRows.value, event);
       break;
     }
 
