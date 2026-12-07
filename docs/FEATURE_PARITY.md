@@ -44,7 +44,7 @@ No feature is yet marked IMPLEMENTED, TESTED or VERIFIED at the feature level. I
 | Feature area | Upstream source anchors | Web target | Status | Verification required |
 |---|---|---|---|---|
 | Gateway connection settings | `ui/gateway/*` | `client/src/features/gateway/` | IMPLEMENTATION_IN_PROGRESS | Connection settings, profile association and reconnect policy |
-| Pairing | `ui/pairing/*` | `client/src/features/pairing/` | NOT_ANALYZED | Pairing protocol, QR payload, expiry and authorization |
+| Pairing | `ui/pairing/PairingScreen.kt`, `PairingViewModel.kt`, `data/model/Pairing.kt`, `ChangeEvents.PAIRING`, pairing methods in `data/remote/HermesApiService.kt` | `client/src/features/pairing/PairingView.vue`, `client/src/services/pairing/pairingService.ts`, `shared/src/types/pairing.ts`, `client/src/App.vue` | IMPLEMENTATION_IN_PROGRESS | Pending/approved request management, approve/revoke/clear actions, profile-scoped REST and request bodies, SWR cache, action-generation fencing and live refresh on `pairing.changed`; Android visual parity pending |
 | Landing / onboarding | `ui/landing/*` | `client/src/features/onboarding/` | NOT_ANALYZED | Initial route, first-run states and navigation |
 | Configuration | `ui/config/*` | `client/src/features/settings/` | NOT_ANALYZED | Configuration models, validation and persistence |
 | Shared UI components | `ui/common/*` | `client/src/components/` | PARTIAL | Component-by-component behavior and accessibility |
