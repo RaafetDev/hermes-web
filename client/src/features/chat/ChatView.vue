@@ -57,6 +57,9 @@ const liveRows = ref<Array<{
   toolName?: string;
   toolId?: string;
   status?: "running" | "completed";
+  risk?: string;
+  findings?: string[];
+  redacted?: boolean;
 }>>([]);
 const streamGate = new StreamSegmentGate();
 const tokenBuffer = new StreamingBuffer(33, (content) => { streamingText.value = content; });
@@ -861,6 +864,40 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       break;
     }
 
+    case "tool.output_risk": {
+      const matchesId = (row: typeof liveRows.value[number]) =>
+        Boolean(event.toolId) && row.toolId === event.toolId;
+      const matchesName = (row: typeof liveRows.value[number]) =>
+        Boolean(event.name) && row.toolName === event.name;
+      let index = findLastToolRowIndex((row) =>
+        row.role === "tool" && row.status === "running" && matchesId(row)
+      );
+      if (index < 0) {
+        index = findLastToolRowIndex((row) =>
+          row.role === "tool" && row.status === "running" && matchesName(row)
+        );
+      }
+      if (index < 0) {
+        index = findLastToolRowIndex((row) =>
+          row.role === "tool" && row.status === "completed" && matchesId(row)
+        );
+      }
+      if (index < 0) {
+        index = findLastToolRowIndex((row) =>
+          row.role === "tool" && row.status === "completed" && matchesName(row)
+        );
+      }
+      if (index >= 0 && liveRows.value[index]) {
+        liveRows.value[index] = {
+          ...liveRows.value[index]!,
+          risk: event.risk ?? "low",
+          findings: event.findings ?? [],
+          redacted: event.redacted === true
+        };
+      }
+      break;
+    }
+
     case "message.complete": {
       tokenBuffer.flushPending();
       reasoningBuffer.flushPending();
@@ -1074,6 +1111,15 @@ onUnmounted(() => {
             <span v-if="row.status" class="muted">{{ row.status }}</span>
             <span v-else class="muted">Live segment</span>
           </header>
+          <span
+            v-if="row.role === 'tool' && (row.risk === 'medium' || row.risk === 'high' || row.redacted)"
+            class="chat-tool-risk"
+            :class="'chat-tool-risk-' + (row.risk === 'high' ? 'high' : row.risk === 'medium' ? 'medium' : 'redacted')"
+            role="status"
+          >
+            {{ row.risk === 'high' ? 'Risky output' : row.risk === 'medium' ? 'Caution' : 'Redacted' }}
+            <template v-if="row.redacted && (row.risk === 'high' || row.risk === 'medium')"> · Redacted</template>
+          </span>
           <pre v-if="row.role === 'tool'">{{ row.content }}</pre>
           <p v-else>{{ row.content }}</p>
           <details v-if="row.reasoning">
@@ -1148,6 +1194,9 @@ onUnmounted(() => {
 .chat-message { min-width: 0; padding: 13px; border-radius: var(--hermes-shape-large); background: var(--md-sys-color-surface-container-low); }
 .chat-message-user { background: var(--md-sys-color-surface-container-high); }
 .chat-message-tool { border-inline-start: 3px solid var(--md-sys-color-tertiary); }
+.chat-tool-risk { display: inline-flex; align-items: center; width: fit-content; margin-top: 8px; font-size: 11px; font-weight: 600; }
+.chat-tool-risk-high { color: var(--md-sys-color-error); }
+.chat-tool-risk-medium, .chat-tool-risk-redacted { color: var(--md-sys-color-tertiary); }
 .chat-message header { display: flex; align-items: center; gap: 8px; font-size: 11px; }
 .chat-message header .muted { margin-inline-start: auto; }
 .chat-message p, .chat-message pre { margin: 9px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 13px; line-height: 1.55; }
