@@ -14,10 +14,20 @@ import { StreamSegmentGate } from "../../services/gateway/streamSegmentGate";
 import type { HermesSessionService } from "../../services/sessions/sessionService";
 import { createSubmissionId, interruptSession, submitPrompt } from "./chatService";
 import { StreamingBuffer } from "./streamingBuffer";
+import {
+  ChatSendStore,
+  createBrowserChatSendStore,
+  pendingSendIdsConfirmedByRowIds,
+  pendingSendIdsConfirmedBySubmissionIds,
+  refusalReasonOf,
+  type BusySendMode,
+  type PendingSend
+} from "./pendingSendStore";
 
 const props = defineProps<{
   service: HermesSessionService;
   gateway: HermesGatewaySocket;
+  scope: string;
 }>();
 
 const DESKTOP_SESSION_SOURCE = "desktop";
@@ -31,6 +41,8 @@ const resuming = ref(false);
 const sending = ref(false);
 const serverRunning = ref(false);
 const stopRequested = ref(false);
+const outboxReady = ref(false);
+const pendingSends = ref<PendingSend[]>([]);
 const draft = ref("");
 const error = ref("");
 const notice = ref("");
@@ -52,6 +64,9 @@ const thinkingBuffer = new StreamingBuffer(33, (content) => { thinkingText.value
 const reasoningBuffer = new StreamingBuffer(33, (content) => { reasoningText.value = content; });
 let liveRowCounter = 0;
 let transcriptRequestGeneration = 0;
+let sendStore: ChatSendStore = createBrowserChatSendStore();
+const outboxDurable = typeof indexedDB !== "undefined";
+let outboxInitPromise: Promise<boolean> | null = null;
 let previousGatewayEventHandler: ((event: ParsedGatewayEvent) => void) | undefined;
 
 const gatewayEventListener = (event: ParsedGatewayEvent) => {
@@ -73,6 +88,7 @@ const selectedSession = computed(() =>
 const canSend = computed(() =>
   Boolean(runtimeSessionId.value) &&
   props.gateway.status === "ready" &&
+  outboxReady.value &&
   !sending.value &&
   !resuming.value &&
   !serverRunning.value &&
@@ -81,11 +97,85 @@ const canSend = computed(() =>
 const canQueue = computed(() =>
   Boolean(runtimeSessionId.value) &&
   props.gateway.status === "ready" &&
+  outboxReady.value &&
   !sending.value &&
   !resuming.value &&
   serverRunning.value &&
   draft.value.trim().length > 0
 );
+
+function refreshPendingSends(): void {
+  if (!outboxReady.value) return;
+  pendingSends.value = sendStore.all().filter((row) =>
+    row.scope === props.scope &&
+    (!selectedSessionId.value || row.sessionId === selectedSessionId.value)
+  );
+}
+
+async function initializeOutbox(): Promise<boolean> {
+  if (outboxReady.value) return true;
+  if (outboxInitPromise) return outboxInitPromise;
+
+  outboxInitPromise = (async () => {
+    try {
+      await sendStore.initialize();
+      outboxReady.value = true;
+      refreshPendingSends();
+      if (!outboxDurable) {
+        notice.value = "IndexedDB is unavailable; pending sends are kept only for this tab.";
+      }
+      if (selectedSessionId.value && transcript.value.length) {
+        try {
+          await reconcilePendingSends(transcript.value, selectedSessionId.value);
+        } catch (cause) {
+          error.value = cause instanceof Error
+            ? `Could not reconcile existing send receipts: ${cause.message}`
+            : "Could not reconcile existing send receipts.";
+        }
+      }
+      return true;
+    } catch (cause) {
+      error.value = cause instanceof Error
+        ? `Could not initialize the local send outbox: ${cause.message}`
+        : "Could not initialize the local send outbox.";
+      return false;
+    }
+  })();
+
+  return outboxInitPromise;
+}
+
+function submissionIdFromMessage(message: SessionMessage): string | null {
+  const metadata = message.display_metadata;
+  if (typeof metadata !== "object" || metadata === null || Array.isArray(metadata)) return null;
+  const value = (metadata as Record<string, unknown>).submission_id;
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+async function reconcilePendingSends(messages: readonly SessionMessage[], sessionId: string): Promise<void> {
+  if (!outboxReady.value) return;
+  const userMessages = messages.filter((message) => message.role?.toLowerCase() === "user");
+  const rowIds = new Set(userMessages.flatMap((message) =>
+    typeof message.id === "number" && Number.isSafeInteger(message.id) && message.id > 0
+      ? [message.id]
+      : []
+  ));
+  const submissionIds = new Set(userMessages.flatMap((message) => {
+    const submissionId = submissionIdFromMessage(message);
+    return submissionId ? [submissionId] : [];
+  }));
+  const scoped = sendStore.all().filter((row) =>
+    row.scope === props.scope && row.sessionId === sessionId
+  );
+  const confirmed = new Set([
+    ...pendingSendIdsConfirmedByRowIds(rowIds, scoped),
+    ...pendingSendIdsConfirmedBySubmissionIds(submissionIds, scoped)
+  ]);
+
+  // Persist each removal sequentially; every store write replaces the full receipt snapshot.
+  for (const id of confirmed) await sendStore.remove(id);
+  refreshPendingSends();
+}
 
 function nextLiveId(): string {
   liveRowCounter += 1;
@@ -158,6 +248,8 @@ async function refreshTranscript(clearLive = false): Promise<void> {
     });
     if (requestGeneration === transcriptRequestGeneration && selectedSessionId.value === sessionId) {
       transcript.value = page.messages ?? [];
+      await reconcilePendingSends(page.messages ?? [], sessionId);
+      if (requestGeneration !== transcriptRequestGeneration || selectedSessionId.value !== sessionId) return;
       // The REST transcript is authoritative after a terminal gateway event.
       if (clearLive) {
         liveRows.value = [];
@@ -174,6 +266,7 @@ async function refreshTranscript(clearLive = false): Promise<void> {
 }
 
 async function createNewSession(): Promise<void> {
+  if (!await initializeOutbox()) return;
   if (props.gateway.status !== "ready") {
     error.value = "Wait until the gateway reports ready before creating a session.";
     return;
@@ -205,6 +298,7 @@ async function createNewSession(): Promise<void> {
       : runtimeId;
     runtimeSessionId.value = runtimeId;
     selectedSessionId.value = storedId;
+    refreshPendingSends();
     sessions.value = [
       { id: storedId, title: "New chat", source: DESKTOP_SESSION_SOURCE },
       ...sessions.value.filter((session) => session.id !== storedId)
@@ -218,6 +312,7 @@ async function createNewSession(): Promise<void> {
 }
 
 async function resumeSession(): Promise<void> {
+  if (!await initializeOutbox()) return;
   const sessionId = selectedSessionId.value;
   if (!sessionId) return;
   if (props.gateway.status !== "ready") {
@@ -286,65 +381,105 @@ async function stopCurrentTurn(): Promise<void> {
   }
 }
 
-async function queuePrompt(): Promise<void> {
-  if (!canQueue.value) return;
+async function submitDraft(mode: BusySendMode): Promise<void> {
+  if (mode === "QUEUE" ? !canQueue.value : !canSend.value) return;
   const text = draft.value;
+  const storedSessionId = selectedSessionId.value;
+  let receiptId = "";
+  let receiptStored = false;
+
   sending.value = true;
   error.value = "";
   notice.value = "";
 
   try {
+    const submissionId = props.gateway.capabilities.sessionAuthority ? createSubmissionId() : undefined;
+    receiptId = submissionId ?? createSubmissionId();
+    const receipt: PendingSend = {
+      id: receiptId,
+      scope: props.scope,
+      sessionId: storedSessionId,
+      text,
+      attachments: [],
+      mode,
+      state: "SENDING",
+      createdAt: Date.now(),
+      attempts: 1,
+      requiresAttachmentRecovery: false,
+      userRowId: null,
+      requiresExactReconciliation: false,
+      userOrderingReleased: false,
+      refusalReason: null
+    };
+    await sendStore.put(receipt);
+    receiptStored = true;
+    refreshPendingSends();
+
     const result = await submitPrompt(props.gateway, {
       sessionId: runtimeSessionId.value,
       text,
-      queued: true,
-      submissionId: props.gateway.capabilities.sessionAuthority ? createSubmissionId() : undefined
+      queued: mode === "QUEUE" ? true : undefined,
+      submissionId
     });
     const accepted = new Set(["streaming", "queued", "redirected", "steered"]);
-    if (result.status && accepted.has(result.status)) {
+    const nextState: PendingSend["state"] = result.status && accepted.has(result.status)
+      ? "ACCEPTED"
+      : result.status === "rejected" ? "REJECTED" : "UNKNOWN";
+    const userRowId = typeof result.user_row_id === "number" &&
+      Number.isSafeInteger(result.user_row_id) && result.user_row_id > 0
+      ? result.user_row_id
+      : null;
+
+    await sendStore.update(receiptId, (current) => ({
+      ...current,
+      state: nextState,
+      userRowId,
+      requiresExactReconciliation: nextState !== "REJECTED",
+      refusalReason: null
+    }));
+    refreshPendingSends();
+
+    if (nextState === "ACCEPTED") {
       draft.value = "";
-      notice.value = `Gateway accepted the queued prompt (${result.status}).`;
+      notice.value = mode === "QUEUE"
+        ? `Gateway accepted the queued prompt (${result.status}).`
+        : `Gateway accepted the prompt (${result.status}). Waiting for the live response.`;
       await Promise.all([refreshTranscript(), loadSessions()]);
+    } else if (nextState === "REJECTED") {
+      notice.value = "The gateway rejected this prompt. The draft was kept for recovery.";
     } else {
-      notice.value = result.status
-        ? `Gateway returned status: ${result.status}`
-        : "The gateway replied without a recognized queue status. The draft was kept.";
+      notice.value = "The gateway returned an unrecognized status. Delivery is uncertain; the draft was kept.";
     }
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Could not queue the prompt.";
+    if (receiptStored) {
+      try {
+        await sendStore.update(receiptId, (current) => ({
+          ...current,
+          state: "UNKNOWN",
+          requiresExactReconciliation: true,
+          refusalReason: typeof cause === "object" && cause !== null
+            ? refusalReasonOf(cause as { data?: unknown })
+            : null
+        }));
+        refreshPendingSends();
+      } catch {
+        error.value = "The request may have reached the gateway, but its local receipt could not be updated. Do not assume it was not sent.";
+      }
+    }
+    if (!error.value) {
+      error.value = cause instanceof Error ? cause.message : "Prompt submission failed; delivery is uncertain.";
+    }
   } finally {
     sending.value = false;
   }
 }
 
-async function send(): Promise<void> {
-  if (!canSend.value) return;
-  const text = draft.value;
-  sending.value = true;
-  error.value = "";
-  notice.value = "";
+async function queuePrompt(): Promise<void> {
+  await submitDraft("QUEUE");
+}
 
-  try {
-    const result = await submitPrompt(props.gateway, {
-      sessionId: runtimeSessionId.value,
-      text,
-      submissionId: props.gateway.capabilities.sessionAuthority ? createSubmissionId() : undefined
-    });
-    const accepted = new Set(["streaming", "queued", "redirected", "steered"]);
-    if (result.status && accepted.has(result.status)) {
-      draft.value = "";
-      notice.value = `Gateway accepted the prompt (${result.status}). Waiting for the live response.`;
-      await Promise.all([refreshTranscript(), loadSessions()]);
-    } else {
-      notice.value = result.status
-        ? `Gateway returned status: ${result.status}`
-        : "The gateway replied without a recognized prompt status. The draft was kept.";
-    }
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Prompt submission failed.";
-  } finally {
-    sending.value = false;
-  }
+async function send(): Promise<void> {
+  await submitDraft("CORRECT");
 }
 
 function handleGatewayEvent(event: ParsedGatewayEvent): void {
@@ -515,6 +650,7 @@ function formatTimestamp(value: unknown): string {
 onMounted(() => {
   previousGatewayEventHandler = props.gateway.onEvent;
   props.gateway.onEvent = gatewayEventListener;
+  void initializeOutbox();
   void loadSessions();
 });
 
@@ -562,6 +698,29 @@ onUnmounted(() => {
 
     <p v-if="error" class="chat-error" role="alert">{{ error }}</p>
     <p v-if="notice" class="chat-notice" aria-live="polite">{{ notice }}</p>
+
+    <section v-if="pendingSends.length" class="panel chat-outbox">
+      <header>
+        <strong>Pending send receipts</strong>
+        <span class="muted">{{ outboxDurable ? "IndexedDB · this browser profile" : "Memory only · this tab" }}</span>
+      </header>
+      <article v-for="receipt in pendingSends" :key="receipt.id" class="chat-outbox-row">
+        <div>
+          <strong>{{ receipt.state }}</strong>
+          <span class="muted">{{ receipt.mode }} · {{ new Date(receipt.createdAt).toLocaleString() }}</span>
+        </div>
+        <p>{{ receipt.text }}</p>
+        <small v-if="receipt.state === 'UNKNOWN'">
+          Delivery is uncertain. Hermes Web will not retry this automatically.
+        </small>
+        <small v-else-if="receipt.state === 'ACCEPTED'">
+          Gateway accepted this prompt; waiting for an exact REST row receipt.
+        </small>
+        <small v-else-if="receipt.state === 'REJECTED'">
+          This prompt needs manual recovery. No automatic retry was attempted.
+        </small>
+      </article>
+    </section>
 
     <section class="panel chat-transcript">
       <div v-if="!selectedSessionId" class="chat-placeholder">
@@ -664,6 +823,11 @@ onUnmounted(() => {
 .chat-error { color: var(--md-sys-color-error); font-size: 12px; }
 .chat-notice { color: var(--md-sys-color-on-surface-variant); font-size: 12px; }
 .chat-transcript { min-height: 300px; }
+.chat-outbox { display: grid; gap: 10px; }
+.chat-outbox > header, .chat-outbox-row > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 11px; }
+.chat-outbox-row { padding: 10px; border-radius: var(--hermes-shape-medium); background: var(--md-sys-color-surface-container-low); }
+.chat-outbox-row p { margin: 7px 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+.chat-outbox-row small { color: var(--md-sys-color-on-surface-variant); }
 .chat-message-list { display: grid; gap: 10px; max-height: 60vh; overflow: auto; }
 .chat-placeholder { padding: 44px 14px; text-align: center; color: var(--md-sys-color-on-surface-variant); }
 .chat-placeholder h2 { margin: 0 0 8px; }
