@@ -735,8 +735,6 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
 
     const fileRefs: string[] = [];
     const imageRefs: PromptImageRef[] = [];
-    const stagedPaths: Array<string | null> = [];
-
     for (const file of files) {
       const mimeType = file.type || "application/octet-stream";
       const isImage = mimeType.toLowerCase().startsWith("image/");
@@ -747,8 +745,6 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
         staged = await props.service.stageChatAttachment(file);
         if (staged.cleanupPath) cleanupPaths.add(staged.cleanupPath);
       }
-      stagedPaths.push(staged?.path ?? null);
-
       if (isImage) {
         if (staged) {
           if (sessionAuthority) {
@@ -820,16 +816,10 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
       ? fileRefs.join("\n") + (text.trim() ? `\n\n${text}` : "")
       : text;
     if (files.length > 0) {
-      const storedAttachments = attachmentMetadata.map((attachment, index) => {
-        const stagedPath = stagedPaths[index];
-        return stagedPath
-          ? { ...attachment, uri: `gateway:${stagedPath}`, source: "GATEWAY" as const }
-          : attachment;
-      });
       await sendStore.update(receiptId, (current) => ({
         ...current,
         text: fullText,
-        attachments: storedAttachments,
+        attachments: attachmentMetadata,
         requiresAttachmentRecovery: true
       }));
       refreshPendingSends();
