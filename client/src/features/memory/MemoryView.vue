@@ -66,7 +66,7 @@ function eventDate(node: LearningGraphNode): string {
   return Number.isNaN(date.getTime()) ? "" : date.toLocaleString();
 }
 
-async function load(force = false): Promise<void> {
+async function load(): Promise<void> {
   loading.value = true;
   error.value = "";
   const [memoryResult, graphResult] = await Promise.allSettled([
@@ -131,9 +131,13 @@ async function saveProvider(): Promise<void> {
       !config.fields.some(field => field.key === key && field.kind === "secret")
     ));
     notice.value = "Memory provider settings saved";
-    const latest = await props.service.getMemory();
-    memory.value = latest;
-    providerStatus.value = latest.providers.find(row => row.name === config.name) ?? providerStatus.value;
+    try {
+      const latest = await props.service.getMemory();
+      memory.value = latest;
+      providerStatus.value = latest.providers.find(row => row.name === config.name) ?? providerStatus.value;
+    } catch {
+      // The write succeeded; status refresh is best-effort, like the upstream view model.
+    }
   } catch (cause) {
     providerError.value = cause instanceof Error ? cause.message : "Failed to save provider settings";
   } finally {
@@ -149,9 +153,13 @@ async function runSetup(): Promise<void> {
   try {
     setupResult.value = await props.service.setupProvider(config.name, { values: {} });
     notice.value = setupResult.value.ok ? "Provider setup completed" : "Setup finished with failures";
-    const latest = await props.service.getMemory();
-    memory.value = latest;
-    providerStatus.value = latest.providers.find(row => row.name === config.name) ?? providerStatus.value;
+    try {
+      const latest = await props.service.getMemory();
+      memory.value = latest;
+      providerStatus.value = latest.providers.find(row => row.name === config.name) ?? providerStatus.value;
+    } catch {
+      // The setup request succeeded; status refresh is best-effort.
+    }
   } catch (cause) {
     providerError.value = cause instanceof Error ? cause.message : "Provider setup failed";
   } finally {
@@ -187,7 +195,7 @@ onMounted(() => { void load(); });
   <section class="memory-page">
     <header class="memory-heading">
       <div><h1>Memory</h1><p class="muted">Active memory provider, built-in files and self-improvement activity</p></div>
-      <button class="control" type="button" :disabled="loading" @click="load(true)">Refresh</button>
+      <button class="control" type="button" :disabled="loading" @click="load()">Refresh</button>
     </header>
 
     <p v-if="notice" class="memory-notice" role="status">{{ notice }}</p>
@@ -274,6 +282,7 @@ onMounted(() => { void load(); });
               </span>
               <small v-if="field.description" class="muted">{{ field.description }}</small>
               <select v-if="field.kind === 'select'" class="field-input" :value="edits[field.key] ?? field.value" :disabled="saving" @change="setField(field.key, ($event.target as HTMLSelectElement).value)">
+                <option v-if="!field.options.length" :value="edits[field.key] ?? field.value">{{ edits[field.key] ?? field.value }}</option>
                 <option v-for="option in field.options" :key="option.value" :value="option.value">{{ option.label || option.value }}</option>
               </select>
               <input v-else-if="field.kind === 'bool'" class="memory-checkbox" type="checkbox" :checked="(edits[field.key] ?? field.value) === 'true'" :disabled="saving" @change="setField(field.key, ($event.target as HTMLInputElement).checked ? 'true' : 'false')" />
