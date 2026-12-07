@@ -89,6 +89,7 @@ export function mapUpstreamPath(path: string): string {
       if (relative === "data/model/AnalyticsResponses.kt" || relative === "data/model/AnalyticsSummary.kt") {
         return "shared/src/types/analytics.ts";
       }
+      if (relative === "data/model/Achievement.kt") return "shared/src/types/achievements.ts";
       if (relative === "data/remote/ProfileScopeInterceptor.kt") return "client/src/services/http/profileScope.ts";
       if (relative === "data/session/ProfileSwitchCoordinator.kt" || relative === "data/local/AuthManager.kt") {
         return "client/src/App.vue";
