@@ -37,6 +37,36 @@ describe("HermesSystemService", () => {
     expect(new URL(String(fetcher.mock.calls[0]![0])).pathname).toBe("/proxy/api/curator/paused");
   });
 
+  it("uses the source-defined credentials, checkpoints and hooks contracts", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ providers: [] }))
+      .mockResolvedValueOnce(json({ ok: true }))
+      .mockResolvedValueOnce(json({ ok: true }))
+      .mockResolvedValueOnce(json({ sessions: [], total_bytes: 0 }))
+      .mockResolvedValueOnce(json({ ok: true }))
+      .mockResolvedValueOnce(json({ hooks: [], valid_events: ["pre_tool_call"] }))
+      .mockResolvedValueOnce(json({ ok: true }))
+      .mockResolvedValueOnce(json({ ok: true }));
+    const service = new HermesSystemService({ endpoint, authentication: { mode: "cookie" }, fetcher });
+    await service.getCredentials();
+    await service.addCredential("openrouter", "secret", "primary");
+    await service.removeCredential("openrouter/team", 2);
+    await service.getCheckpoints();
+    await service.pruneCheckpoints();
+    await service.getHooks();
+    await service.createHook({ event: "pre_tool_call", command: "echo ok", approve: true });
+    await service.deleteHook("pre_tool_call", "echo ok");
+    expect(fetcher.mock.calls.map(call => [new URL(String(call[0])).pathname, call[1]?.method ?? "GET"])).toEqual([
+      ["/proxy/api/credentials/pool", "GET"], ["/proxy/api/credentials/pool", "POST"],
+      ["/proxy/api/credentials/pool/openrouter%2Fteam/2", "DELETE"], ["/proxy/api/ops/checkpoints", "GET"],
+      ["/proxy/api/ops/checkpoints/prune", "POST"], ["/proxy/api/ops/hooks", "GET"],
+      ["/proxy/api/ops/hooks", "POST"], ["/proxy/api/ops/hooks", "DELETE"]
+    ]);
+    expect(JSON.parse(String(fetcher.mock.calls[1]![1]?.body))).toEqual({ provider: "openrouter", api_key: "secret", label: "primary" });
+    expect(JSON.parse(String(fetcher.mock.calls[6]![1]?.body))).toEqual({ event: "pre_tool_call", command: "echo ok", approve: true });
+    expect(JSON.parse(String(fetcher.mock.calls[7]![1]?.body))).toEqual({ event: "pre_tool_call", command: "echo ok" });
+  });
+
   it("loads asynchronous action status with the source-defined lines query", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(json({ name: "curator", running: false, lines: ["done"] }));
     const service = new HermesSystemService({ endpoint, authentication: { mode: "cookie" }, fetcher });

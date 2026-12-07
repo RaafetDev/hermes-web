@@ -28,12 +28,12 @@ The web slice uses the exact REST contracts declared by the Android Retrofit ser
 - `PUT api/curator/paused` with JSON `{"paused": boolean}`
 - `POST api/curator/run`
 
-Implemented UI covers host metadata and resource metrics, gateway status/platforms and lifecycle actions, portal authentication/provider/features/subscription link, and curator status/pause/resume/run. Independent endpoint failures do not hide successful sections.
+Implemented UI covers host metadata and resource metrics, gateway status/platforms and lifecycle actions, portal authentication/provider/features/subscription link, curator status/pause/resume/run, credential pool add/list/remove, checkpoint summary/prune with action-status polling, and shell hook list/create/delete. Independent endpoint failures do not hide successful sections.
 
 ## Not yet ported
 
-The full Android System screen also includes update check/apply and receipt, gateway migration, credential pool management, operations/doctor/security audit/config migration/backup/restore, checkpoints, shell hooks, action log/progress, debug sharing, and associated destructive confirmations and streaming upload/download flows. These remain pending and are not represented by fake controls.
+The full Android System screen still includes update check/apply and receipt, gateway migration, operations/doctor/security audit/prompt-size/dump/config migration, backup/restore streaming, debug sharing, and their action progress/result presentation. These remain pending and are not represented by fake controls.
 
 ## Verification
 
-The service contract tests cover the four read endpoints, curator pause body/method, and gateway/curator action methods. Full feature parity remains `IMPLEMENTATION_IN_PROGRESS` pending integration, browser-level interaction coverage, and visual/RTL comparison with Android.
+The service contract tests cover host/status/portal/curator reads, gateway lifecycle, curator pause/run/action status, credential pool, checkpoints and shell-hook routes/bodies. Full feature parity remains `IMPLEMENTATION_IN_PROGRESS` pending integration, browser-level interaction coverage, and visual/RTL comparison with Android.

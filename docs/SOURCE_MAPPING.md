@@ -209,3 +209,12 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `client/src/services/system/systemService.ts` | `data/remote/HermesApiService.kt` System methods | GET `api/system/stats`, `api/status`, `api/portal`, `api/curator`; POST gateway start/stop/restart and curator run; PUT curator paused with `{ paused }` | `systemService.test.ts` covers exact read paths, HTTP methods and pause body |
 | `shared/src/types/system.ts` | `data/model/SystemStatsResponse.kt`, `StatusResponse.kt`, `PortalResponse.kt`, `CuratorResponse.kt` | Nullable host metrics, gateway/platform status, portal features and curator configuration | TypeScript typecheck |
 | `client/src/features/system/SystemView.vue` | `ui/system/SystemScreen.kt`, `SystemViewModel.kt`, Host/Portal/Curator/Gateway sections | Host metadata/resources, gateway state/platforms/actions, portal login/provider/features/subscription URL, curator status/pause/resume/run | CI typecheck/build and service tests; live dashboard and Android visual comparison pending |
+
+
+## System admin controls
+
+| Web target | Android source | Ported behavior | Verification |
+|---|---|---|---|
+| `client/src/services/system/systemService.ts` | `data/remote/HermesApiService.kt` credential/checkpoint/hook methods | Credential GET/POST/DELETE with `api_key` body mapping; checkpoint GET and prune POST; hook GET/POST/DELETE (DELETE carries `{ event, command }`); action status GET with `lines=200` | `systemService.test.ts` asserts exact routes, methods, bodies and action-status query |
+| `shared/src/types/system.ts` | `data/model/CredentialPoolResponse.kt`, `CheckpointsResponse.kt`, `HookResponse.kt`, `ActionStatusResponse.kt` | Credential provider/entry, checkpoint and hook/action status response types | TypeScript typecheck |
+| `client/src/features/system/SystemView.vue` | `ui/system/components/CredentialsSection.kt`, `CheckpointsSection.kt`, `ShellHooksSection.kt`, `HookCreateDialog.kt`, `HookCard.kt` | Credential add/remove confirmations, redacted previews, checkpoint prune confirmation and async status polling, hook list/create/delete and approval warning | CI typecheck/build/tests; live backend and RTL comparison pending |
