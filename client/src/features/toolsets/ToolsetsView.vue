@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import type { HermesToolset, ToolsetConfig, ToolsetProvider, ToolsetEnvVar } from "@hermes-web/shared/types";
+import type { HermesToolset, ToolsetConfig, ToolsetProvider } from "@hermes-web/shared/types";
 import { HermesToolsetsService } from "../../services/toolsets/toolsetsService";
 const props=defineProps<{service:HermesToolsetsService}>();
 const rows=ref<HermesToolset[]>([]), loading=ref(false), error=ref(""), notice=ref(""), query=ref(""), filter=ref("all");
@@ -20,7 +20,7 @@ async function save(p:ToolsetProvider,v:ToolsetEnvVar){const id=generation,val=v
 async function reveal(v:ToolsetEnvVar){try{const r=await props.service.revealEnv(v.key);revealed.value={...revealed.value,[v.key]:r.value};}catch(e){configError.value=e instanceof Error?e.message:"Reveal failed";}}
 function hide(key:string){const n={...revealed.value};delete n[key];revealed.value=n;}
 async function clear(v:ToolsetEnvVar){if(!window.confirm("Clear "+v.key+"?"))return;deleting.value=v.key;try{await props.service.deleteEnv(v.key);if(config.value)config.value={...config.value,providers:config.value.providers.map(p=>({...p,env_vars:(p.env_vars??[]).map(x=>x.key===v.key?{...x,is_set:false}:x)}))};hide(v.key);notice.value="Cleared "+v.key;}catch(e){configError.value=e instanceof Error?e.message:"Clear failed";}finally{deleting.value="";}}
-async function runSetup(p:ToolsetProvider){if(!p.post_setup||setup.value?.running)return;const id=generation,name=selected.value,key=p.post_setup;setup.value={key,running:true,lines:[],exitCode:null};try{const started=await props.service.runPostSetup(name,key);if(started.ok!==true)throw Error("Server rejected setup");const action=started.name||"tools-post-setup";while(!disposed&&id===generation){await new Promise(r=>window.setTimeout(r,1200));const s=await props.service.getActionStatus(action);setup.value={key,running:s.running===true,lines:s.lines??setup.value?.lines??[],exitCode:s.exit_code??null};if(s.running!==true){const item=rows.value.find(x=>x.name===name);if(item)await open(item);break;}}}catch(e){setup.value={key,running:false,lines:[e instanceof Error?e.message:"Setup failed"],exitCode:null};}}
+async function runSetup(p:ToolsetProvider){if(!p.post_setup||setup.value?.running)return;const id=generation,name=selected.value,key=p.post_setup;setup.value={key,running:true,lines:[],exitCode:null};try{const started=await props.service.runPostSetup(name,key);if(started.ok!==true)throw Error("Server rejected setup");const action=started.name||"tools-post-setup";while(!disposed&&id===generation){await new Promise(r=>window.setTimeout(r,1200));const s=await props.service.getActionStatus(action);setup.value={key,running:s.running===true,lines:s.lines??setup.value?.lines??[],exitCode:s.exit_code??null};if(s.running!==true){const refreshed=await props.service.getConfig(name);if(id===generation)config.value=refreshed;break;}}}catch(e){setup.value={key,running:false,lines:[e instanceof Error?e.message:"Setup failed"],exitCode:null};}}
 onMounted(()=>void load());onUnmounted(()=>{disposed=true;generation++;});
 </script>
 <template><section class="toolsets-view">
