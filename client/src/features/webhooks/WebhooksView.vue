@@ -299,7 +299,7 @@ function displayName(name: string): string {
               <div class="webhook-card-actions">
                 <label class="webhooks-switch compact">
                   <input type="checkbox" :checked="sub.enabled ?? true" :disabled="isSubscriptionBusy(sub.name)" @change="toggleSubscription(sub.name, ($event.target as HTMLInputElement).checked)" />
-                  <span>{{ isSubscriptionBusy(sub.name) ? "Updating…" : "Enabled" }}</span>
+                  <span>{{ isSubscriptionBusy(sub.name) ? "Updating…" : (sub.enabled === false ? "Disabled" : "Enabled") }}</span>
                 </label>
                 <button class="control webhook-delete" type="button" :disabled="isSubscriptionBusy(sub.name)" @click="deleteTarget = sub">Delete</button>
               </div>
