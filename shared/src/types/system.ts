@@ -154,3 +154,27 @@ export function normalizeSystemActionStatus(value: unknown): SystemActionStatusR
     name:str(r.name),pid:num(r.pid),running:bool(r.running)
   };
 }
+
+export interface SystemCheckpointSession { session: string | null; files: number | null; bytes: number | null }
+export interface SystemCheckpointsResponse { sessions: SystemCheckpointSession[] | null; total_bytes: number | null }
+export interface SystemHookEntry {
+  event: string | null; matcher: string | null; command: string | null; timeout: number | null;
+  allowed: boolean | null; approved_at: string | null; executable: boolean | null;
+}
+export interface SystemHooksResponse { hooks: SystemHookEntry[] | null; valid_events: string[] | null }
+export interface SystemHookCreateRequest { event: string; command: string; matcher: string | null; timeout: number | null; approve: boolean | null }
+export interface SystemHookDeleteRequest { event: string; command: string }
+export function normalizeCheckpoints(value: unknown): SystemCheckpointsResponse {
+  const r=rec(value);
+  return {sessions:Array.isArray(r.sessions)?r.sessions.map(item=>{const s=rec(item);return {session:str(s.session),files:num(s.files),bytes:num(s.bytes)}}):null,total_bytes:num(r.total_bytes)};
+}
+export function normalizeHooks(value: unknown): SystemHooksResponse {
+  const r=rec(value);
+  return {
+    hooks:Array.isArray(r.hooks)?r.hooks.map(item=>{const h=rec(item);return {
+      event:str(h.event),matcher:str(h.matcher),command:str(h.command),timeout:num(h.timeout),
+      allowed:bool(h.allowed),approved_at:str(h.approved_at),executable:bool(h.executable)
+    }}):null,
+    valid_events:Array.isArray(r.valid_events)?r.valid_events.filter((x):x is string=>typeof x==="string"):null
+  };
+}
