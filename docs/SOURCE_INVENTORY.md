@@ -38,6 +38,7 @@ Counts are from the recursive upstream tree and are source-file counts, not feat
 | `data/ws/HermesWsClient.kt` | JSON-RPC client facade and request lifecycle | `client/src/services/gateway/` | PARTIAL |
 | `data/ws/WsTransport.kt` | Socket lifecycle, handshake, ticketing and transport behavior | Gateway transport | PARTIAL |
 | `data/ws/WsMethods.kt` | Gateway method names | Shared typed RPC contract | ANALYZED; 102 constants extracted |
+| `ui/chat/SlashCommandDispatcher.kt` | Client-side slash command classification, dedicated command routing and queue-management disambiguation | `client/src/features/chat/slashCommands.ts` | PARTIAL; local/session/queue routes and generic dispatch are implemented; dedicated `/fork`, `/model`, `/reasoning`, `/update`, `/btw`, `/undo` and `/compress` handlers remain pending |
 | `app/src/test/resources/gateway-contract/openrpc.json` | OpenRPC 1.3.2 gateway contract | `shared/src/schemas/gateway.openrpc.json` | ANALYZED; full contract vendored and count-checked |
 | `theme/ThemeRegistry.kt` | Seven-preset registry | `client/src/themes/registry.ts` | PARTIAL |
 | `theme/PaletteTemplate.kt` | Semantic Material palette model and mode fallback | Theme token schema | PARTIAL |
