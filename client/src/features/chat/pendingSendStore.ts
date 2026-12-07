@@ -43,7 +43,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function clone<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T;
+  const serialized = JSON.stringify(value);
+  if (serialized === undefined) throw new TypeError("Pending-send data must be JSON serializable");
+  return JSON.parse(serialized) as T;
 }
 
 function normalizePendingSend(value: unknown): PendingSend | null {
@@ -158,7 +160,7 @@ export class IndexedDbPendingSendPersistence implements PendingSendPersistence {
       return Promise.reject(new Error("IndexedDB is unavailable in this browser context"));
     }
 
-    this.database = new Promise((resolve, reject) => {
+    const opening = new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open(this.databaseName, 1);
       request.onupgradeneeded = () => {
         const database = request.result;
@@ -183,7 +185,8 @@ export class IndexedDbPendingSendPersistence implements PendingSendPersistence {
         reject(new Error("The chat outbox database upgrade is blocked by another tab"));
       };
     });
-    return this.database;
+    this.database = opening;
+    return opening;
   }
 }
 
