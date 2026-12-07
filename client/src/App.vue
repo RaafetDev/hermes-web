@@ -121,6 +121,7 @@ async function probeServer(): Promise<void> {
   gatewayCredential.value = null;
   sessionService.value = null;
   cronService.value = null;
+  webhookService.value = null;
   activeView.value = "overview";
   authMessage.value = "";
   authError.value = "";
