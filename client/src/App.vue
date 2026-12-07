@@ -43,6 +43,8 @@ import { HermesLocalModelsService } from "./services/localmodels/localModelsServ
 import ModelsView from "./features/models/ModelsView.vue";
 import { HermesModelsService } from "./services/models/modelsService";
 import SkillsView from "./features/skills/SkillsView.vue";
+import PluginsView from "./features/plugins/PluginsView.vue";
+import { HermesPluginsService } from "./services/plugins/pluginsService";
 import { HermesSkillsService } from "./services/skills/skillsService";
 
 const storedTheme = localStorage.getItem("hermes-theme");
@@ -85,8 +87,9 @@ const systemService = shallowRef<HermesSystemService | null>(null);
 const localModelsService = shallowRef<HermesLocalModelsService | null>(null);
 const modelsService = shallowRef<HermesModelsService | null>(null);
 const skillsService = shallowRef<HermesSkillsService | null>(null);
+const pluginsService = shallowRef<HermesPluginsService | null>(null);
 const pairingRefreshKey = ref(0);
-const activeView = ref<"overview" | "sessions" | "cron" | "webhooks" | "profiles" | "analytics" | "achievements" | "logs" | "pairing" | "keys" | "billing" | "providers" | "system" | "localmodels" | "models" | "skills">("overview");
+const activeView = ref<"overview" | "sessions" | "cron" | "webhooks" | "profiles" | "analytics" | "achievements" | "logs" | "pairing" | "keys" | "billing" | "providers" | "system" | "localmodels" | "models" | "skills" | "plugins">("overview");
 const gatewayStatus = ref<GatewayConnectionStatus>("disconnected");
 const gatewayEventCount = ref(0);
 const serverRequestCount = ref(0);
@@ -156,6 +159,7 @@ watch(serverUrl, () => {
   localModelsService.value = null;
   modelsService.value = null;
   skillsService.value = null;
+  pluginsService.value = null;
   activeProfileId.value = "default";
   localStorage.setItem("hermes-active-profile", "default");
   activeView.value = "overview";
@@ -188,6 +192,7 @@ async function probeServer(): Promise<void> {
   localModelsService.value = null;
   modelsService.value = null;
   skillsService.value = null;
+  pluginsService.value = null;
   activeView.value = "overview";
   authMessage.value = "";
   authError.value = "";
@@ -281,6 +286,7 @@ function createAuthenticatedServices(endpoint: ServerEndpoint, credential: Authe
   localModelsService.value = new HermesLocalModelsService({ endpoint, authentication });
   modelsService.value = new HermesModelsService({ endpoint, authentication, profile: activeProfileId.value, getSocket: () => gatewaySocket });
   skillsService.value = new HermesSkillsService({ endpoint, authentication, profile: activeProfileId.value });
+  pluginsService.value = new HermesPluginsService({ endpoint, authentication, profile: activeProfileId.value, getSocket: () => gatewaySocket });
 }
 
 async function switchActiveProfile(name: string): Promise<void> {
@@ -378,6 +384,7 @@ async function validateCredentials(): Promise<void> {
   localModelsService.value = null;
   modelsService.value = null;
   skillsService.value = null;
+  pluginsService.value = null;
     authState.value = "ready";
     authError.value = error instanceof Error ? error.message : "Authentication failed.";
   }
@@ -400,6 +407,7 @@ onUnmounted(() => {
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'localmodels' }" type="button" :disabled="!localModelsService" @click="activeView = 'localmodels'">Local models</button>
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'models' }" type="button" :disabled="!modelsService || !profileService" @click="activeView = 'models'">Models</button>
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'skills' }" type="button" :disabled="!skillsService" @click="activeView = 'skills'">Skills</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'plugins' }" type="button" :disabled="!pluginsService" @click="activeView = 'plugins'">Plugins</button>
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'sessions' }" type="button" :disabled="!sessionService" @click="activeView = 'sessions'">Sessions</button>
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'cron' }" type="button" :disabled="!cronService" @click="activeView = 'cron'">Cron jobs</button>
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'webhooks' }" type="button" :disabled="!webhookService" @click="activeView = 'webhooks'">Webhooks</button>
@@ -420,7 +428,7 @@ onUnmounted(() => {
 
     <main class="main-area">
       <header class="topbar">
-        <div class="topbar-title">{{ activeView === "overview" ? "Overview" : activeView === "sessions" ? "Session history" : activeView === "cron" ? "Cron jobs" : activeView === "webhooks" ? "Webhooks" : activeView === "profiles" ? "Profiles" : activeView === "analytics" ? "Analytics" : activeView === "achievements" ? "Achievements" : activeView === "logs" ? "Logs" : activeView === "pairing" ? "Pairing" : activeView === "keys" ? "Environment keys" : activeView === "billing" ? "Billing & plan" : activeView === "system" ? "System" : activeView === "localmodels" ? "Local models" : activeView === "models" ? "Models" : activeView === "skills" ? "Skills" : "Providers" }}</div>
+        <div class="topbar-title">{{ activeView === "overview" ? "Overview" : activeView === "sessions" ? "Session history" : activeView === "cron" ? "Cron jobs" : activeView === "webhooks" ? "Webhooks" : activeView === "profiles" ? "Profiles" : activeView === "analytics" ? "Analytics" : activeView === "achievements" ? "Achievements" : activeView === "logs" ? "Logs" : activeView === "pairing" ? "Pairing" : activeView === "keys" ? "Environment keys" : activeView === "billing" ? "Billing & plan" : activeView === "system" ? "System" : activeView === "localmodels" ? "Local models" : activeView === "models" ? "Models" : activeView === "skills" ? "Skills" : activeView === "plugins" ? "Plugins" : "Providers" }}</div>
         <div class="control-row">
           <span v-if="profileService" class="muted">Profile: {{ activeProfileId }}</span>
           <span class="muted"><span class="status-dot" :class="{ 'status-success': gatewayStatus === 'ready' }"></span>{{ connectionLabel }}</span>
@@ -432,6 +440,7 @@ onUnmounted(() => {
         <LocalModelsView v-else-if="activeView === 'localmodels' && localModelsService" :key="activeProfileId" :service="localModelsService" />
         <ModelsView v-else-if="activeView === 'models' && modelsService && profileService" :key="activeProfileId" :service="modelsService" :profiles-service="profileService" :active-profile-id="activeProfileId" :server-url="serverUrl" />
         <SkillsView v-else-if="activeView === 'skills' && skillsService" :key="activeProfileId" :service="skillsService" />
+        <PluginsView v-else-if="activeView === 'plugins' && pluginsService" :key="activeProfileId" :service="pluginsService" />
         <SessionHistoryView v-else-if="activeView === 'sessions' && sessionService" :service="sessionService" />
         <CronJobsView v-else-if="activeView === 'cron' && cronService" :service="cronService" />
         <WebhooksView v-else-if="activeView === 'webhooks' && webhookService" :service="webhookService" :profile="activeProfileId" />
@@ -497,6 +506,7 @@ onUnmounted(() => {
                 <option value="localmodels">Local models</option>
                 <option value="models">Models</option>
                 <option value="skills">Skills</option>
+                <option value="plugins">Plugins</option>
                 <option value="light">Light</option>
                 <option value="dark">Dark</option>
               </select>
