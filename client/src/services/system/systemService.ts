@@ -1,5 +1,5 @@
 import { HermesHttpClient, type HermesHttpClientOptions, type RestAuthentication } from "../http/httpClient";
-import type { ActionStatusResponse, CheckpointsResponse, CredentialPoolResponse, CuratorResponse, GatewayMigrationPlan, GatewayMigrationStartResponse, HookResponse, PortalResponse, SystemActionResponse, SystemStatsResponse, SystemStatusResponse, UpdateCheckResponse, UpdateReceiptResponse } from "@hermes-web/shared/types";
+import type { ActionStatusResponse, CheckpointsResponse, CredentialPoolResponse, CuratorResponse, DoctorResponse, GatewayMigrationPlan, GatewayMigrationStartResponse, HookResponse, PortalResponse, SystemActionResponse, SystemStatsResponse, SystemStatusResponse, UpdateCheckResponse, UpdateReceiptResponse } from "@hermes-web/shared/types";
 
 export interface HermesSystemServiceOptions {
   endpoint: HermesHttpClientOptions["endpoint"];
@@ -14,6 +14,32 @@ export class HermesSystemService {
 
   constructor(options: HermesSystemServiceOptions) {
     this.client = new HermesHttpClient(options);
+  }
+
+  runDoctor(): Promise<DoctorResponse> {
+    return this.client.request("api/ops/doctor", { method: "POST" });
+  }
+
+  runSecurityAudit(): Promise<SystemActionResponse> {
+    return this.client.request("api/ops/security-audit", { method: "POST" });
+  }
+
+  runPromptSize(): Promise<SystemActionResponse> {
+    return this.client.request("api/ops/prompt-size", { method: "POST" });
+  }
+
+  runDump(): Promise<SystemActionResponse> {
+    return this.client.request("api/ops/dump", { method: "POST" });
+  }
+
+  runConfigMigrate(): Promise<SystemActionResponse> {
+    return this.client.request("api/ops/config-migrate", { method: "POST" });
+  }
+
+  updateSkillsFromHub(): Promise<SystemActionResponse> {
+    return this.client.request("api/skills/hub/update", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({})
+    });
   }
 
   checkForUpdate(force = false): Promise<UpdateCheckResponse> {

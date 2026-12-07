@@ -37,6 +37,29 @@ describe("HermesSystemService", () => {
     expect(new URL(String(fetcher.mock.calls[0]![0])).pathname).toBe("/proxy/api/curator/paused");
   });
 
+  it("runs System diagnostics and maintenance operations with source-defined routes", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ ok: true, name: "doctor", pid: 12 }))
+      .mockResolvedValueOnce(json({ ok: true, name: "security-audit" }))
+      .mockResolvedValueOnce(json({ ok: true, name: "prompt-size" }))
+      .mockResolvedValueOnce(json({ ok: true, name: "dump" }))
+      .mockResolvedValueOnce(json({ ok: true, name: "config-migrate" }))
+      .mockResolvedValueOnce(json({ ok: true, name: "skills-update" }));
+    const service = new HermesSystemService({ endpoint, authentication: { mode: "cookie" }, fetcher });
+    await service.runDoctor();
+    await service.runSecurityAudit();
+    await service.runPromptSize();
+    await service.runDump();
+    await service.runConfigMigrate();
+    await service.updateSkillsFromHub();
+    expect(fetcher.mock.calls.map(call => [new URL(String(call[0])).pathname, call[1]?.method])).toEqual([
+      ["/proxy/api/ops/doctor", "POST"], ["/proxy/api/ops/security-audit", "POST"],
+      ["/proxy/api/ops/prompt-size", "POST"], ["/proxy/api/ops/dump", "POST"],
+      ["/proxy/api/ops/config-migrate", "POST"], ["/proxy/api/skills/hub/update", "POST"]
+    ]);
+    expect(JSON.parse(String(fetcher.mock.calls[5]![1]?.body))).toEqual({});
+  });
+
   it("checks and applies Hermes updates and loads the durable receipt", async () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(json({ update_available: true, can_apply: true }))

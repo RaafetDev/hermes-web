@@ -193,3 +193,9 @@ export interface UpdateReceiptResponse {
   receipt?: UpdateReceipt | null;
   summary?: UpdateReceiptSummary | null;
 }
+
+export interface DoctorResponse {
+  ok: boolean;
+  pid?: number | null;
+  name?: string | null;
+}

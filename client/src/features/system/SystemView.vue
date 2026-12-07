@@ -449,6 +449,22 @@ onUnmounted(() => { disposed = true; requestGeneration++; });
 
 
 
+
+      <section class="system-section">
+        <h2>Operations</h2>
+        <div class="panel">
+          <p class="muted">Run server-side maintenance commands. Each operation reports its progress and final output from the dashboard action log.</p>
+          <div class="system-operation-grid">
+            <button class="control" type="button" :disabled="!!action" @click="trackBackgroundAction('Doctor', () => props.service.runDoctor(), undefined, true)">Run doctor</button>
+            <button class="control" type="button" :disabled="!!action" @click="trackBackgroundAction('Security audit', () => props.service.runSecurityAudit())">Security audit</button>
+            <button class="control" type="button" :disabled="!!action" @click="trackBackgroundAction('Prompt size', () => props.service.runPromptSize())">Prompt size</button>
+            <button class="control" type="button" :disabled="!!action" @click="trackBackgroundAction('System dump', () => props.service.runDump())">System dump</button>
+            <button class="control" type="button" :disabled="!!action" @click="trackBackgroundAction('Config migration', () => props.service.runConfigMigrate())">Config migration</button>
+            <button class="control" type="button" :disabled="!!action" @click="trackBackgroundAction('Skills update', () => props.service.updateSkillsFromHub())">Update skills from Hub</button>
+          </div>
+        </div>
+      </section>
+
       <section v-if="updateInfo" class="system-section">
         <h2>Hermes update</h2>
         <div class="panel">
@@ -612,7 +628,8 @@ onUnmounted(() => { disposed = true; requestGeneration++; });
 .system-plan-list { margin-top: 14px; }
 .system-plan-list p { margin: 6px 0; }
 .system-receipt { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--md-sys-color-outline-variant); }
-.system-receipt p { margin: 6px 0; color: var(--md-sys-color-on-surface-variant); }\n.system-command { display: block; margin-top: 12px; padding: 10px; border-radius: var(--hermes-shape-small); background: var(--md-sys-color-surface-container-low); overflow-wrap: anywhere; }\n.system-plan-list { margin-top: 14px; }\n.system-plan-list p { margin: 6px 0; }\n.system-receipt { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--md-sys-color-outline-variant); }\n.system-receipt p { margin: 6px 0; color: var(--md-sys-color-on-surface-variant); }
+.system-receipt p { margin: 6px 0; color: var(--md-sys-color-on-surface-variant); }
+.system-operation-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 14px; }\n.system-command { display: block; margin-top: 12px; padding: 10px; border-radius: var(--hermes-shape-small); background: var(--md-sys-color-surface-container-low); overflow-wrap: anywhere; }\n.system-plan-list { margin-top: 14px; }\n.system-plan-list p { margin: 6px 0; }\n.system-receipt { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--md-sys-color-outline-variant); }\n.system-receipt p { margin: 6px 0; color: var(--md-sys-color-on-surface-variant); }
 .system-action-log pre { max-height: 260px; overflow: auto; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--md-sys-color-on-surface-variant); font: inherit; }
 @media (max-width: 520px) { .system-heading { align-items: flex-start; } }
 </style>
