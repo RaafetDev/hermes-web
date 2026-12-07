@@ -154,3 +154,12 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `client/src/features/chat/ChatView.vue` | `ui/chat/ChatScreen.kt`, `ui/chat/ChatViewModel.kt`, `data/ws/contract/SessionMisc.kt`, `data/ws/contract/SessionPrompt.kt`, `data/ws/contract/SessionControl.kt`, `data/ws/EventParser.kt`, `data/ws/StreamSegmentGate.kt` | Create/resume sessions (`omit_messages=true` when REST transcript hydration follows), submit text prompts, queue a prompt with `queued=true`, interrupt active turns and display basic live message/tool events | CI typecheck/build; live dashboard integration not yet verified; event reducer, replay, durable send receipts and attachment flows remain incomplete |
 | `client/src/services/sessions/sessionService.ts` | `ui/chat/ChatAttachmentStager.kt`, `data/remote/HermesApiService.kt` | Large-image HTTP staging, large-file managed-files multipart staging, safe filename segments and temporary-directory cleanup | `chatAttachmentUpload.test.ts` verifies image-upload, upload-stream multipart fields, sanitization and DELETE cleanup contracts |
 | `client/src/features/chat/ChatView.vue` | `ui/chat/ChatAttachmentsDelegate.kt`, `ChatViewModel.prepareAttachment` / `dispatchPrompt` | Browser file picker, inline `image.attach_bytes` / `file.attach`, staged `image.attach` / `file.attach`, and authority image refs on `prompt.submit` | `chatService.test.ts` covers attachment-only prompt validation; live Dashboard upload not yet verified |
+
+
+## Local models
+
+| Web target | Android source | Ported behavior | Verification |
+|---|---|---|---|
+| `client/src/services/localModels/localModelsService.ts` | `data/remote/HermesApiService.kt` local-model methods | Exact status/hardware/jobs GET routes and pause/resume POST routes with `{ jobId }` payload | `localModelsService.test.ts` covers paths, methods, payloads and HTTP 404 |
+| `shared/src/types/localModels.ts` | `data/model/LocalModels.kt` | Runtime, hardware, staged-model, job and action response DTOs | TypeScript typecheck |
+| `client/src/features/localModels/LocalModelsView.vue` | `ui/localmodels/LocalModelsScreen.kt`, `LocalModelsViewModel.kt` | Runtime/hardware display, staged model status, active/recent jobs, pause/resume, 3-second visible-page polling and 404 unavailable state | CI build and unit tests; live host verification pending |
