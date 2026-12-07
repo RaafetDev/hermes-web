@@ -21,7 +21,6 @@ const toast = ref("");
 const query = ref("");
 const activeCategory = ref<string | null>(null);
 const activeState = ref<string | null>(null);
-const showMenu = ref(false);
 const showResetDialog = ref(false);
 const expandedCriteria = ref<Set<string>>(new Set());
 let cachedResponse: AchievementsResponse | null = null;
@@ -204,7 +203,7 @@ onUnmounted(() => {
         <details class="achievement-menu">
           <summary class="control" aria-label="Achievement actions">More</summary>
           <div class="achievement-menu-items">
-            <button type="button" :disabled="isRescanning" @click="showMenu = false; void rescan()">Rescan achievements</button>
+            <button type="button" :disabled="isRescanning" @click="void rescan()">Rescan achievements</button>
             <button type="button" class="achievement-danger" :disabled="isResetting" @click="showResetDialog = true">Reset state</button>
           </div>
         </details>
