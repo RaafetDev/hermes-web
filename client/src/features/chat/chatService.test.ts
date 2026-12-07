@@ -1,0 +1,84 @@
+import { describe, expect, it, vi } from "vitest";
+import { mobileGatewayMethods } from "../../services/gateway/methods";
+import { submitPrompt, type GatewayRpcSender } from "./chatService";
+
+function gatewayReturning<T>(result: T) {
+  const sendRpc = vi.fn(async () => result);
+  return { gateway: { sendRpc } as unknown as GatewayRpcSender, sendRpc };
+}
+
+describe("submitPrompt", () => {
+  it("sends the exact prompt.submit wire fields and returns the gateway receipt", async () => {
+    const receipt = { status: "streaming", admission_id: "admission-1" };
+    const { gateway, sendRpc } = gatewayReturning(receipt);
+
+    await expect(submitPrompt(gateway, {
+      sessionId: "runtime-session-1",
+      text: "  Keep this text unchanged  "
+    })).resolves.toBe(receipt);
+
+    expect(sendRpc).toHaveBeenCalledOnce();
+    expect(sendRpc).toHaveBeenCalledWith(mobileGatewayMethods.PROMPT_SUBMIT, {
+      session_id: "runtime-session-1",
+      text: "  Keep this text unchanged  "
+    });
+  });
+
+  it("omits false queued, empty attachments and blank submission IDs", async () => {
+    const { gateway, sendRpc } = gatewayReturning({ status: "queued" });
+
+    await submitPrompt(gateway, {
+      sessionId: "runtime-session-1",
+      text: "next",
+      queued: false,
+      attachments: [],
+      submissionId: "  "
+    });
+
+    expect(sendRpc).toHaveBeenCalledWith(mobileGatewayMethods.PROMPT_SUBMIT, {
+      session_id: "runtime-session-1",
+      text: "next"
+    });
+  });
+
+  it("includes queued=true, image refs and the original nonblank submission ID", async () => {
+    const { gateway, sendRpc } = gatewayReturning({ status: "queued" });
+
+    await submitPrompt(gateway, {
+      sessionId: "runtime-session-1",
+      text: "describe this",
+      queued: true,
+      attachments: [{ path: "/gateway/uploads/image.webp", mime: "image/webp" }],
+      submissionId: "  send-123  "
+    });
+
+    expect(sendRpc).toHaveBeenCalledWith(mobileGatewayMethods.PROMPT_SUBMIT, {
+      session_id: "runtime-session-1",
+      text: "describe this",
+      queued: true,
+      attachments: [{ path: "/gateway/uploads/image.webp", mime: "image/webp" }],
+      submission_id: "  send-123  "
+    });
+  });
+
+  it("does not send blank prompts or missing runtime session IDs", async () => {
+    const { gateway, sendRpc } = gatewayReturning({});
+
+    await expect(submitPrompt(gateway, { sessionId: " ", text: "hello" }))
+      .rejects.toThrow("runtime session ID");
+    await expect(submitPrompt(gateway, { sessionId: "session-1", text: " \n " }))
+      .rejects.toThrow("must not be blank");
+    expect(sendRpc).not.toHaveBeenCalled();
+  });
+
+  it("rejects malformed image references before issuing an RPC", async () => {
+    const { gateway, sendRpc } = gatewayReturning({});
+
+    await expect(submitPrompt(gateway, {
+      sessionId: "session-1",
+      text: "hello",
+      attachments: [{ path: "", mime: "image/png" }]
+    })).rejects.toThrow("path and MIME type");
+    expect(sendRpc).not.toHaveBeenCalled();
+  });
+});
