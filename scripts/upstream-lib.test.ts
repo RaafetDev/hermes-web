@@ -172,3 +172,10 @@ test("maps billing source models and UI to their web counterparts", () => {
     "client/src/features/billing/"
   );
 });
+
+test("maps billing plan formatting helpers to the shared billing model", () => {
+  assert.equal(
+    mapUpstreamPath("app/src/main/java/com/m57/hermescontrol/ui/billing/BillingPlanFormat.kt"),
+    "shared/src/types/billing.ts"
+  );
+});
