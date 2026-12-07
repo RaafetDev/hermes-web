@@ -17,6 +17,7 @@ import type {
 export interface SessionServiceOptions {
   endpoint: HermesHttpClientOptions["endpoint"];
   authentication: RestAuthentication;
+  profile?: string | null;
   customHeaders?: Readonly<Record<string, string>>;
   fetcher?: typeof fetch;
 }
@@ -122,9 +123,11 @@ function createRequestId(): string {
 
 export class HermesSessionService {
   private readonly client: HermesHttpClient;
+  private readonly profile: string | null;
 
   constructor(options: SessionServiceOptions) {
     this.client = new HermesHttpClient(options);
+    this.profile = options.profile?.trim() || null;
   }
 
   /** Upload using the same gateway routes as Android's ChatAttachmentStager. */
@@ -132,7 +135,7 @@ export class HermesSessionService {
     if (file.type.toLowerCase().startsWith("image/")) {
       const dataUrl = await fileDataUrl(file);
       const response = await this.client.request<{ ok?: boolean; path?: string; mime_type?: string | null }>(
-        withQuery("api/chat/image-upload", { profile }),
+        withQuery("api/chat/image-upload", { profile: profile ?? this.profile }),
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
