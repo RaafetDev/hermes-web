@@ -60,11 +60,6 @@ function statusTone(status: string): string {
   return "neutral";
 }
 
-function eventDate(node: LearningGraphNode): string {
-  if (node.timestamp == null) return node.kind === "skill" ? "Skill" : "";
-  const date = new Date(node.timestamp * 1000);
-  return Number.isNaN(date.getTime()) ? "" : date.toLocaleString();
-}
 
 async function load(): Promise<void> {
   loading.value = true;
@@ -249,7 +244,7 @@ onMounted(() => { void load(); });
               <span class="memory-event-icon">{{ node.kind === "skill" ? "🛠" : "🧠" }}</span>
               <div class="memory-event-body">
                 <strong>{{ node.label }}</strong>
-                <small class="muted">[{{ node.category || node.kind }}]{{ node.createdBy ? " · by " + node.createdBy : "" }} · {{ eventDate(node) }}</small>
+                <small class="muted">[{{ node.category || node.kind }}]{{ node.createdBy ? " · by " + node.createdBy : "" }}</small>
               </div>
               <span v-if="node.useCount > 0" class="memory-badge" data-tone="info">{{ node.useCount }} uses</span>
             </article>
