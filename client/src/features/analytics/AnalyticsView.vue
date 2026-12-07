@@ -208,7 +208,7 @@ onUnmounted(() => { generation++; });
               <span class="analytics-bar" :style="{ height: bar.height + '%' }"></span>
             </div>
           </div>
-          <div class="analytics-chart-labels"><span>{{ calendar[0] ? formatDate(calendar[0].day) : "" }}</span><span>{{ calendar.length ? formatDate(calendar[calendar.length - 1]!.day) : "" }}</span></div>
+          <div class="analytics-chart-labels"><span>{{ calendar[0] ? formatDate(calendar[0].day) : "" }}</span><span>{{ calendar.length ? formatDate(calendar[calendar.length - 1]?.day ?? "") : "" }}</span></div>
           <p class="muted">Peak: {{ formatTokens(Math.max(...dailyTokenBars.map(bar => bar.value))) }}</p>
         </section>
 
@@ -219,7 +219,7 @@ onUnmounted(() => { generation++; });
               <span class="analytics-bar" :style="{ height: bar.height + '%' }"></span>
             </div>
           </div>
-          <div class="analytics-chart-labels"><span>{{ calendar[0] ? formatDate(calendar[0].day) : "" }}</span><span>{{ calendar.length ? formatDate(calendar[calendar.length - 1]!.day) : "" }}</span></div>
+          <div class="analytics-chart-labels"><span>{{ calendar[0] ? formatDate(calendar[0].day) : "" }}</span><span>{{ calendar.length ? formatDate(calendar[calendar.length - 1]?.day ?? "") : "" }}</span></div>
           <p class="muted">Peak: {{ formatCost(Math.max(...dailyCostBars.map(bar => bar.value))) }}</p>
         </section>
 
