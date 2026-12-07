@@ -17,6 +17,7 @@ import type {
 export interface SessionServiceOptions {
   endpoint: HermesHttpClientOptions["endpoint"];
   authentication: RestAuthentication;
+  profile?: string | null;
   customHeaders?: Readonly<Record<string, string>>;
   fetcher?: typeof fetch;
 }
