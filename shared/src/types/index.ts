@@ -11,3 +11,5 @@ export * from "./analytics.js";
 export * from "./achievements.js";
 
 export * from "./logs.js";
+
+export * from "./pairing.js";
