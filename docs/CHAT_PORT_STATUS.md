@@ -42,7 +42,8 @@ The upstream `ui/chat/` package contains 189 Kotlin source files. The 8,899-line
 - `ChatSendStore` has a browser port backed by origin-scoped IndexedDB, with a memory-only fallback where IndexedDB is unavailable.
 - Prompt receipts are persisted before sending, moved to ACCEPTED/REJECTED/UNKNOWN based on the RPC result, and reconciled only by exact `user_row_id` or `display_metadata.submission_id` matches in REST history.
 - On reload, SENDING receipts become UNKNOWN and ACCEPTED receipts require exact reconciliation; no prompt is automatically retried. UNKNOWN/REJECTED receipts remain visible in the chat recovery panel.
-- While an UNKNOWN receipt exists for the selected session, new sends/queue submissions are blocked until a transcript refresh proves the exact row/submission identity or the user switches to another session.
+- The recovery panel can discard known non-sending receipts, acknowledge an UNKNOWN receipt as an explicit local user decision, and remove only the exact captured UNKNOWN receipt after acknowledgement. Removal never deletes server transcript data.
+- An unacknowledged UNKNOWN receipt blocks new sends. Acknowledgement releases that local ordering block but does not prove delivery, delete the receipt, or trigger a retry; the receipt remains visible until exact REST reconciliation or explicit local removal.
 - `client/src/features/chat/streamingBuffer.ts` ports the upstream 33 ms cumulative buffer behavior for token, thinking and reasoning streams, with dedicated deterministic unit tests.
 - On a terminal event, the view refreshes the REST transcript rather than claiming local persistence is equivalent to Android Room.
 
@@ -51,7 +52,7 @@ The upstream `ui/chat/` package contains 189 Kotlin source files. The 8,899-line
 1. Draft-session model/profile settings and project/CWD staging are not implemented; the basic immediate session-create path and GUI-source fallback are implemented.
 2. The full `ChatWsEventReducer` has not been ported. Reply failures, interrupt sentinels, retained failures, sealed reasoning, usage snapshots, tool-risk metadata, clarify/approval flows, subagents, reactions, todos, background completions and many other events are incomplete.
 3. `ReplayTracker` and per-session sequence replay are not wired into the web chat lifecycle. A disconnect can therefore require a manual transcript refresh.
-4. The browser now persists send receipts and reconciles exact row/submission IDs, but it does not yet implement user-driven retry/dismissal actions, queue draining, released-ordering fences, or all Android durable-alias reconciliation behavior. An UNKNOWN receipt without an exact server identity remains blocked in that session; the UI does not offer a risky text-based retry.
+4. The browser now persists send receipts, reconciles exact row/submission IDs, and exposes source-aligned acknowledgement, exact-snapshot removal, and known-receipt discard actions. Manual retry, queue draining, full released-ordering coordination, and all Android durable-alias reconciliation behavior remain incomplete. An unacknowledged UNKNOWN receipt blocks sends; acknowledgement only records the user's decision and is not delivery proof. The UI does not offer a retry until the queue-dispatch semantics are ported.
 5. Image/file attachment staging, gateway-visible upload paths, image bytes, voice input and file attachments are not implemented in the composer.
 6. The UI is a basic responsive web surface, not a complete port of the 189-file Compose chat UI, its component hierarchy, interactions, or accessibility behavior.
 7. No live Hermes Dashboard integration test has been performed. CI validates static types/build/tests only; it does not prove gateway interoperability.
@@ -61,7 +62,7 @@ The upstream `ui/chat/` package contains 189 Kotlin source files. The 8,899-line
 1. Port the remaining `ChatStreamingController` lifecycle and transition behavior around the now-ported `StreamingBuffer`.
 2. Port `ChatWsEventReducer` in bounded event groups, using the upstream reducer tests as behavioral fixtures.
 3. Add replay/sequence reconciliation using `session.events.since` and the existing gateway transport.
-4. Add explicit user-driven recovery actions and safe queue draining around the persisted pending-send receipt model; never automatically retry UNKNOWN receipts.
+4. Port manual retry and safe queue draining around the persisted pending-send receipt model, including ordering/reservation guards; never automatically retry UNKNOWN receipts. The acknowledgement and exact-snapshot removal surface is now present.
 5. Port draft-session model/profile settings and project/CWD staging around the existing session-create path.
 6. Port attachment staging/upload and the remaining composer controls.
 7. Add component/integration tests and verify against a real compatible Hermes Dashboard before advancing feature status.
