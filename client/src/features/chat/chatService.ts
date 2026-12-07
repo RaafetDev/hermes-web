@@ -1,0 +1,73 @@
+import { mobileGatewayMethods, type MobileGatewayMethod } from "../../services/gateway/methods";
+
+/** Gateway-visible image reference accepted by the upstream prompt.submit contract. */
+export interface PromptImageRef {
+  path: string;
+  mime: string;
+}
+
+/**
+ * Wire fields mirror upstream data/ws/contract/SessionPrompt.kt.
+ * False/empty optional values are omitted exactly as the Android transport does.
+ */
+export interface PromptSubmitInput {
+  sessionId: string;
+  text: string;
+  queued?: boolean;
+  attachments?: readonly PromptImageRef[];
+  submissionId?: string;
+}
+
+export interface PromptSubmitResult {
+  status?: string;
+  admission_id?: string;
+}
+
+export interface GatewayRpcSender {
+  sendRpc<T = unknown>(
+    method: MobileGatewayMethod,
+    params: Record<string, unknown>
+  ): Promise<T>;
+}
+
+/**
+ * Submit one prompt through the existing Hermes JSON-RPC gateway.
+ *
+ * This is intentionally a transport adapter, not a chat state machine:
+ * it does not retry, infer delivery, create optimistic transcript rows, or
+ * acknowledge a send before the gateway returns. Those behaviors require
+ * the Android ChatViewModel/ChatSendStore reconciliation flow.
+ */
+export async function submitPrompt(
+  gateway: GatewayRpcSender,
+  input: PromptSubmitInput
+): Promise<PromptSubmitResult> {
+  if (!input.sessionId.trim()) {
+    throw new TypeError("A runtime session ID is required");
+  }
+  if (!input.text.trim()) {
+    throw new TypeError("Prompt text must not be blank");
+  }
+
+  const attachments = input.attachments?.map((attachment) => {
+    if (!attachment.path.trim() || !attachment.mime.trim()) {
+      throw new TypeError("Prompt image references require a path and MIME type");
+    }
+    return { path: attachment.path, mime: attachment.mime };
+  });
+
+  const params: Record<string, unknown> = {
+    session_id: input.sessionId,
+    text: input.text
+  };
+
+  // Android serializes queued=false as null, so the key is absent on the wire.
+  if (input.queued === true) params.queued = true;
+  if (attachments && attachments.length > 0) params.attachments = attachments;
+  // Preserve the caller's exact ID after checking blankness, matching takeIf(String::isNotBlank).
+  if (input.submissionId?.trim()) params.submission_id = input.submissionId;
+
+  // clarify_batch is intentionally not set: it is only sent by Android after
+  // session-authority + canonical-clarify-batch capability negotiation.
+  return gateway.sendRpc<PromptSubmitResult>(mobileGatewayMethods.PROMPT_SUBMIT, params);
+}
