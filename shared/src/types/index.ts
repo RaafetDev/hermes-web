@@ -14,3 +14,4 @@ export * from "./logs.js";
 
 export * from "./pairing.js";
 export * from "./envVars.js";
+export * from "./billing.js";
