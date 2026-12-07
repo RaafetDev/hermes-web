@@ -7,7 +7,7 @@ import {
   profileIsHidden,
   validateProfileName,
   type ProfileInfo
-} from "./profiles";
+} from "./profiles.js";
 
 describe("profile metadata and validation", () => {
   const profile: ProfileInfo = {
