@@ -79,8 +79,11 @@ export function mapUpstreamPath(path: string): string {
       return feature === "common" ? "client/src/components/" : `client/src/features/${feature ?? "root"}/`;
     }
     if (area === "data") {
+      if (relative.startsWith("model/CronJob") || relative.startsWith("model/CronBlueprint")) {
+        return "shared/src/types/cron.ts";
+      }
       const targets: Record<string, string> = {
-        model: "shared/types/",
+        model: "shared/src/types/",
         ws: "shared/src/gateway/ + client/src/services/gateway/",
         remote: "client/src/services/http/ + server/src/services/upstream/",
         local: "client/src/services/storage/",
@@ -91,6 +94,9 @@ export function mapUpstreamPath(path: string): string {
         repository: "client/src/services/repositories/"
       };
       return targets[feature ?? ""] ?? "client/src/services/";
+    }
+    if (area === "util" && relative === "util/CronExpressionFormatter.kt") {
+      return "client/src/features/cron/cronExpression.ts";
     }
     const targets: Record<string, string> = {
       theme: "client/src/themes/",
