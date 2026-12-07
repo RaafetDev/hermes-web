@@ -104,3 +104,12 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `ui/achievements/AchievementIcon.kt` | `shared/src/types/achievements.ts` | IMPLEMENTED; mapping tests | Exact mobile Lucide-name-to-emoji mapping is retained because Android itself renders these achievement icons as emoji |
 | `data/model/Achievement.kt` | `shared/src/types/achievements.ts` | IMPLEMENTED; normalization tests | Achievements, recent unlocks, scan metadata and Kotlin default values |
 | Achievement methods in `data/remote/HermesApiService.kt` | `client/src/services/achievements/achievementsService.ts` | IMPLEMENTED; endpoint tests | Plugin achievements, scan status, rescan, reset-state and recent-unlocks endpoints |
+
+
+## Logs module mapping
+
+| Upstream source | Web equivalent | Port status | Notes |
+|---|---|---|---|
+| `ui/logs/LogsScreen.kt`, `LogsViewModel.kt` | `client/src/features/logs/LogsView.vue` | IMPLEMENTATION_IN_PROGRESS | Desktop-mirror filters, local search, 5-second visible-page polling, per-filter SWR cache, pause/resume auto-scroll, jump-to-bottom and share/export; Android visual parity pending |
+| `data/model/LogResponse.kt` | `shared/src/types/logs.ts` | IMPLEMENTED; fallback tests | Supports `lines` and legacy `logs` response fields with Kotlin null fallback semantics |
+| `getLogs` in `data/remote/HermesApiService.kt` | `client/src/services/logs/logsService.ts` | IMPLEMENTED; endpoint tests | GET `/api/logs` with file/lines/level/component and profile query injected by the REST allowlist |
