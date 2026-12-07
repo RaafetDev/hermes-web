@@ -363,7 +363,7 @@ onUnmounted(() => { disposed = true; requestGeneration++; });
           <div v-if="credentials.length" class="system-list">
             <div v-for="provider in credentials" :key="provider.provider ?? 'unknown'" class="system-list-group">
               <strong>{{ provider.provider ?? "Unknown provider" }}</strong>
-              <div v-for="entry in provider.entries ?? []" :key="entry.index ?? entry.token_preview" class="system-list-row">
+              <div v-for="(entry, entryIndex) in provider.entries ?? []" :key="`${provider.provider ?? 'provider'}-${entry.index ?? entryIndex}`" class="system-list-row">
                 <div><span>{{ entry.label || "Credential" }}</span><small class="muted">{{ entry.token_preview || "Secret hidden" }} · {{ entry.auth_type || "API key" }} · {{ entry.last_status || "Status unknown" }}</small></div>
                 <button class="control" type="button" :disabled="!!action" @click="pendingCredential = { provider: provider.provider ?? '', index: entry.index ?? 0 }">Remove</button>
               </div>
@@ -379,7 +379,7 @@ onUnmounted(() => { disposed = true; requestGeneration++; });
         <div class="panel">
           <div class="system-card-heading"><strong>{{ checkpoints.sessions?.length ?? 0 }} session(s)</strong><span class="muted">{{ formatBytes(checkpoints.total_bytes) }} total</span></div>
           <div v-if="checkpoints.sessions?.length" class="system-list">
-            <div v-for="item in checkpoints.sessions" :key="item.session" class="system-list-row"><div><strong>{{ item.session || "Unknown session" }}</strong><small class="muted">{{ item.files ?? 0 }} file(s) · {{ formatBytes(item.bytes) }}</small></div></div>
+            <div v-for="(item, itemIndex) in checkpoints.sessions" :key="`${item.session ?? 'checkpoint'}-${itemIndex}`" class="system-list-row"><div><strong>{{ item.session || "Unknown session" }}</strong><small class="muted">{{ item.files ?? 0 }} file(s) · {{ formatBytes(item.bytes) }}</small></div></div>
           </div>
           <p v-else class="muted">No checkpoints found.</p>
           <div v-if="pruneConfirmation" class="system-confirm" role="alertdialog" aria-label="Confirm checkpoint pruning">
