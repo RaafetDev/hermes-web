@@ -195,10 +195,12 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <p v-if="error" class="logs-error" role="alert">{{ error }} <button type="button" @click="loadLogs()">Retry</button></p>
-
     <div v-if="loading && !logs.length" class="panel logs-state">Loading logs…</div>
-    <div v-else-if="!error && !filteredLogs.length" class="panel logs-state">
+    <div v-else-if="error" class="panel logs-state" role="alert">
+      <p>{{ error }}</p>
+      <button class="control" type="button" @click="loadLogs()">Retry</button>
+    </div>
+    <div v-else-if="!filteredLogs.length" class="panel logs-state">
       <h2>{{ logs.length ? "No matching log lines" : "No logs found" }}</h2>
       <p class="muted">{{ logs.length ? "Try changing the search text." : "The server returned no lines for the selected filters." }}</p>
     </div>
