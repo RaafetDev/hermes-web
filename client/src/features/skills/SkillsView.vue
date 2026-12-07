@@ -211,6 +211,8 @@ async function searchHub(query = hubQuery.value): Promise<void> {
   hubQuery.value = query;
   const generation = ++hubSearchGeneration;
   hubSearchError.value = "";
+  hubSearchCounts.value = null;
+  hubTimedOut.value = [];
   if (!query.trim()) {
     hubResults.value = [];
     hubSearchCounts.value = null;
@@ -400,7 +402,7 @@ onUnmounted(() => {
         <button type="button" class="filter-chip" :class="{ selected: !sourceFilter }" @click="sourceFilter = null">All sources</button>
         <button v-for="source in sources" :key="source" type="button" class="filter-chip" :class="{ selected: sourceFilter === source }" @click="sourceFilter = source">{{ source }}</button>
       </div>
-      <div v-if="loading && !skills.length" class="panel skills-empty">Loading installed skills…</div>
+      <div v-if="loading" class="panel skills-empty">Loading installed skills…</div>
       <div v-else-if="error" class="panel skills-empty"><p>{{ error }}</p><button class="control" type="button" @click="loadSkills(true)">Retry</button></div>
       <div v-else-if="!filteredSkills.length" class="panel skills-empty">
         <h2>No skills found</h2><p class="muted">Adjust your filters or browse the Skills Hub to discover more.</p>
