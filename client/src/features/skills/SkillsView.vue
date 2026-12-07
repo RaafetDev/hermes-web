@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import type { Skill } from "@hermes-web/shared/types";
+import type { HubSkill, Skill, SkillHubSource, SkillScanResponse } from "@hermes-web/shared/types";
 import { HermesSkillsService } from "../../services/skills/skillsService";
 import { extractSkillCategories, extractSkillSources, filterSkills, type SkillStatusFilter } from "./skillFilters";
 
 const props = defineProps<{ service: HermesSkillsService }>();
+const mode = ref<"installed" | "hub">("installed");
 const skills = ref<Skill[]>([]);
 const query = ref("");
 const selectedStatus = ref<SkillStatusFilter>("all");
@@ -25,6 +26,23 @@ const uninstallTarget = ref("");
 const uninstalling = ref(false);
 const busySkills = ref(new Set<string>());
 const lockingSkillName = ref("");
+const hubQuery = ref("");
+const hubResults = ref<HubSkill[]>([]);
+const hubFeatured = ref<HubSkill[]>([]);
+const hubSources = ref<SkillHubSource[]>([]);
+const hubSourcesLoading = ref(false);
+const hubSourcesError = ref("");
+const hubSearchLoading = ref(false);
+const hubSearchError = ref("");
+const selectedHubSkill = ref<HubSkill | null>(null);
+const hubPreviewContent = ref("");
+const hubPreviewLoading = ref(false);
+const hubPreviewError = ref("");
+const hubScan = ref<SkillScanResponse | null>(null);
+const hubScanLoading = ref(false);
+const hubScanError = ref("");
+const hubInstallingName = ref("");
+const updatingHub = ref(false);
 
 const categories = computed(() => extractSkillCategories(skills.value));
 const sources = computed(() => extractSkillSources(skills.value));
@@ -147,6 +165,129 @@ function clearFilters(): void {
   selectedStatus.value = "all";
   selectedCategory.value = null;
   sourceFilter.value = null;
+}
+
+async function setMode(next: "installed" | "hub"): Promise<void> {
+  mode.value = next;
+  if (next === "hub" && hubSources.value.length === 0 && hubFeatured.value.length === 0) {
+    await loadHubSources();
+  }
+}
+
+async function loadHubSources(): Promise<void> {
+  hubSourcesLoading.value = true;
+  hubSourcesError.value = "";
+  try {
+    const result = await props.service.getHubSources();
+    hubSources.value = result.sources;
+    hubFeatured.value = result.featured;
+  } catch (cause) {
+    hubSourcesError.value = cause instanceof Error ? cause.message : "Could not load skills hub sources";
+  } finally {
+    hubSourcesLoading.value = false;
+  }
+}
+
+async function searchHub(): Promise<void> {
+  const term = hubQuery.value.trim();
+  if (!term) {
+    hubResults.value = [];
+    hubSearchError.value = "";
+    return;
+  }
+  hubSearchLoading.value = true;
+  hubSearchError.value = "";
+  try {
+    const result = await props.service.searchHub(term);
+    hubResults.value = result.results;
+  } catch (cause) {
+    hubSearchError.value = cause instanceof Error ? cause.message : "Skills hub search failed";
+  } finally {
+    hubSearchLoading.value = false;
+  }
+}
+
+function clearHubSearch(): void {
+  hubQuery.value = "";
+  hubResults.value = [];
+  hubSearchError.value = "";
+}
+
+async function openHubSkill(skill: HubSkill): Promise<void> {
+  selectedHubSkill.value = skill;
+  hubPreviewContent.value = "";
+  hubPreviewError.value = "";
+  hubScan.value = null;
+  hubScanError.value = "";
+  if (!skill.identifier) return;
+  hubPreviewLoading.value = true;
+  try {
+    const preview = await props.service.previewHubSkill(skill.identifier);
+    if (selectedHubSkill.value?.identifier === skill.identifier) hubPreviewContent.value = preview.skill_md;
+  } catch (cause) {
+    hubPreviewError.value = cause instanceof Error ? cause.message : "Could not load skill preview";
+  } finally {
+    hubPreviewLoading.value = false;
+  }
+}
+
+async function scanSelectedHubSkill(): Promise<void> {
+  const identifier = selectedHubSkill.value?.identifier;
+  if (!identifier || hubScanLoading.value) return;
+  hubScanLoading.value = true;
+  hubScanError.value = "";
+  hubScan.value = null;
+  try {
+    hubScan.value = await props.service.scanHubSkill(identifier);
+  } catch (cause) {
+    hubScanError.value = cause instanceof Error ? cause.message : "Security scan failed";
+  } finally {
+    hubScanLoading.value = false;
+  }
+}
+
+async function installHubSkill(skill: HubSkill): Promise<void> {
+  if (hubInstallingName.value) return;
+  hubInstallingName.value = skill.name;
+  error.value = "";
+  try {
+    await props.service.installHubSkill(skill.name);
+    notice.value = `Installed ${skill.name}`;
+    await load();
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : `Failed to install ${skill.name}`;
+  } finally {
+    hubInstallingName.value = "";
+  }
+}
+
+async function updateSkillsFromHub(): Promise<void> {
+  if (updatingHub.value) return;
+  updatingHub.value = true;
+  error.value = "";
+  try {
+    await props.service.updateSkillsFromHub();
+    notice.value = "Skills hub update requested";
+    await load();
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Failed to update skills from Hub";
+  } finally {
+    updatingHub.value = false;
+  }
+}
+
+function closeHubSkill(): void {
+  selectedHubSkill.value = null;
+  hubPreviewContent.value = "";
+  hubScan.value = null;
+  hubScanError.value = "";
+}
+
+function scanTone(value: string | null | undefined): string {
+  if (value === "safe" || value === "allow") return "success";
+  if (value === "dangerous" || value === "block") return "error";
+  if (value === "warning" || value === "ask") return "warning";
+  return "neutral";
 }
 
 onMounted(() => { void load(); });
