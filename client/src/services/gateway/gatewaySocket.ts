@@ -6,6 +6,24 @@ import { ServerEndpoint } from "../network/serverEndpoint";
 export type GatewayConnectionStatus = "disconnected" | "connecting" | "open" | "ready" | "closed" | "error";
 export type WebSocketFactory = (url: string) => WebSocket;
 
+export interface GatewayCapabilities {
+  sessionAuthority: boolean;
+  declinesNotShown: boolean;
+  canonicalClarifyBatch: boolean;
+  clientActivity: boolean;
+}
+
+const EMPTY_GATEWAY_CAPABILITIES: GatewayCapabilities = {
+  sessionAuthority: false,
+  declinesNotShown: false,
+  canonicalClarifyBatch: false,
+  clientActivity: false
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 interface PendingRequest {
   method: MobileGatewayMethod;
   params: Record<string, unknown>;
@@ -40,6 +58,7 @@ export class HermesGatewaySocket {
   private readonly socketFactory: WebSocketFactory;
 
   status: GatewayConnectionStatus = "disconnected";
+  capabilities: GatewayCapabilities = { ...EMPTY_GATEWAY_CAPABILITIES };
   onStatus?: (status: GatewayConnectionStatus) => void;
   onFrame?: (frame: IncomingGatewayFrame) => void;
   onEvent?: (event: ParsedGatewayEvent) => void;
@@ -60,6 +79,7 @@ export class HermesGatewaySocket {
 
     const url = endpoint.webSocketUrl(authParameter, credential);
     this.gatewayReadyAnnounced = false;
+    this.capabilities = { ...EMPTY_GATEWAY_CAPABILITIES };
     this.setStatus("connecting");
 
     return new Promise<void>((resolve, reject) => {
@@ -206,11 +226,24 @@ export class HermesGatewaySocket {
       !this.gatewayReadyAnnounced
     ) {
       this.gatewayReadyAnnounced = true;
+      const readyEvent = parseGatewayEvent(frame.params);
+      this.capabilities = {
+        ...this.capabilities,
+        sessionAuthority: readyEvent?.payload?.session_authority === true
+      };
       this.setStatus("ready");
       // Do not advertise server-request handling until the corresponding approval,
       // secret, sudo and connection-request workflows have been ported.
-      void this.sendRpc(mobileGatewayMethods.CLIENT_CAPABILITIES, {
+      void this.sendRpc<unknown>(mobileGatewayMethods.CLIENT_CAPABILITIES, {
         client: { name: "hermes-web", version: "0.1.0", kind: "webapp" }
+      }).then((result) => {
+        const advertised = isRecord(result) ? result : {};
+        this.capabilities = {
+          ...this.capabilities,
+          declinesNotShown: advertised.declines_not_shown === true,
+          canonicalClarifyBatch: advertised.canonical_clarify_batch === true,
+          clientActivity: advertised.client_activity === true
+        };
       }).catch(() => undefined);
     }
 
