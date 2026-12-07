@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   mergeModelInfoCapabilities, normalizeAuxiliaryModels, normalizeModelAssignment,
-  normalizeModelOptions, normalizeModelInfo, normalizeMoaConfig
+  normalizeModelOptions, normalizeModelInfo, normalizeMoaConfig, serializeMoaConfig
 } from "./models.js";
 
 describe("model catalog normalization", () => {
@@ -49,5 +49,7 @@ describe("model catalog normalization", () => {
     expect(result.active_preset).toBe("balanced");
     expect(result.presets["balanced"]!.reference_models[0]!.provider).toBe("openai");
     expect(result.reference_temperature).toBeNull();
+    expect(serializeMoaConfig(normalizeMoaConfig({}))).toEqual({});
+    expect(serializeMoaConfig(result)).toMatchObject({ default_preset: "balanced", active_preset: "balanced", presets: { balanced: { reference_models: [{ provider: "openai", model: "gpt-4.1" }], aggregator: { provider: "openai", model: "gpt-4.1" } } } });
   });
 });
