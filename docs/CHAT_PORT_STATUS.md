@@ -37,7 +37,7 @@ The upstream `ui/chat/` package contains 189 Kotlin source files. The 8,899-line
 - Text prompts can be sent after the gateway reaches `ready`.
 - The active turn can be interrupted using `session.interrupt` with the runtime `session_id`; the UI waits for the terminal event rather than assuming the turn has already stopped.
 - A prompt can be submitted with `queued: true` while the server reports an active turn, matching the upstream queue flag.
-- Basic `message.start`, `message.delta`, `message.token`, `message.interim`, thinking/reasoning, tool start/progress/complete and terminal message events are displayed.
+- Basic `message.start`, `message.delta`, `message.token`, `message.interim`, thinking/reasoning, tool start/progress/complete, transient `tool.output_risk` metadata (stable ID first, running before completed, legacy name fallback), and terminal message events are displayed.
 - The existing `StreamSegmentGate` is used for stamped delta overlap, duplicate and gap handling.
 - `ChatSendStore` has a browser port backed by origin-scoped IndexedDB, with a memory-only fallback where IndexedDB is unavailable.
 - Prompt receipts are persisted before sending, moved to ACCEPTED/REJECTED/UNKNOWN based on the RPC result, and reconciled only by exact `user_row_id` or `display_metadata.submission_id` matches in REST history.
@@ -50,7 +50,7 @@ The upstream `ui/chat/` package contains 189 Kotlin source files. The 8,899-line
 ## Known gaps — do not mark Chat VERIFIED
 
 1. Draft-session model/profile settings and project/CWD staging are not implemented; the basic immediate session-create path and GUI-source fallback are implemented.
-2. The full `ChatWsEventReducer` has not been ported. Reply failures, interrupt sentinels, retained failures, sealed reasoning, usage snapshots, tool-risk metadata, clarify/approval flows, subagents, reactions, todos, background completions and many other events are incomplete.
+2. The full `ChatWsEventReducer` has not been ported. Reply failures, interrupt sentinels, retained failures, sealed reasoning, usage snapshots, clarify/approval flows, subagents, reactions, todos, background completions and many other events are incomplete. The transient tool-output-risk matching/display slice is implemented and unit-tested.
 3. `ReplayTracker` and per-session sequence replay are not wired into the web chat lifecycle. A disconnect can therefore require a manual transcript refresh.
 4. The browser now persists send receipts, reconciles exact row/submission IDs, and exposes source-aligned acknowledgement, exact-snapshot removal, and known-receipt discard actions. Manual retry is now available for text-only receipts while the runtime session is idle; UNKNOWN/ACCEPTED retries require an explicit duplicate-risk confirmation. Once a user promotes a receipt, the web implementation drains promoted text receipts in FIFO order, one RPC at a time, and resumes the queue after terminal events. It never retries UNKNOWN receipts automatically. Busy-turn interrupt/replacement semantics, reservation/race fences, attachment retry, full released-ordering coordination, and all Android durable-alias reconciliation behavior remain incomplete. An unacknowledged UNKNOWN receipt blocks ordinary sends; acknowledgement only records the user's decision and is not delivery proof.
 5. Image/file attachment staging, gateway-visible upload paths, image bytes, voice input and file attachments are not implemented in the composer.
