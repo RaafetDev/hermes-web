@@ -278,3 +278,13 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | `data/model/Skill.kt` and related skill DTOs | Installed skill, Hub, scan, content and lock payloads | `shared/src/types/skills.ts` | IMPLEMENTED; normalizer tests |
 | Skill endpoints in `data/remote/HermesApiService.kt` | Skills actions, Hub search/install/update and content APIs | `client/src/services/skills/skillsService.ts` | IMPLEMENTED; exact route/body/profile tests |
 | `data/local/SwrCache.kt` | DataScope-keyed stale-while-revalidate cache | `client/src/services/skills/skillsService.ts` | PARTIAL; five-minute cache is scoped to the authenticated profile service instance |
+
+## Plugins and memory providers
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `ui/plugins/PluginsScreen.kt`, `PluginsViewModel.kt` | Installed/catalog tabs, plugin lifecycle, update consent, update-all, provider selection and UI state | `client/src/features/plugins/PluginsView.vue` | PARTIAL; workflows ported, memory-provider detail navigation and visual parity pending |
+| `ui/plugins/components/CatalogPluginsView.kt`, `PluginDetailDialog.kt` | Catalog discovery, plugin settings, server diagnostics and dynamic setting fields | `client/src/features/plugins/PluginsView.vue` | IMPLEMENTED; responsive web modal composition |
+| `data/model/PluginInfo.kt`, `data/ws/PluginManageModels.kt` | Plugin metadata, catalog, settings schema, diagnostics and gateway result DTOs | `shared/src/types/plugins.ts` | IMPLEMENTED; normalization tests |
+| `data/ws/PluginManageRepository.kt`, `PluginRemovalRepository.kt`, `PluginsManageParams.kt` | Canonical `plugins.manage` gateway actions | `client/src/services/plugins/pluginsService.ts` | IMPLEMENTED; RPC parameter tests |
+| Plugin endpoints in `data/remote/HermesApiService.kt` | Install/update/enable/disable, visibility, catalog, provider and env operations | `client/src/services/plugins/pluginsService.ts` | IMPLEMENTED; REST path/body/profile tests |
