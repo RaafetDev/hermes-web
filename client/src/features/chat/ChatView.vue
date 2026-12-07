@@ -157,7 +157,9 @@ async function refreshTranscript(clearLive = false): Promise<void> {
       }
     }
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Could not refresh the transcript.";
+    if (requestGeneration === transcriptRequestGeneration && selectedSessionId.value === sessionId) {
+      error.value = cause instanceof Error ? cause.message : "Could not refresh the transcript.";
+    }
   } finally {
     if (requestGeneration === transcriptRequestGeneration) transcriptLoading.value = false;
   }
