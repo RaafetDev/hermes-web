@@ -122,3 +122,15 @@ test("maps achievements models, icon rules and UI to their web counterparts", ()
     "shared/src/types/achievements.ts"
   );
 });
+
+
+test("maps log response models and logs UI to their web counterparts", () => {
+  assert.equal(
+    mapUpstreamPath("app/src/main/java/com/m57/hermescontrol/data/model/LogResponse.kt"),
+    "shared/src/types/logs.ts"
+  );
+  assert.equal(
+    mapUpstreamPath("app/src/main/java/com/m57/hermescontrol/ui/logs/LogsScreen.kt"),
+    "client/src/features/logs/"
+  );
+});
