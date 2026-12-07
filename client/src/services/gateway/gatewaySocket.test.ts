@@ -233,3 +233,36 @@ describe("HermesGatewaySocket", () => {
   });
 
 });
+
+describe("WebSocket profile scoping", () => {
+  it("injects active profile into profile-scoped RPC params", async () => {
+    let fake!: FakeWebSocket;
+    const client = new HermesGatewaySocket((url) => { fake = new FakeWebSocket(url); return fake as unknown as WebSocket; });
+    const opening = client.connect(ServerEndpoint.parse("https://dashboard.test/"), "token", "token-value", "work");
+    fake.open();
+    await opening;
+    const pending = client.sendRpc("session.list");
+    const request = JSON.parse(fake.sent[0]!);
+    expect(request.params).toEqual({ profile: "work" });
+    fake.receive({ id: request.id, result: [] });
+    await expect(pending).resolves.toEqual([]);
+  });
+
+  it("does not decorate global RPCs or override explicit profile", async () => {
+    let fake!: FakeWebSocket;
+    const client = new HermesGatewaySocket((url) => { fake = new FakeWebSocket(url); return fake as unknown as WebSocket; });
+    const opening = client.connect(ServerEndpoint.parse("https://dashboard.test/"), "token", "token-value", "work");
+    fake.open();
+    await opening;
+    const globalPending = client.sendRpc("gateway.ping", { nonce: "n" });
+    const globalRequest = JSON.parse(fake.sent[0]!);
+    expect(globalRequest.params).toEqual({ nonce: "n" });
+    fake.receive({ id: globalRequest.id, result: { ok: true } });
+    await globalPending;
+    const explicitPending = client.sendRpc("session.list", { profile: "archive" });
+    const explicitRequest = JSON.parse(fake.sent[1]!);
+    expect(explicitRequest.params).toEqual({ profile: "archive" });
+    fake.receive({ id: explicitRequest.id, result: [] });
+    await explicitPending;
+  });
+});

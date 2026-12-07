@@ -34,14 +34,7 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `client/src/features/auth/authService.ts` | `ui/authlogin/GatewayAuth.kt`, `AuthProviders.kt`, `AuthLoginViewModel.kt`, `data/remote/NativeLogin.kt` | Status/provider probe, token extraction, token validation, password login and WS-ticket minting | Unit tests; browser PKCE intentionally blocked |
 | `client/src/App.vue` | `ui/authlogin/*`, `theme/*` | Dashboard endpoint/auth-mode form and theme settings | CI typecheck/build; browser integration test pending |
 
-| `client/src/services/gateway/gatewaySocket.ts` | `data/ws/WsTransport.kt`, `HermesWsClient.kt`, `EventParser.kt`, `RpcChannel.kt` | Direct browser WebSocket, JSON-RPC correlation, 120-second RPC timeout, `gateway.ready` session-authority detection, `client.capabilities` parsing and same-ID `session.create` desktop-to-GUI source fallback | Unit tests; reconnect/replay intentionally pending |
-| `client/src/features/chat/chatService.ts` | `data/ws/contract/SessionPrompt.kt`, `data/ws/contract/SessionControl.kt`, `data/ws/WsTransport.kt`, `data/ws/HermesWsClient.kt` | Source-aligned `prompt.submit` and `session.interrupt` RPC payloads, optional queued flag, gateway-visible image references and submission ID; no retry or optimistic delivery claim | Unit tests cover wire shape and invalid inputs; full chat workflow remains incomplete |
-| `client/src/features/chat/ChatView.vue` | `ui/chat/ChatScreen.kt`, `ui/chat/ChatViewModel.kt`, `data/ws/contract/SessionMisc.kt`, `data/ws/contract/SessionPrompt.kt`, `data/ws/contract/SessionControl.kt`, `data/ws/EventParser.kt`, `data/ws/StreamSegmentGate.kt` | Create/resume sessions (`omit_messages=true` when REST transcript hydration follows), submit text prompts, queue a prompt with `queued=true`, interrupt active turns and display basic live message/tool events | CI typecheck/build; live dashboard integration not yet verified; event reducer, replay, durable send receipts and attachment flows remain incomplete |
-| `client/src/features/chat/streamingBuffer.ts` | `ui/chat/StreamingBuffer.kt`, `ui/chat/ChatStreamingController.kt` | 33 ms throttled cumulative token/thinking/reasoning buffers with synchronous transition flush and clear semantics | Unit tests cover immediate, trailing, override, cumulative and clear behavior |
-| `client/src/features/chat/pendingSendStore.ts` | `ui/chat/ChatSendStore.kt`, `data/model/Attachment.kt`, `data/model/BusySendMode.kt` | IndexedDB-backed pending-send receipts, process-restart migration, attachment quarantine, exact row/submission-ID reconciliation and explicit recovery-state predicates | Unit tests cover store lifecycle and identity reconciliation; retry/drain and attachment restoration UI remain incomplete |
-| `client/src/features/chat/slashCommands.ts` | `ui/chat/SlashCommandDispatcher.kt` | Local turn/session routing, `/queue` management disambiguation, generic slash dispatch, and explicit blocking of commands that require dedicated handlers | Vitest covers all supported routes and prevents `/model`/`/fork`/`/update` etc. from being misrouted |
-| `client/src/services/sessions/sessionService.ts` | `ui/chat/ChatAttachmentStager.kt`, `data/remote/HermesApiService.kt` | Large-image HTTP staging, large-file managed-files multipart staging, safe filename segments and temporary-directory cleanup | `chatAttachmentUpload.test.ts` verifies image-upload, upload-stream multipart fields, sanitization and DELETE cleanup contracts |
-| `client/src/features/chat/ChatView.vue` | `ui/chat/ChatAttachmentsDelegate.kt`, `ChatViewModel.prepareAttachment` / `dispatchPrompt` | Browser file picker, inline `image.attach_bytes` / `file.attach`, staged `image.attach` / `file.attach`, and authority image refs on `prompt.submit` | `chatService.test.ts` covers attachment-only prompt validation; live Dashboard upload not yet verified |
+| `client/src/services/gateway/gatewaySocket.ts` | `data/ws/WsTransport.kt`, `HermesWsClient.kt`, `EventParser.kt` | Direct browser WebSocket, JSON-RPC correlation, 120-second RPC timeout and gateway.ready identity hello | Unit tests; reconnect/replay intentionally pending |
 
 | `shared/src/schemas/gateway.openrpc.json` | `app/src/test/resources/gateway-contract/openrpc.json` | Exact pinned OpenRPC 1.3.2 gateway contract (265 methods, 926 schemas) | Vendored; contract count check |
 | `docs/REST_API_REFERENCE.md` | `HermesApiService.kt`, `KanbanApiService.kt` | 219 REST method annotations and Kotlin signatures with upstream line links | Extracted index; request DTO behavior review remains |
@@ -51,9 +44,113 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `data/session/SessionMutationFence.kt` | Snapshot revision/generation fence | `client/src/services/sessions/sessionService.ts` | Revision required; generation optional; writes fail closed if revision is missing |
 
 
-## Verified icon source mapping
+## Cron jobs module mapping
 
-| Upstream source | Web equivalent | Port status | Evidence |
+| Upstream source | Web equivalent | Port status | Notes |
 |---|---|---|---|
-| `ui/common/NeurologyIcon.kt` | `client/src/icons/neurology.ts`, `client/src/components/HermesNeurologyIcon.vue` | IMPLEMENTED; exact path-data, viewport and translation preserved | `client/src/icons/neurology.test.ts` |
-| `res/drawable/ic_launcher_background.xml`, `ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml`, `mipmap-anydpi-v26/ic_launcher.xml` | `client/public/hermes-icon.svg`, `client/index.html`, `client/src/App.vue` | IMPLEMENTED; adaptive launcher geometry and colors ported | PR #9 source diff; visual verification remains pending |
+| `ui/cron/CronJobsScreen.kt` | `client/src/features/cron/CronJobsView.vue` | IMPLEMENTATION_IN_PROGRESS | List, empty/loading/error states, status badges, details, editor and server-backed actions; component visual regression pending |
+| `ui/cron/CronJobsViewModel.kt` | `client/src/features/cron/CronJobsView.vue`, `client/src/features/cron/CronJobEditor.vue`, `client/src/services/cron/cronService.ts` | PARTIAL | Load, CRUD, pause/resume, trigger, stop/cancel, blueprint workflow and monitor rollback; profile-scope SWR/event refresh and background notifications remain |
+| `ui/cron/CronJobDisplayState.kt` | `shared/src/types/cron.ts` | IMPLEMENTED; unit-tested | Exact active/completed/error mapping and unknown-state fallback to paused |
+| `data/model/CronJob.kt`, `CronJobRequests.kt`, `CronBlueprint.kt` | `shared/src/types/cron.ts` | IMPLEMENTED; contract tests | DTO fields and request envelopes mapped from kotlinx.serialization source |
+| `data/remote/HermesApiService.kt` cron declarations | `client/src/services/cron/cronService.ts` | IMPLEMENTED; endpoint tests | Exact REST paths, verbs, profile query and JSON request envelope |
+
+
+## Cron editor and schedule formatter mapping
+
+| Upstream source | Web equivalent | Port status | Evidence / remaining |
+|---|---|---|---|
+| `ui/cron/CronJobsScreen.kt` (`CronJobEditorDialog`, `BlueprintSlotField`, `DeliverField`, `MonitorModeSection`) | `client/src/features/cron/CronJobEditor.vue` | IMPLEMENTATION_IN_PROGRESS | Create/edit form, blueprint slots, delivery targets, no-agent/monitor mutual exclusion, run continuity, validation and save rollback; component-level UI tests and visual comparison pending |
+| `ui/cron/CronJobsViewModel.kt` (`saveEditor`, `createNewJobWithMonitor`, `mapCronSaveError`) | `client/src/features/cron/CronJobEditor.vue`, `client/src/services/cron/cronService.ts` | PARTIAL | Source payload shape and monitor follow-up update/rollback ported; profile scope/cache and event invalidation pending |
+| `util/CronExpressionFormatter.kt` | `client/src/features/cron/cronExpression.ts` | IMPLEMENTED; unit-tested | Parser and human-readable output behavior ported; source test cases copied into `cronExpression.test.ts` |
+
+
+## Webhooks module mapping
+
+| Upstream source | Web equivalent | Port status | Notes |
+|---|---|---|---|
+| `ui/webhooks/WebhooksScreen.kt` | `client/src/features/webhooks/WebhooksView.vue` | IMPLEMENTATION_IN_PROGRESS | Global status, search, subscription cards, detail, create and delete dialogs, per-subscription toggle; visual regression pending |
+| `ui/webhooks/WebhooksViewModel.kt` | `client/src/features/webhooks/WebhooksView.vue` | PARTIAL | Profile-fenced global toggle, cache partition by profile, create/toggle/delete and reload; profile context currently defaults to Android's `default` because web profile picker is not ported |
+| `data/model/Webhook.kt`, `MessagingPlatform.kt` | `shared/src/types/webhooks.ts` | IMPLEMENTED; type and request contract tests | Subscription DTO, create/delete/toggle DTOs and profile-aware platform update response |
+| `data/remote/HermesApiService.kt` webhook declarations | `client/src/services/webhooks/webhookService.ts` | IMPLEMENTED; endpoint tests | Exact GET/POST/PUT/DELETE paths and request payloads; global toggle deliberately uses configurePlatform rather than legacy enable endpoint |
+
+
+## Profiles and profile-scope mapping
+
+| Upstream source | Web equivalent | Port status | Notes |
+|---|---|---|---|
+| `ui/profiles/ProfilesScreen.kt`, `ProfilesViewModel.kt` | `client/src/features/profiles/ProfilesView.vue` | IMPLEMENTATION_IN_PROGRESS | Profile list, create/clone, rename/delete, description/model/soul edit, auto-description and setup command; five-step builder, profile locks and remote bot metadata editor pending |
+| `data/model/Profile.kt` | `shared/src/types/profiles.ts` | IMPLEMENTED; helper tests | Profile DTOs, Hermes bot metadata, effective title/description, hidden state and exact name validation |
+| `data/session/ProfileSwitchCoordinator.kt`, `data/local/AuthManager.kt` | `client/src/App.vue` | PARTIAL | Active profile stored locally and switch re-dials the gateway; connection DataScope generation fencing and cross-view refresh orchestration pending |
+| `data/remote/ProfileScopeInterceptor.kt` | `client/src/services/http/profileScope.ts`, `client/src/services/http/httpClient.ts` | IMPLEMENTED; allowlist tests | Exact REST prefixes/exact paths and explicit query override behavior ported |
+| `data/ws/WsProfileParams.kt`, `data/ws/WsMethods.kt` | `shared/src/gateway/profileScope.ts`, `client/src/services/gateway/gatewaySocket.ts` | IMPLEMENTED; method allowlist tests | Exact profile-scoped RPC allowlist; only allowlisted methods receive active profile, explicit profile wins |
+| `data/remote/HermesApiService.kt` profile methods | `client/src/services/profiles/profileService.ts` | IMPLEMENTED; endpoint tests | Profile CRUD basics, soul/model/description updates, auto-description and setup command |
+
+
+## Analytics module mapping
+
+| Upstream source | Web equivalent | Port status | Notes |
+|---|---|---|---|
+| `ui/analytics/AnalyticsScreen.kt`, `AnalyticsViewModel.kt` | `client/src/features/analytics/AnalyticsView.vue` | IMPLEMENTATION_IN_PROGRESS | Overview, Models, Skills and Tools tabs; 7/30/90-day selection, per-section stale cache and independent refresh; Android visual regression pending |
+| `data/model/AnalyticsResponses.kt` | `shared/src/types/analytics.ts` | IMPLEMENTED; typed DTOs | Usage, daily, model, auxiliary, skills, tools and detailed model capability response schemas |
+| `data/model/AnalyticsSummary.kt` | `shared/src/types/analytics.ts` | IMPLEMENTED; source-parity tests | Distinct valid active days, calendar gap fill bounded to 365 days, positive-only estimated/actual cost, input/output-only token total |
+| `data/remote/HermesApiService.kt` analytics methods | `client/src/services/analytics/analyticsService.ts` | IMPLEMENTED; endpoint tests | GET usage and model analytics with selected days; active profile query injected by the exact REST scope allowlist |
+
+
+## Achievements module mapping
+
+| Upstream source | Web equivalent | Port status | Notes |
+|---|---|---|---|
+| `ui/achievements/AchievementsScreen.kt`, `AchievementsViewModel.kt` | `client/src/features/achievements/AchievementsView.vue` | IMPLEMENTATION_IN_PROGRESS | Stats, filters, search, recent unlocks, rescan/reset, scan polling and expandable criteria; Android visual regression pending |
+| `ui/achievements/AchievementIcon.kt` | `shared/src/types/achievements.ts` | IMPLEMENTED; mapping tests | Exact mobile Lucide-name-to-emoji mapping is retained because Android itself renders these achievement icons as emoji |
+| `data/model/Achievement.kt` | `shared/src/types/achievements.ts` | IMPLEMENTED; normalization tests | Achievements, recent unlocks, scan metadata and Kotlin default values |
+| Achievement methods in `data/remote/HermesApiService.kt` | `client/src/services/achievements/achievementsService.ts` | IMPLEMENTED; endpoint tests | Plugin achievements, scan status, rescan, reset-state and recent-unlocks endpoints |
+
+
+## Logs module mapping
+
+| Upstream source | Web equivalent | Port status | Notes |
+|---|---|---|---|
+| `ui/logs/LogsScreen.kt`, `LogsViewModel.kt` | `client/src/features/logs/LogsView.vue` | IMPLEMENTATION_IN_PROGRESS | Desktop-mirror filters, local search, 5-second visible-page polling, per-filter SWR cache, pause/resume auto-scroll, jump-to-bottom and share/export; Android visual parity pending |
+| `data/model/LogResponse.kt` | `shared/src/types/logs.ts` | IMPLEMENTED; fallback tests | Supports `lines` and legacy `logs` response fields with Kotlin null fallback semantics |
+| `getLogs` in `data/remote/HermesApiService.kt` | `client/src/services/logs/logsService.ts` | IMPLEMENTED; endpoint tests | GET `/api/logs` with file/lines/level/component and profile query injected by the REST allowlist |
+
+
+## Pairing module mapping
+
+| Upstream source | Web equivalent | Port status | Notes |
+|---|---|---|---|
+| `ui/pairing/PairingScreen.kt`, `PairingViewModel.kt` | `client/src/features/pairing/PairingView.vue` | IMPLEMENTATION_IN_PROGRESS | Pending/approved sections, approve/revoke/clear actions, action state and gateway change-event refresh; Android visual comparison pending |
+| `data/model/Pairing.kt` | `shared/src/types/pairing.ts` | IMPLEMENTED; normalization tests | Pairing request/response DTOs, stable item keys and age formatting |
+| `ChangeEvents.PAIRING` and pairing methods in `data/remote/HermesApiService.kt` | `client/src/services/pairing/pairingService.ts`, `client/src/App.vue` | IMPLEMENTED; endpoint/event tests | GET pairing, POST approve/revoke/clear-pending; `pairing.changed` silently refreshes the screen |
+
+## Environment keys module mapping
+
+| Upstream source | Web equivalent | Port status | Notes |
+|---|---|---|---|
+| `ui/keys/KeysScreen.kt` | `client/src/features/keys/KeysView.vue` | IMPLEMENTATION_IN_PROGRESS | Categorized key cards, search/category filters, reveal/hide/copy, add/edit/delete dialogs and restart-required banner; visual comparison pending |
+| `ui/keys/KeysViewModel.kt` | `client/src/features/keys/KeysView.vue`, `client/src/services/keys/keysService.ts` | PARTIAL | SWR snapshot, category order, mutations and restart flow ported; full Android DataScope fencing pending |
+| `data/model/EnvVarConfig.kt` | `shared/src/types/envVars.ts` | IMPLEMENTED; normalization tests | is_set, redacted_value, description, url, category and is_password wire fields |
+| Environment-key methods in `data/remote/HermesApiService.kt` | `client/src/services/keys/keysService.ts` | IMPLEMENTED; endpoint tests | GET/PUT/DELETE `/api/env`, POST `/api/env/reveal`, POST `/api/gateway/restart`; active profile is injected only by the upstream route allowlist |
+## Billing and subscription module mapping
+
+| Upstream source | Web equivalent | Port status | Notes |
+|---|---|---|---|
+| `ui/billing/BillingScreen.kt` | `client/src/features/billing/BillingView.vue` | IMPLEMENTATION_IN_PROGRESS | Current plan, logged-out/free state, paid-plan cancellation, plan/top-up usage bars and unknown-method state; visual regression pending |
+| `ui/billing/BillingViewModel.kt` | `client/src/features/billing/BillingView.vue`, `client/src/services/billing/billingService.ts` | PARTIAL | Concurrent state/usage loading and cancellation workflow; preview/resume/upgrade RPC methods available but not shown by the pinned screen UI |
+| `ui/billing/BillingPlanFormat.kt` | `shared/src/types/billing.ts` | IMPLEMENTED; helper tests | Opaque tier ID paid-plan detection, catalog price fallback and localized ISO cycle-end date |
+| `data/model/BillingModels.kt` | `shared/src/types/billing.ts` | IMPLEMENTED; DTO normalization tests | Subscription state, current plan, tiers, usage bars and mutation result shapes |
+| `data/ws/BillingRepository.kt`, `data/ws/contract/BillingVault.kt`, `data/ws/WsMethods.kt` | `client/src/services/billing/billingService.ts`, `shared/src/gateway/methods.ts` | IMPLEMENTED; RPC contract tests | Exact `subscription.state`, `usage.bars`, `subscription.preview`, `subscription.change`, `subscription.resume`, `subscription.upgrade`; legacy `credits.view` is excluded |
+## OAuth providers module mapping
+
+| Upstream source | Web equivalent | Port status | Notes |
+|---|---|---|---|
+| `ui/providers/ProvidersScreen.kt` | `client/src/features/providers/ProvidersView.vue` | IMPLEMENTATION_IN_PROGRESS | Connected/not-connected/external provider cards, PKCE dialog, device-code dialog, CLI instructions and disconnect; visual regression pending |
+| `ui/providers/ProvidersViewModel.kt` | `client/src/features/providers/ProvidersView.vue`, `client/src/services/providers/providersService.ts` | PARTIAL | SWR catalog, flow phase state, PKCE submit, device polling, cancellation and success refresh |
+| `data/model/OAuthProvider.kt` | `shared/src/types/oauthProviders.ts` | IMPLEMENTED; normalization tests | Includes lenient number/string timestamp decoding and defaults for missing status fields |
+| OAuth endpoints in `data/remote/HermesApiService.kt` | `client/src/services/providers/providersService.ts` | IMPLEMENTED; REST contract tests | GET catalog; DELETE disconnect; POST start/submit; GET poll; DELETE session cancel; all routes profile-scoped by exact REST allowlist |
+
+## Attachment transport mapping
+
+| `client/src/features/chat/ChatView.vue` | `ui/chat/ChatScreen.kt`, `ui/chat/ChatViewModel.kt`, `data/ws/contract/SessionMisc.kt`, `data/ws/contract/SessionPrompt.kt`, `data/ws/contract/SessionControl.kt`, `data/ws/EventParser.kt`, `data/ws/StreamSegmentGate.kt` | Create/resume sessions (`omit_messages=true` when REST transcript hydration follows), submit text prompts, queue a prompt with `queued=true`, interrupt active turns and display basic live message/tool events | CI typecheck/build; live dashboard integration not yet verified; event reducer, replay, durable send receipts and attachment flows remain incomplete |
+| `client/src/services/sessions/sessionService.ts` | `ui/chat/ChatAttachmentStager.kt`, `data/remote/HermesApiService.kt` | Large-image HTTP staging, large-file managed-files multipart staging, safe filename segments and temporary-directory cleanup | `chatAttachmentUpload.test.ts` verifies image-upload, upload-stream multipart fields, sanitization and DELETE cleanup contracts |
+| `client/src/features/chat/ChatView.vue` | `ui/chat/ChatAttachmentsDelegate.kt`, `ChatViewModel.prepareAttachment` / `dispatchPrompt` | Browser file picker, inline `image.attach_bytes` / `file.attach`, staged `image.attach` / `file.attach`, and authority image refs on `prompt.submit` | `chatService.test.ts` covers attachment-only prompt validation; live Dashboard upload not yet verified |

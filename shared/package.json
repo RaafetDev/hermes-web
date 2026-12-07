@@ -8,6 +8,10 @@
       "types": "./src/gateway/methods.ts",
       "import": "./dist/gateway/methods.js"
     },
+    "./gateway/profileScope": {
+      "types": "./src/gateway/profileScope.ts",
+      "import": "./dist/gateway/profileScope.js"
+    },
     "./gateway/jsonRpc": {
       "types": "./src/gateway/jsonRpc.ts",
       "import": "./dist/gateway/jsonRpc.js"

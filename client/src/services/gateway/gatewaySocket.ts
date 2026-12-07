@@ -2,6 +2,7 @@ import { mobileGatewayMethods, type MobileGatewayMethod } from "./methods";
 import { parseGatewayEvent, type ParsedGatewayEvent } from "./eventParser.js";
 import { classifyGatewayFrame, createJsonRpcRequest, type IncomingGatewayFrame, type JsonRpcError } from "./jsonRpc";
 import { ServerEndpoint } from "../network/serverEndpoint";
+import { decorateGatewayProfileParams } from "@hermes-web/shared/gateway/profileScope";
 
 export type GatewayConnectionStatus = "disconnected" | "connecting" | "open" | "ready" | "closed" | "error";
 export type WebSocketFactory = (url: string) => WebSocket;
@@ -55,6 +56,7 @@ export class HermesGatewaySocket {
   private gatewayReadyAnnounced = false;
   /** Upstream RpcChannel caches the GUI source fallback for the current gateway host. */
   private guiCreateSourceRequired = false;
+  private activeProfile: string | null = null;
   private readonly socketFactory: WebSocketFactory;
 
   status: GatewayConnectionStatus = "disconnected";
@@ -70,7 +72,8 @@ export class HermesGatewaySocket {
   connect(
     endpoint: ServerEndpoint,
     authParameter: "token" | "ticket",
-    credential: string
+    credential: string,
+    profile?: string | null
   ): Promise<void> {
     if (this.socket && this.socket.readyState !== WebSocket.CLOSED) {
       return Promise.reject(new Error("Gateway socket is already active"));
@@ -78,6 +81,7 @@ export class HermesGatewaySocket {
     if (!credential) return Promise.reject(new TypeError("Gateway credential is required"));
 
     const url = endpoint.webSocketUrl(authParameter, credential);
+    this.activeProfile = profile?.trim() || null;
     this.gatewayReadyAnnounced = false;
     this.capabilities = { ...EMPTY_GATEWAY_CAPABILITIES };
     this.setStatus("connecting");
@@ -136,10 +140,11 @@ export class HermesGatewaySocket {
     }
 
     const id = this.createRequestId();
-    const wireParams = method === mobileGatewayMethods.SESSION_CREATE &&
+    const sourceParams = method === mobileGatewayMethods.SESSION_CREATE &&
       params.source === "desktop" && this.guiCreateSourceRequired
       ? { ...params, source: "gui" }
       : params;
+    const wireParams = decorateGatewayProfileParams(method, sourceParams, this.activeProfile);
     const request = createJsonRpcRequest(id, method, wireParams);
 
     return new Promise<T>((resolve, reject) => {
