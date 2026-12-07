@@ -82,6 +82,9 @@ export function mapUpstreamPath(path: string): string {
       if (relative.startsWith("model/CronJob") || relative.startsWith("model/CronBlueprint")) {
         return "shared/src/types/cron.ts";
       }
+      if (relative === "model/Webhook.kt" || relative === "model/MessagingPlatform.kt") {
+        return "shared/src/types/webhooks.ts";
+      }
       const targets: Record<string, string> = {
         model: "shared/src/types/",
         ws: "shared/src/gateway/ + client/src/services/gateway/",
