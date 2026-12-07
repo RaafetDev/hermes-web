@@ -157,3 +157,18 @@ test("maps environment-key source models and UI to their web counterparts", () =
     "client/src/features/keys/"
   );
 });
+
+test("maps billing source models and UI to their web counterparts", () => {
+  assert.equal(
+    mapUpstreamPath("app/src/main/java/com/m57/hermescontrol/data/model/BillingModels.kt"),
+    "shared/src/types/billing.ts"
+  );
+  assert.equal(
+    mapUpstreamPath("app/src/main/java/com/m57/hermescontrol/data/ws/BillingRepository.kt"),
+    "client/src/services/billing/billingService.ts"
+  );
+  assert.equal(
+    mapUpstreamPath("app/src/main/java/com/m57/hermescontrol/ui/billing/BillingScreen.kt"),
+    "client/src/features/billing/"
+  );
+});
