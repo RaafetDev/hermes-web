@@ -9,6 +9,7 @@ const status = ref<SystemStatusResponse | null>(null);
 const portal = ref<PortalResponse | null>(null);
 const curator = ref<CuratorResponse | null>(null);
 const credentials = ref<CredentialPoolProvider[]>([]);
+const credentialsLoaded = ref(false);
 const checkpoints = ref<CheckpointsResponse | null>(null);
 const hooks = ref<HookResponse | null>(null);
 const credentialProvider = ref("openrouter");
@@ -81,7 +82,7 @@ async function load(): Promise<void> {
   if (statusResult.status === "fulfilled") status.value = statusResult.value;
   if (portalResult.status === "fulfilled") portal.value = portalResult.value;
   if (curatorResult.status === "fulfilled") curator.value = curatorResult.value;
-  if (credentialsResult.status === "fulfilled") credentials.value = credentialsResult.value.providers ?? [];
+  if (credentialsResult.status === "fulfilled") { credentials.value = credentialsResult.value.providers ?? []; credentialsLoaded.value = true; }
   if (checkpointsResult.status === "fulfilled") checkpoints.value = checkpointsResult.value;
   if (hooksResult.status === "fulfilled") hooks.value = hooksResult.value;
   const failures = [hostResult, statusResult, portalResult, curatorResult, credentialsResult, checkpointsResult, hooksResult].filter(result => result.status === "rejected");
@@ -368,7 +369,8 @@ onUnmounted(() => { disposed = true; requestGeneration++; });
               </div>
             </div>
           </div>
-          <p v-else class="muted">No credentials are configured in the pool.</p>
+          <p v-if="!credentialsLoaded" class="muted">Credential pool data is unavailable.</p>
+          <p v-else-if="!credentials.length" class="muted">No credentials are configured in the pool.</p>
         </div>
       </section>
 
