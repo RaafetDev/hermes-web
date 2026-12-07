@@ -34,6 +34,7 @@ The upstream `ui/chat/` package contains 189 Kotlin source files. The 8,899-line
 - Text prompts can be sent after the gateway reaches `ready`.
 - Basic `message.start`, `message.delta`, `message.token`, `message.interim`, thinking/reasoning, tool start/progress/complete and terminal message events are displayed.
 - The existing `StreamSegmentGate` is used for stamped delta overlap, duplicate and gap handling.
+- `client/src/features/chat/streamingBuffer.ts` ports the upstream 33 ms cumulative buffer behavior for token, thinking and reasoning streams, with dedicated deterministic unit tests.
 - On a terminal event, the view refreshes the REST transcript rather than claiming local persistence is equivalent to Android Room.
 
 ## Known gaps — do not mark Chat VERIFIED
@@ -48,7 +49,7 @@ The upstream `ui/chat/` package contains 189 Kotlin source files. The 8,899-line
 
 ## Next engineering steps
 
-1. Port and test the pure `ChatStreamingController` / `StreamingBuffer` behavior with deterministic fake timers.
+1. Port the remaining `ChatStreamingController` lifecycle and transition behavior around the now-ported `StreamingBuffer`.
 2. Port `ChatWsEventReducer` in bounded event groups, using the upstream reducer tests as behavioral fixtures.
 3. Add replay/sequence reconciliation using `session.events.since` and the existing gateway transport.
 4. Port the pending-send receipt model and reconciliation rules before adding automatic retries or queue promotion.
