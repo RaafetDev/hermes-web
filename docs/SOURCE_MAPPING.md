@@ -197,3 +197,11 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 
 | `ui/system/SystemViewModel.kt` (`applyUpdate`, `onActionFinished`, `fetchUpdateReceiptLines`), `ui/system/UpdateReceiptFormatting.kt`, `data/model/UpdateReceiptResponse.kt` | `client/src/features/system/SystemView.vue`, `client/src/services/system/systemService.ts`, `shared/src/types/system.ts` | PARTIAL | Confirmed update trigger, shared action log polling, durable receipt fetch and source-equivalent summary lines; Android visual regression pending. |
 | `data/remote/HermesApiService.kt` (`updateHermes`, `getUpdateReceipt`) | `client/src/services/system/systemService.ts` | IMPLEMENTED; REST contract tests | POST `api/hermes/update`; GET `api/hermes/update/receipt`; no profile query is added by the upstream allowlist. |
+
+## Local models
+
+| Upstream source | Web equivalent | Port status | Notes |
+|---|---|---|---|
+| `ui/localmodels/LocalModelsScreen.kt`, `ui/localmodels/LocalModelsViewModel.kt` | `client/src/features/localmodels/LocalModelsView.vue` | PARTIAL | Engine, hardware, staged models, active/recent jobs, pause/resume, 3-second visible-page polling and 404 unsupported-state handling. |
+| `data/model/LocalModels.kt` | `shared/src/types/localModels.ts` | IMPLEMENTED; normalized | Preserves camelCase wire fields, nullable hardware/job values and Android's running/paused active-job classification. |
+| `data/remote/HermesApiService.kt` (`getLocalModelsStatus`, `getLocalModelsHardware`, `getLocalModelJobs`, `pauseLocalModelDownload`, `resumeLocalModelDownload`) | `client/src/services/localmodels/localModelsService.ts` | IMPLEMENTED; REST contract tests | GET status/hardware/jobs; POST pause/resume with JSON `{jobId}`; routes are gateway-global and not profile-scoped. |
