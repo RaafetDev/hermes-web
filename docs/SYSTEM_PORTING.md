@@ -8,7 +8,7 @@ The current web slice covers the upstream Host and Gateway sections plus Portal 
 
 - `GET /api/system/stats`
 - `GET /api/status`
-- `GET /api/hermes/update/check?force={boolean}`\n- `GET /api/portal`\n- `GET /api/curator`\n- `PUT /api/curator/paused` with `{paused}`
+- `GET /api/hermes/update/check?force={boolean}`\n- `GET /api/portal`\n- `GET /api/curator`\n- `PUT /api/curator/paused` with `{paused}`\n- `POST /api/gateway/start`, `POST /api/gateway/stop`, and `POST /api/gateway/restart`
 
 The web implementation preserves nullable DTO fields and unknown gateway/pressure strings. In particular, a pressure value of `unknown` is displayed as unknown rather than being interpreted as healthy. The source DTOs and endpoint declarations are in:
 
@@ -21,13 +21,13 @@ Web targets:
 
 - `shared/src/types/system.ts`
 - `client/src/services/system/systemService.ts`
-- `client/src/features/system/SystemView.vue`\n\nPortal and curator mappings are source-backed by `ui/system/components/PortalSection.kt`, `CuratorSection.kt`, and `SystemViewModel.kt`. `/api/status`, `/api/portal`, and `/api/curator` receive the active profile through the existing exact REST allowlist; `/api/system/stats` and update checks do not.
+- `client/src/features/system/SystemView.vue`\n\nGateway lifecycle routes are profile-scoped by the upstream allowlist. Portal and curator mappings are source-backed by `ui/system/components/PortalSection.kt`, `CuratorSection.kt`, and `SystemViewModel.kt`. `/api/status`, `/api/portal`, and `/api/curator` receive the active profile through the existing exact REST allowlist; `/api/system/stats` and update checks do not.
 
 ## Not yet ported
 
 The Android System screen is substantially larger than the first web slice. The following behaviors remain in scope and must be source-reviewed before implementation:
 
-- Gateway start, stop and restart; migration preflight and migration action progress
+- Gateway migration preflight and migration action progress
 - Portal subscription state and links
 - Curator status, pause/resume and run-now
 - Credential pool list/add/remove
