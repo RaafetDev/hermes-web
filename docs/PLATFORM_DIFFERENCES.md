@@ -57,4 +57,4 @@ This document records capabilities declared or used by the upstream Android appl
 - The web port uses the dashboard's existing memory and learning-graph REST endpoints; it does not attempt to read Android-local files or duplicate the Android local database.
 - Provider setup is a synchronous server request. The browser displays the returned per-step command/output records and does not run dependency installation locally.
 - Secret fields are write-only in the browser: stored values are never populated into inputs, and an empty secret field is sent as an empty string so the backend can preserve the stored secret according to its contract.
-- The learning graph is scoped through the active profile on the allowlisted `/api/learning/graph` route; `/api/memory` remains global, matching the inspected API calls.
+- The Android `ProfileScopeInterceptor` scopes the `/api/memory` prefix and the exact `/api/learning/graph` route. The web client applies the same allowlist, so memory reads, provider configuration/setup and resets all carry the active profile.
