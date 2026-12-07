@@ -174,7 +174,7 @@ async function confirmReset(): Promise<void> {
       : `Memory reset request completed for ${target}`;
     resetTarget.value = null;
     closeProvider();
-    await load(true);
+    await load();
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : "Memory reset failed";
   } finally {
