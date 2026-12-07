@@ -1,4 +1,4 @@
-# Feature parity matrix
+| Profiles | `ui/profiles/ProfilesScreen.kt`, `ui/profiles/ProfilesViewModel.kt`, `data/model/Profile.kt`, `data/session/ProfileSwitchCoordinator.kt`, `data/remote/ProfileScopeInterceptor.kt`, `data/ws/WsProfileParams.kt`, `data/ws/WsMethods.kt` | `client/src/features/profiles/ProfilesView.vue`, `client/src/services/profiles/profileService.ts`, `client/src/services/http/profileScope.ts`, `shared/src/gateway/profileScope.ts`, `shared/src/types/profiles.ts`, `client/src/App.vue` | IMPLEMENTATION_IN_PROGRESS | Profile list, basic create/clone/rename/delete, description/model/soul edits, auto-description, setup command, local active-profile persistence and gateway re-dial; exact REST/RPC scope allowlists ported. Five-step builder, MCP/Hub skill selection, profile locks, remote bot-meta editing and visual regression remain pending |# Feature parity matrix
 
 **Baseline:** Hermes Mobile 4.5.1, commit `d6ebc909c5fd7f76fe6224970bf4ac0415594e36`.
 
