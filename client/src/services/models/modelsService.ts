@@ -27,6 +27,7 @@ export class HermesModelsService {
   private readonly getSocket: () => HermesGatewaySocket | null;
   private cachedOptions: { loadedAt: number; value: ModelOptionsResponse } | null = null;
   private pendingOptions: Promise<ModelOptionsResponse> | null = null;
+  private catalogGeneration = 0;
   private readonly ttlMs = 60_000;
 
   constructor(options: HermesModelsServiceOptions) {
@@ -35,15 +36,16 @@ export class HermesModelsService {
     this.getSocket = options.getSocket ?? (() => null);
   }
 
-  clearCatalogCache(): void { this.cachedOptions = null; this.pendingOptions = null; }
+  clearCatalogCache(): void { this.catalogGeneration++; this.cachedOptions = null; this.pendingOptions = null; }
 
   async getModelOptions(refresh = false): Promise<ModelOptionsResponse> {
     if (!refresh && this.cachedOptions && Date.now() - this.cachedOptions.loadedAt < this.ttlMs) {
       return this.cachedOptions.value;
     }
     if (!refresh && this.pendingOptions) return this.pendingOptions;
+    const generation = ++this.catalogGeneration;
     const request = this.loadModelOptions(refresh).then(value => {
-      this.cachedOptions = { loadedAt: Date.now(), value };
+      if (generation === this.catalogGeneration) this.cachedOptions = { loadedAt: Date.now(), value };
       return value;
     });
     this.pendingOptions = request;
