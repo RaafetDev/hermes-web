@@ -65,11 +65,15 @@ describe("StreamingBuffer", () => {
     buffer.append("partial");
     buffer.flushPending(override);
     expect(override).toHaveBeenCalledWith("partial");
-    expect(flush).not.toHaveBeenCalled();
+    // The initial append flushes immediately; the transition override must not
+    // send that same snapshot through the normal callback a second time.
+    expect(flush).toHaveBeenCalledTimes(1);
+    expect(flush).toHaveBeenLastCalledWith("partial");
 
     now = 40;
     buffer.append(" final");
-    expect(flush).toHaveBeenCalledWith("partial final");
+    expect(flush).toHaveBeenCalledTimes(2);
+    expect(flush).toHaveBeenLastCalledWith("partial final");
   });
 
   it("clears content and cancels scheduled flushes", () => {
