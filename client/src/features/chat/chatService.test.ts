@@ -71,6 +71,21 @@ describe("submitPrompt", () => {
     expect(sendRpc).not.toHaveBeenCalled();
   });
 
+  it("allows an empty text field only when attachments were already attached or are included", async () => {
+    const { gateway, sendRpc } = gatewayReturning({ status: "streaming" });
+
+    await submitPrompt(gateway, {
+      sessionId: "session-1",
+      text: "",
+      allowEmptyText: true
+    });
+
+    expect(sendRpc).toHaveBeenCalledWith(mobileGatewayMethods.PROMPT_SUBMIT, {
+      session_id: "session-1",
+      text: ""
+    });
+  });
+
   it("rejects malformed image references before issuing an RPC", async () => {
     const { gateway, sendRpc } = gatewayReturning({});
 
