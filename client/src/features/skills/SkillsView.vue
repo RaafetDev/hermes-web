@@ -427,7 +427,7 @@ onMounted(() => { void load(); });
             <div class="hub-scan-header"><strong :data-tone="scanTone(hubScan.verdict)">{{ (hubScan.verdict || "unknown").toUpperCase() }}</strong><span class="skills-chip" :data-tone="scanTone(hubScan.policy)">{{ hubScan.policy || "No policy" }}</span></div>
             <p>{{ hubScan.summary || hubScan.policy_reason || "No scan summary provided." }}</p>
             <p v-if="hubScan.policy_reason" class="muted">{{ hubScan.policy_reason }}</p>
-            <div class="hub-severity-list"><span v-for="severity in ['critical','high','medium','low']" :key="severity" v-if="hubScan.severity_counts[severity]">{{ hubScan.severity_counts[severity] }} {{ severity }}</span></div>
+            <div class="hub-severity-list"><template v-for="severity in ['critical','high','medium','low']" :key="severity"><span v-if="hubScan.severity_counts[severity]">{{ hubScan.severity_counts[severity] }} {{ severity }}</span></template></div>
             <article v-for="(finding, index) in hubScan.findings" :key="index" class="hub-finding">
               <div><strong :data-tone="scanTone(finding.severity)">{{ finding.severity }}</strong> · {{ finding.category }}<code v-if="finding.file">{{ finding.file }}<span v-if="finding.line">:{{ finding.line }}</span></code></div>
               <p>{{ finding.description }}</p>
@@ -525,5 +525,45 @@ onMounted(() => { void load(); });
 .skills-dialog-actions { justify-content: flex-start; flex-wrap: wrap; }
 .skills-editor-text { min-height: 48vh; resize: vertical; font-family: var(--hermes-font-mono); font-size: 12px; line-height: 1.5; white-space: pre; }
 .skills-editor-footer { justify-content: space-between; }
+
+.skills-heading-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.skills-mode-tabs { display: flex; gap: 8px; }
+.hub-search-panel { display: grid; gap: 10px; }
+.hub-search-actions { display: flex; gap: 8px; }
+.hub-sources { display: grid; gap: 8px; }
+.hub-source-list, .hub-tag-list, .hub-severity-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.hub-source-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border-radius: 999px; background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface-variant); font-size: 11px; }
+.hub-source-chip small { font-size: 9px; }
+.hub-source-chip[data-tone="warning"] { color: var(--hermes-status-warning); }
+.hub-source-chip[data-tone="error"] { color: var(--hermes-status-error); }
+.skills-hub-results { display: grid; gap: 10px; }
+.skills-hub-results h2 { margin: 0; font-size: var(--md-sys-typescale-title-medium-font-size); }
+.hub-skill-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.hub-skill-info { display: grid; flex: 1; min-width: 0; gap: 4px; border: 0; padding: 0; background: none; color: inherit; text-align: start; cursor: pointer; }
+.hub-skill-info strong { font-size: 14px; }
+.hub-skill-info span { font-size: 12px; }
+.hub-skill-info small { font-size: 10px; }
+.hub-skill-dialog { width: min(760px,100%); }
+.hub-preview-content { max-height: 42vh; overflow: auto; margin: 0; padding: 12px; border-radius: var(--hermes-shape-medium); background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface); white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--hermes-font-mono); font-size: 11px; line-height: 1.5; }
+.hub-scan-section { display: grid; gap: 10px; }
+.hub-scan-section .skills-dialog-actions { justify-content: flex-start; flex-wrap: wrap; }
+.hub-scan-section .skills-dialog-actions .muted { font-size: 10px; }
+.hub-scan-result { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--hermes-shape-medium); }
+.hub-scan-result p { margin: 0; font-size: 12px; }
+.hub-scan-header { display: flex; align-items: center; gap: 8px; }
+.hub-scan-header strong, .hub-finding strong { color: var(--md-sys-color-on-surface); }
+.hub-scan-header strong[data-tone="success"], .hub-finding strong[data-tone="success"] { color: var(--hermes-status-success); }
+.hub-scan-header strong[data-tone="warning"], .hub-finding strong[data-tone="warning"] { color: var(--hermes-status-warning); }
+.hub-scan-header strong[data-tone="error"], .hub-finding strong[data-tone="error"] { color: var(--hermes-status-error); }
+.hub-scan-header .skills-chip[data-tone="success"] { color: var(--hermes-status-success); }
+.hub-scan-header .skills-chip[data-tone="warning"] { color: var(--hermes-status-warning); }
+.hub-scan-header .skills-chip[data-tone="error"] { color: var(--hermes-status-error); }
+.hub-severity-list span { padding: 3px 7px; border-radius: 999px; background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface-variant); font-size: 10px; }
+.hub-finding { display: grid; gap: 5px; padding-top: 8px; border-top: 1px solid var(--md-sys-color-outline-variant); }
+.hub-finding > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11px; }
+.hub-finding code { color: var(--md-sys-color-on-surface-variant); font-size: 10px; overflow-wrap: anywhere; }
+.hub-finding p { margin: 0; }
+@media (max-width: 600px) { .hub-skill-card { align-items: flex-start; flex-direction: column; } .hub-skill-card > button:last-child { align-self: flex-end; } .skills-heading-actions { flex-direction: column; align-items: flex-end; } }
+
 @media (max-width: 600px) { .skills-heading { align-items: flex-start; } .skill-card-actions { gap: 8px; } .skills-dialog-heading { flex-direction: column; } }
 </style>
