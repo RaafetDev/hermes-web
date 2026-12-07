@@ -16,6 +16,8 @@ export interface PromptSubmitInput {
   queued?: boolean;
   attachments?: readonly PromptImageRef[];
   submissionId?: string;
+  /** Local validation escape hatch for sessions where attachments were attached separately. */
+  allowEmptyText?: boolean;
 }
 
 export interface PromptSubmitResult {
@@ -46,8 +48,8 @@ export async function submitPrompt(
   if (!input.sessionId.trim()) {
     throw new TypeError("A runtime session ID is required");
   }
-  if (!input.text.trim()) {
-    throw new TypeError("Prompt text must not be blank");
+  if (!input.text.trim() && !input.allowEmptyText && !input.attachments?.length) {
+    throw new TypeError("Prompt text must not be blank unless an attachment is being submitted");
   }
 
   const attachments = input.attachments?.map((attachment) => {
