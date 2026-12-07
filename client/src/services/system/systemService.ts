@@ -1,5 +1,5 @@
 import { HermesHttpClient, type HermesHttpClientOptions } from "../http/httpClient";
-import { normalizeSystemStats, normalizeSystemStatus, normalizeSystemUpdateCheck, normalizeSystemPortal, normalizeSystemCurator, normalizeGatewayMigrationPlan, normalizeGatewayMigrationStart, normalizeCredentialPool, normalizeSystemAction, normalizeSystemActionStatus, type SystemActionStatusResponse, type SystemCredentialPoolResponse, type SystemCredentialPoolAddRequest, type SystemActionResponse, type SystemStatsResponse, type SystemStatusResponse, type SystemUpdateCheckResponse, type SystemPortalResponse, type SystemCuratorResponse, type SystemGatewayMigrationPlan, type SystemGatewayMigrationStartResponse } from "@hermes-web/shared/types";
+import { normalizeSystemStats, normalizeSystemStatus, normalizeSystemUpdateCheck, normalizeSystemPortal, normalizeSystemCurator, normalizeGatewayMigrationPlan, normalizeGatewayMigrationStart, normalizeCredentialPool, normalizeSystemAction, normalizeSystemActionStatus, normalizeCheckpoints, normalizeHooks, type SystemCheckpointsResponse, type SystemHooksResponse, type SystemHookCreateRequest, type SystemHookDeleteRequest, type SystemActionStatusResponse, type SystemCredentialPoolResponse, type SystemCredentialPoolAddRequest, type SystemActionResponse, type SystemStatsResponse, type SystemStatusResponse, type SystemUpdateCheckResponse, type SystemPortalResponse, type SystemCuratorResponse, type SystemGatewayMigrationPlan, type SystemGatewayMigrationStartResponse } from "@hermes-web/shared/types";
 
 export interface HermesSystemServiceOptions {
   endpoint: HermesHttpClientOptions["endpoint"];
@@ -29,6 +29,25 @@ export class HermesSystemService {
   }
   restartGateway(): Promise<void> {
     return this.client.request("api/gateway/restart", { method: "POST" });
+  }
+  async getCheckpoints(): Promise<SystemCheckpointsResponse> {
+    return normalizeCheckpoints(await this.client.request<unknown>("api/ops/checkpoints"));
+  }
+  async pruneCheckpoints(): Promise<SystemActionResponse> {
+    return normalizeSystemAction(await this.client.request<unknown>("api/ops/checkpoints/prune", { method: "POST" }));
+  }
+  async getHooks(): Promise<SystemHooksResponse> {
+    return normalizeHooks(await this.client.request<unknown>("api/ops/hooks"));
+  }
+  async createHook(body: SystemHookCreateRequest): Promise<SystemActionResponse> {
+    return normalizeSystemAction(await this.client.request<unknown>("api/ops/hooks", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+    }));
+  }
+  async deleteHook(body: SystemHookDeleteRequest): Promise<SystemActionResponse> {
+    return normalizeSystemAction(await this.client.request<unknown>("api/ops/hooks", {
+      method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+    }));
   }
   async runDoctor(): Promise<SystemActionResponse> {
     return normalizeSystemAction(await this.client.request<unknown>("api/ops/doctor", { method: "POST" }));
