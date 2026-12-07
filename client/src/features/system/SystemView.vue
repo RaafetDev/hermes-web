@@ -154,7 +154,7 @@ onUnmounted(() => { disposed = true; requestGeneration++; });
 
     <p v-if="notice" class="system-notice" role="status">{{ notice }}</p>
     <p v-if="error" class="system-error" role="alert">{{ error }}</p>
-    <section v-if="actionLog?.lines?.length" class="panel system-action-log" aria-label="Curator action log"><h2>Curator action log</h2><pre>{{ actionLog.lines.join("\\n") }}</pre></section>
+    <section v-if="actionLog?.lines?.length" class="panel system-action-log" aria-label="Curator action log"><h2>Curator action log</h2><pre>{{ actionLog.lines.join("\n") }}</pre></section>
     <div v-if="loading" class="panel system-state" aria-live="polite">Loading system information…</div>
 
     <template v-else>
