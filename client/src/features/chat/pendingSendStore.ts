@@ -359,3 +359,11 @@ export function refusalReasonOf(error: { data?: unknown }): string | null {
 
 export const SESSION_NOT_OWNED = "SESSION_NOT_OWNED";
 export const SESSION_OWNER_UNCONFIRMED = "SESSION_OWNER_UNCONFIRMED";
+
+export function createBrowserChatSendStore(): ChatSendStore {
+  return new ChatSendStore(
+    typeof indexedDB === "undefined"
+      ? new MemoryPendingSendPersistence()
+      : new IndexedDbPendingSendPersistence()
+  );
+}
