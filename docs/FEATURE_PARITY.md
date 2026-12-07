@@ -19,7 +19,7 @@ No feature is yet marked IMPLEMENTED, TESTED or VERIFIED at the feature level. I
 | Toolsets | `ui/toolsets/*` | `client/src/features/toolsets/` | NOT_ANALYZED | List, detail, configuration and mutations |
 | Logs and system operations | `ui/logs/*`, `ui/system/*` | `client/src/features/system/` | NOT_ANALYZED | Live logs, action state, process and host operations |
 | Environment keys | `ui/keys/*` | `client/src/features/keys/` | NOT_ANALYZED | Secret masking/reveal, updates and deletion |
-| Webhooks | `ui/webhooks/*` | `client/src/features/webhooks/` | NOT_ANALYZED | CRUD and test delivery |
+| Webhooks | `ui/webhooks/WebhooksScreen.kt`, `ui/webhooks/WebhooksViewModel.kt`, `data/model/Webhook.kt`, `data/model/MessagingPlatform.kt`, `data/remote/HermesApiService.kt` | `client/src/features/webhooks/WebhooksView.vue`, `client/src/services/webhooks/webhookService.ts`, `shared/src/types/webhooks.ts` | IMPLEMENTATION_IN_PROGRESS | List/search/details, global profile-aware toggle, create, per-subscription toggle and delete are ported with contract tests; event-driven refresh, exact Android component styling and UI regression tests remain pending |
 | MCP servers | `ui/mcp/*` | `client/src/features/mcp/` | NOT_ANALYZED | Add/import, catalog, test, OAuth, enable/disable |
 | Messaging channels and connectors | `ui/channels/*`, `ui/connectors/*` | `client/src/features/integrations/` | NOT_ANALYZED | Platform config, tests, account connectors and OAuth |
 | Kanban and tasks | `ui/kanban/*`, `data/repository/Kanban*` | `client/src/features/kanban/` | NOT_ANALYZED | Board/task CRUD, ordering, transitions, import/export, sync |
