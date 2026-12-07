@@ -113,3 +113,12 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `ui/logs/LogsScreen.kt`, `LogsViewModel.kt` | `client/src/features/logs/LogsView.vue` | IMPLEMENTATION_IN_PROGRESS | Desktop-mirror filters, local search, 5-second visible-page polling, per-filter SWR cache, pause/resume auto-scroll, jump-to-bottom and share/export; Android visual parity pending |
 | `data/model/LogResponse.kt` | `shared/src/types/logs.ts` | IMPLEMENTED; fallback tests | Supports `lines` and legacy `logs` response fields with Kotlin null fallback semantics |
 | `getLogs` in `data/remote/HermesApiService.kt` | `client/src/services/logs/logsService.ts` | IMPLEMENTED; endpoint tests | GET `/api/logs` with file/lines/level/component and profile query injected by the REST allowlist |
+
+
+## Pairing module mapping
+
+| Upstream source | Web equivalent | Port status | Notes |
+|---|---|---|---|
+| `ui/pairing/PairingScreen.kt`, `PairingViewModel.kt` | `client/src/features/pairing/PairingView.vue` | IMPLEMENTATION_IN_PROGRESS | Pending/approved sections, approve/revoke/clear actions, action state and gateway change-event refresh; Android visual comparison pending |
+| `data/model/Pairing.kt` | `shared/src/types/pairing.ts` | IMPLEMENTED; normalization tests | Pairing request/response DTOs, stable item keys and age formatting |
+| `ChangeEvents.PAIRING` and pairing methods in `data/remote/HermesApiService.kt` | `client/src/services/pairing/pairingService.ts`, `client/src/App.vue` | IMPLEMENTED; endpoint/event tests | GET pairing, POST approve/revoke/clear-pending; `pairing.changed` silently refreshes the screen |
