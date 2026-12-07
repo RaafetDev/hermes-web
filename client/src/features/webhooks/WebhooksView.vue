@@ -14,6 +14,7 @@ const cache = new Map<string, WebhookSnapshot>();
 const enabled = ref(false);
 const baseUrl = ref<string | null>(null);
 const subscriptions = ref<WebhookSubscription[]>([]);
+const hasSnapshot = ref(false);
 const loading = ref(false);
 const error = ref("");
 const notice = ref("");
@@ -45,6 +46,7 @@ const filteredSubscriptions = computed(() => {
 });
 
 function applySnapshot(snapshot: WebhookSnapshot): void {
+  hasSnapshot.value = true;
   enabled.value = snapshot.enabled;
   baseUrl.value = snapshot.baseUrl;
   subscriptions.value = snapshot.subscriptions;
@@ -91,6 +93,7 @@ function resetScope(): void {
   enabled.value = false;
   baseUrl.value = null;
   subscriptions.value = [];
+  hasSnapshot.value = false;
   loading.value = false;
   error.value = "";
   notice.value = "";
@@ -98,6 +101,11 @@ function resetScope(): void {
   isActionRunning.value = false;
   isDeleting.value = false;
   showCreateDialog.value = false;
+  createFormName.value = "";
+  createFormDescription.value = "";
+  createFormEvents.value = "";
+  createFormDeliver.value = "log";
+  createFormSecret.value = "";
   createFormError.value = null;
   togglingNames.value = new Set();
   deleteTarget.value = null;
@@ -251,8 +259,8 @@ function displayName(name: string): string {
     <p v-if="notice" :class="noticeIsError ? 'webhooks-error' : 'webhooks-notice'" role="status">{{ notice }}</p>
     <p v-if="error" class="webhooks-error" role="alert">{{ error }}</p>
 
-    <div v-if="loading && baseUrl === null" class="panel webhooks-empty">Loading webhooks…</div>
-    <div v-else-if="error && baseUrl === null" class="panel webhooks-empty">
+    <div v-if="loading && !hasSnapshot" class="panel webhooks-empty">Loading webhooks…</div>
+    <div v-else-if="error && !hasSnapshot" class="panel webhooks-empty">
       <p>Webhook settings could not be loaded.</p>
       <button class="control" type="button" @click="load(true)">Retry</button>
     </div>
