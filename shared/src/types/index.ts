@@ -20,3 +20,4 @@ export * from "./system.js";
 export * from "./localModels.js";
 export * from "./models.js";
 export * from "./skills.js";
+export * from "./plugins.js";
