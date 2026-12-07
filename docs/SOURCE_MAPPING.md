@@ -172,3 +172,13 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `client/src/services/memory/memoryService.ts` | `data/remote/HermesApiService.kt` memory methods | Profile-scoped GET `api/memory`, `api/learning/graph`, provider config GET/PUT, setup POST and reset POST (matching the Android prefix/exact-path allowlist) | `memoryService.test.ts` verifies routes, methods, payloads, profile scope and omitted defaults |
 | `shared/src/types/memory.ts` | `data/model/MemoryResponse.kt`, `MemoryProvider.kt`, `LearningGraphModels.kt` | Memory/provider/setup/reset/learning graph DTOs | TypeScript typecheck and service normalizer tests |
 | `client/src/features/memory/MemoryView.vue` | `ui/memory/MemoryScreen.kt`, `MemoryViewModel.kt`, `ui/plugins/MemoryProviderDetailScreen.kt`, `MemoryProviderDetailViewModel.kt` | Active provider, built-in file sizes, provider detail/edit/setup, reset confirmation and learning graph events | CI build and unit tests; live provider setup remains unverified |
+
+
+## Installed skills
+
+| Web target | Android source | Ported behavior | Verification |
+|---|---|---|---|
+| `client/src/services/skills/skillsService.ts` | `data/remote/HermesApiService.kt` skill methods | Profile-scoped list/content/toggle/lock/uninstall requests with source JSON contracts | `skillsService.test.ts` |
+| `shared/src/types/skills.ts` | `data/model/Skill.kt`, content/toggle/lock request DTOs | Installed skill metadata, linked files, lock state and content/mutation types | TypeScript typecheck |
+| `client/src/features/skills/skillFilters.ts` | `ui/skills/SkillListFilter.kt` | Case-insensitive query, enabled state, category and source filtering | `skillFilters.test.ts` |
+| `client/src/features/skills/SkillsView.vue` | `ui/skills/SkillsScreen.kt`, installed-skill components | Installed list, detail/lock, optimistic toggle, editor, discard and uninstall confirmation | CI build and unit tests; Hub view not yet ported |
