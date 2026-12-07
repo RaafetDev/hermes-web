@@ -122,3 +122,12 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `ui/pairing/PairingScreen.kt`, `PairingViewModel.kt` | `client/src/features/pairing/PairingView.vue` | IMPLEMENTATION_IN_PROGRESS | Pending/approved sections, approve/revoke/clear actions, action state and gateway change-event refresh; Android visual comparison pending |
 | `data/model/Pairing.kt` | `shared/src/types/pairing.ts` | IMPLEMENTED; normalization tests | Pairing request/response DTOs, stable item keys and age formatting |
 | `ChangeEvents.PAIRING` and pairing methods in `data/remote/HermesApiService.kt` | `client/src/services/pairing/pairingService.ts`, `client/src/App.vue` | IMPLEMENTED; endpoint/event tests | GET pairing, POST approve/revoke/clear-pending; `pairing.changed` silently refreshes the screen |
+
+## Environment keys module mapping
+
+| Upstream source | Web equivalent | Port status | Notes |
+|---|---|---|---|
+| `ui/keys/KeysScreen.kt` | `client/src/features/keys/KeysView.vue` | IMPLEMENTATION_IN_PROGRESS | Categorized key cards, search/category filters, reveal/hide/copy, add/edit/delete dialogs and restart-required banner; visual comparison pending |
+| `ui/keys/KeysViewModel.kt` | `client/src/features/keys/KeysView.vue`, `client/src/services/keys/keysService.ts` | PARTIAL | SWR snapshot, category order, mutations and restart flow ported; full Android DataScope fencing pending |
+| `data/model/EnvVarConfig.kt` | `shared/src/types/envVars.ts` | IMPLEMENTED; normalization tests | is_set, redacted_value, description, url, category and is_password wire fields |
+| Environment-key methods in `data/remote/HermesApiService.kt` | `client/src/services/keys/keysService.ts` | IMPLEMENTED; endpoint tests | GET/PUT/DELETE `/api/env`, POST `/api/env/reveal`, POST `/api/gateway/restart`; active profile is injected only by the upstream route allowlist |
