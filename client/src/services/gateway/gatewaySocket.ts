@@ -2,7 +2,7 @@ import { mobileGatewayMethods, type MobileGatewayMethod } from "./methods";
 import { parseGatewayEvent, type ParsedGatewayEvent } from "./eventParser.js";
 import { classifyGatewayFrame, createJsonRpcRequest, type IncomingGatewayFrame, type JsonRpcError } from "./jsonRpc";
 import { ServerEndpoint } from "../network/serverEndpoint";
-import { decorateGatewayProfileParams } from "../../../shared/src/gateway/profileScope";
+import { decorateGatewayProfileParams } from "@hermes-web/shared/gateway/profileScope";
 
 export type GatewayConnectionStatus = "disconnected" | "connecting" | "open" | "ready" | "closed" | "error";
 export type WebSocketFactory = (url: string) => WebSocket;
