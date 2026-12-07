@@ -38,6 +38,7 @@ The upstream `ui/chat/` package contains 189 Kotlin source files. The 8,899-line
 - The active turn can be interrupted using `session.interrupt` with the runtime `session_id`; the UI waits for the terminal event rather than assuming the turn has already stopped.
 - A prompt can be submitted with `queued: true` while the server reports an active turn, matching the upstream queue flag.
 - Basic `message.start`, `message.delta`, `message.token`, `message.interim`, thinking/reasoning, tool start/progress/complete, transient `tool.output_risk` metadata (stable ID first, running before completed, legacy name fallback), and terminal message events are displayed.
+- Slash routing now handles `/interrupt`, `/stop`, `/new`, `/resume`, `/history`, `/queue` and `/q`, and forwards generic commands through `slash.exec` with `command.dispatch` fallback. Android commands requiring dedicated handlers (`/fork`, `/model`, `/reasoning`, `/update`, `/btw`, `/undo`, `/compress`) are identified and explicitly not misrouted as generic commands.
 - The existing `StreamSegmentGate` is used for stamped delta overlap, duplicate and gap handling.
 - `ChatSendStore` has a browser port backed by origin-scoped IndexedDB, with a memory-only fallback where IndexedDB is unavailable.
 - Prompt receipts are persisted before sending, moved to ACCEPTED/REJECTED/UNKNOWN based on the RPC result, and reconciled only by exact `user_row_id` or `display_metadata.submission_id` matches in REST history.
@@ -55,7 +56,8 @@ The upstream `ui/chat/` package contains 189 Kotlin source files. The 8,899-line
 4. The browser now persists send receipts, reconciles exact row/submission IDs, and exposes source-aligned acknowledgement, exact-snapshot removal, and known-receipt discard actions. Manual retry is now available for text-only receipts while the runtime session is idle; UNKNOWN/ACCEPTED retries require an explicit duplicate-risk confirmation. Once a user promotes a receipt, the web implementation drains promoted text receipts in FIFO order, one RPC at a time, and resumes the queue after terminal events. It never retries UNKNOWN receipts automatically. Busy-turn interrupt/replacement semantics, reservation/race fences, attachment retry, full released-ordering coordination, and all Android durable-alias reconciliation behavior remain incomplete. An unacknowledged UNKNOWN receipt blocks ordinary sends; acknowledgement only records the user's decision and is not delivery proof.
 5. Image/file attachment staging, gateway-visible upload paths, image bytes, voice input and file attachments are not implemented in the composer.
 6. The UI is a basic responsive web surface, not a complete port of the 189-file Compose chat UI, its component hierarchy, interactions, or accessibility behavior.
-7. No live Hermes Dashboard integration test has been performed. CI validates static types/build/tests only; it does not prove gateway interoperability.
+7. Dedicated web handlers for `/fork`, `/branch`, `/model`, `/reasoning`, `/update`, `/btw`, `/undo`, `/compress` and `/compact` remain incomplete; the dispatcher blocks them locally rather than sending them through the wrong generic RPC.
+8. No live Hermes Dashboard integration test has been performed. CI validates static types/build/tests only; it does not prove gateway interoperability.
 
 ## Next engineering steps
 
@@ -65,7 +67,8 @@ The upstream `ui/chat/` package contains 189 Kotlin source files. The 8,899-line
 4. Port busy-turn interrupt/replacement and reservation/race guards around the now-ported explicit text-only retry and promoted FIFO drain. Never automatically retry UNKNOWN receipts.
 5. Port draft-session model/profile settings and project/CWD staging around the existing session-create path.
 6. Port attachment staging/upload and the remaining composer controls.
-7. Add component/integration tests and verify against a real compatible Hermes Dashboard before advancing feature status.
+7. Port the dedicated RPC/REST handlers for `/fork`, `/model`, `/reasoning`, `/update`, `/btw`, `/undo` and `/compress` from the Android dispatcher and delegates.
+8. Add component/integration tests and verify against a real compatible Hermes Dashboard before advancing feature status.
 
 
 ## Outbox storage and privacy
