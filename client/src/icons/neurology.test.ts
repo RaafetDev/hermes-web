@@ -9,7 +9,7 @@ describe("upstream Neurology icon", () => {
 
   it("keeps the exact upstream path data instead of a lookalike glyph", () => {
     expect(neurologyIconPath).toMatch(/^M390-120q-51 0-88-35\.5T260-241/);
-    expect(neurologyIconPath).toContain("M480-230v-460");
+    expect(neurologyIconPath).toContain("Zm-80 460v-460");
     expect(neurologyIconPath.endsWith("q21 0 35.5-14.5T440-250Zm40-230Z")).toBe(true);
   });
 });
