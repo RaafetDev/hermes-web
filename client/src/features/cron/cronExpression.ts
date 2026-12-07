@@ -5,7 +5,7 @@ const monthNames = [
 ] as const;
 
 function toIntOrNull(value: string): number | null {
-  if (!/^[+-]?\\d+$/.test(value)) return null;
+  if (!/^[+-]?\d+$/.test(value)) return null;
   const parsed = Number(value);
   return Number.isInteger(parsed) && parsed >= -2147483648 && parsed <= 2147483647 ? parsed : null;
 }
