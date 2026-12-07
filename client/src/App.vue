@@ -46,6 +46,8 @@ import SkillsView from "./features/skills/SkillsView.vue";
 import { HermesSkillsService } from "./services/skills/skillsService";
 import ModelsView from "./features/models/ModelsView.vue";
 import { HermesModelService } from "./services/models/modelService";
+import SystemView from "./features/system/SystemView.vue";
+import { HermesSystemService } from "./services/system/systemService";
 
 const storedTheme = localStorage.getItem("hermes-theme");
 const storedMode = localStorage.getItem("hermes-mode");
@@ -88,8 +90,9 @@ const localModelsService = shallowRef<HermesLocalModelsService | null>(null);
 const memoryService = shallowRef<HermesMemoryService | null>(null);
 const skillsService = shallowRef<HermesSkillsService | null>(null);
 const modelService = shallowRef<HermesModelService | null>(null);
+const systemService = shallowRef<HermesSystemService | null>(null);
 const pairingRefreshKey = ref(0);
-const activeView = ref<"overview" | "sessions" | "chat" | "localModels" | "memory" | "skills" | "models" | "cron" | "webhooks" | "profiles" | "analytics" | "achievements" | "logs" | "pairing" | "keys" | "billing" | "providers">("overview");
+const activeView = ref<"overview" | "sessions" | "chat" | "localModels" | "memory" | "skills" | "models" | "cron" | "webhooks" | "profiles" | "analytics" | "achievements" | "logs" | "pairing" | "keys" | "billing" | "providers" | "system">("overview");
 const gatewayStatus = ref<GatewayConnectionStatus>("disconnected");
 const gatewayEventCount = ref(0);
 const serverRequestCount = ref(0);
@@ -285,6 +288,7 @@ function createAuthenticatedServices(endpoint: ServerEndpoint, credential: Authe
   memoryService.value = new HermesMemoryService({ endpoint, authentication, profile: activeProfileId.value });
   skillsService.value = new HermesSkillsService({ endpoint, authentication, profile: activeProfileId.value });
   modelService.value = new HermesModelService({ endpoint, authentication, profile: activeProfileId.value });
+  systemService.value = new HermesSystemService({ endpoint, authentication });
 }
 
 async function switchActiveProfile(name: string): Promise<void> {
@@ -405,6 +409,7 @@ onUnmounted(() => {
       <div class="brand"><span class="brand-mark">H</span><span>Hermes Web</span></div>
       <nav class="side-nav" aria-label="Main navigation">
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'overview' }" type="button" @click="activeView = 'overview'">Overview</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'system' }" type="button" :disabled="!systemService" @click="activeView = 'system'">System</button>
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'sessions' }" type="button" :disabled="!sessionService" @click="activeView = 'sessions'">Sessions</button>
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'chat' }" type="button" :disabled="!sessionService || !gatewaySocket || gatewayStatus !== 'ready'" @click="activeView = 'chat'">Chat</button>
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'localModels' }" type="button" :disabled="!localModelsService" @click="activeView = 'localModels'">Local models</button>
@@ -430,7 +435,7 @@ onUnmounted(() => {
 
     <main class="main-area">
       <header class="topbar">
-        <div class="topbar-title">{{ activeView === "overview" ? "Overview" : activeView === "sessions" ? "Session history" : activeView === "chat" ? "Chat" : activeView === "localModels" ? "Local models" : activeView === "memory" ? "Memory" : activeView === "skills" ? "Skills" : activeView === "models" ? "Models" : activeView === "cron" ? "Cron jobs" : activeView === "webhooks" ? "Webhooks" : activeView === "profiles" ? "Profiles" : activeView === "analytics" ? "Analytics" : activeView === "achievements" ? "Achievements" : activeView === "logs" ? "Logs" : activeView === "pairing" ? "Pairing" : activeView === "keys" ? "Environment keys" : activeView === "billing" ? "Billing & plan" : "Providers" }}</div>
+        <div class="topbar-title">{{ activeView === "overview" ? "Overview" : activeView === "sessions" ? "Session history" : activeView === "chat" ? "Chat" : activeView === "localModels" ? "Local models" : activeView === "memory" ? "Memory" : activeView === "skills" ? "Skills" : activeView === "models" ? "Models" : activeView === "cron" ? "Cron jobs" : activeView === "webhooks" ? "Webhooks" : activeView === "profiles" ? "Profiles" : activeView === "analytics" ? "Analytics" : activeView === "achievements" ? "Achievements" : activeView === "logs" ? "Logs" : activeView === "pairing" ? "Pairing" : activeView === "keys" ? "Environment keys" : activeView === "billing" ? "Billing & plan" : activeView === "system" ? "System" : "Providers" }}</div>
         <div class="control-row">
           <span v-if="profileService" class="muted">Profile: {{ activeProfileId }}</span>
           <span class="muted"><span class="status-dot" :class="{ 'status-success': gatewayStatus === 'ready' }"></span>{{ connectionLabel }}</span>
@@ -438,7 +443,9 @@ onUnmounted(() => {
       </header>
 
       <div class="content">
-        <ChatView v-if="activeView === 'chat' && sessionService && gatewaySocket" :service="sessionService" :gateway="gatewaySocket" :scope="outboxScope" />
+        <SystemView v-if="activeView === 'system' && systemService" :service="systemService" />
+        <section v-else-if="activeView === 'system' && !systemService" class="panel"><h2>Connect to Hermes first</h2><p class="muted">Authenticate with a dashboard to inspect host and gateway operations.</p></section>
+        <ChatView v-else-if="activeView === 'chat' && sessionService && gatewaySocket" :service="sessionService" :gateway="gatewaySocket" :scope="outboxScope" />
         <LocalModelsView v-else-if="activeView === 'localModels' && localModelsService" :service="localModelsService" />
         <MemoryView v-else-if="activeView === 'memory' && memoryService" :service="memoryService" />
         <SkillsView v-else-if="activeView === 'skills' && skillsService" :service="skillsService" />

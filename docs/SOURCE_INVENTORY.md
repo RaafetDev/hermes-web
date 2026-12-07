@@ -294,3 +294,14 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | `ui/skills/SkillScanPresentation.kt`, `ui/skills/components/SkillScanViews.kt` | Verdict, policy, severity mapping and finding presentation | `client/src/features/skills/SkillsView.vue` | PARTIAL; verdict/policy/severity/findings displayed; exact status color and copy parity pending |
 | `data/model/Skill.kt`, `SkillHubPreviewResponse.kt` | Hub search/source/preview/scan DTOs | `shared/src/types/skills.ts` | IMPLEMENTED; defaults normalized by service |
 | `data/remote/HermesApiService.kt` Hub methods | Search/sources/preview/scan/install/uninstall/update requests | `client/src/services/skills/skillsService.ts` | IMPLEMENTED; route/body/profile contract tests |
+
+
+## System screen source review and web port
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `ui/system/SystemScreen.kt` | System page composition, refresh/loading/error states, section ordering and dialogs | `client/src/features/system/SystemView.vue` | PARTIAL; host, portal, curator and gateway sections ported; remaining System sections pending |
+| `ui/system/SystemViewModel.kt` | Parallel system data loading, gateway lifecycle, curator actions, update/migration, credentials, operations, backup/restore, checkpoints, hooks and action progress | `client/src/services/system/systemService.ts`, `client/src/features/system/SystemView.vue` | PARTIAL; verified host/portal/curator/gateway REST slice ported; other operations pending |
+| `ui/system/components/HostSection.kt`, `GatewaySection.kt`, `PortalSection.kt`, `CuratorSection.kt` | Host metrics, gateway status and lifecycle controls, portal state/features, curator state and actions | `client/src/features/system/SystemView.vue` | PARTIAL; responsive semantic cards and source-backed controls; detailed Android visual comparison pending |
+| `data/model/SystemStatsResponse.kt`, `StatusResponse.kt`, `PortalResponse.kt`, `CuratorResponse.kt` | System host/status/portal/curator response DTOs | `shared/src/types/system.ts` | IMPLEMENTED for fields used by the port; source-nullable fields retained |
+| `data/remote/HermesApiService.kt` (System endpoints) | GET system stats/status/portal/curator; POST gateway lifecycle and curator run; PUT curator pause | `client/src/services/system/systemService.ts` | IMPLEMENTED; route, method and pause-body tests added |
