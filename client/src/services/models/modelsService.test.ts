@@ -27,7 +27,7 @@ describe("HermesModelsService", () => {
     await service.getModelOptions();
     await service.getModelOptions();
     expect(fetcher).toHaveBeenCalledTimes(1);
-    const url = new URL(String(fetcher.mock.calls[0][0]));
+    const url = new URL(String(fetcher.mock.calls[0]![0]));
     expect(url.pathname).toBe("/base/api/model/options");
     expect(url.searchParams.get("refresh")).toBe("false");
     expect(url.searchParams.get("include_unconfigured")).toBe("false");
@@ -62,7 +62,7 @@ describe("HermesModelsService", () => {
       ["/base/api/model/set", "?profile=work", "POST"],
       ["/base/api/model/moa", "?profile=work", "PUT"]
     ]);
-    expect(JSON.parse(String(fetcher.mock.calls[3][1]?.body))).toEqual({ scope: "main", provider: "openai", model: "gpt-4.1" });
-    expect(JSON.parse(String(fetcher.mock.calls[4][1]?.body))).toEqual({ default_preset: "balanced", active_preset: "balanced" });
+    expect(JSON.parse(String(fetcher.mock.calls[3]![1]?.body))).toEqual({ scope: "main", provider: "openai", model: "gpt-4.1" });
+    expect(JSON.parse(String(fetcher.mock.calls[4]![1]?.body))).toEqual({ default_preset: "balanced", active_preset: "balanced" });
   });
 });
