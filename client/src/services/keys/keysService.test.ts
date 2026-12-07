@@ -28,13 +28,14 @@ describe("HermesKeysService", () => {
       path: new URL(String(url)).pathname,
       method: init?.method ?? "GET",
       profile: new URL(String(url)).searchParams.get("profile"),
-      body: init?.body ? JSON.parse(String(init.body)) : null
+      body: init?.body ? JSON.parse(String(init.body)) : null,
+      contentType: new Headers(init?.headers).get("content-type")
     }))).toEqual([
-      { path: "/proxy/api/env", method: "GET", profile: "work", body: null },
-      { path: "/proxy/api/env", method: "PUT", profile: "work", body: { key: "API_KEY", value: "next" } },
-      { path: "/proxy/api/env/reveal", method: "POST", profile: "work", body: { key: "API_KEY" } },
-      { path: "/proxy/api/env", method: "DELETE", profile: "work", body: { key: "API_KEY" } },
-      { path: "/proxy/api/gateway/restart", method: "POST", profile: "work", body: null }
+      { path: "/proxy/api/env", method: "GET", profile: "work", body: null, contentType: null },
+      { path: "/proxy/api/env", method: "PUT", profile: "work", body: { key: "API_KEY", value: "next" }, contentType: "application/json" },
+      { path: "/proxy/api/env/reveal", method: "POST", profile: "work", body: { key: "API_KEY" }, contentType: "application/json" },
+      { path: "/proxy/api/env", method: "DELETE", profile: "work", body: { key: "API_KEY" }, contentType: "application/json" },
+      { path: "/proxy/api/gateway/restart", method: "POST", profile: "work", body: null, contentType: null }
     ]);
   });
 
