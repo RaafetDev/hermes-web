@@ -165,3 +165,13 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | `data/remote/ProfileScopeInterceptor.kt` | REST profile query allowlist | `client/src/services/http/profileScope.ts` | IMPLEMENTED; exact route tests |
 | `data/ws/WsProfileParams.kt`, `data/ws/WsMethods.kt` | WebSocket RPC profile params allowlist | `shared/src/gateway/profileScope.ts` | IMPLEMENTED; exact method allowlist tests |
 | `data/remote/HermesApiService.kt` (profile methods) | Profile REST endpoints | `client/src/services/profiles/profileService.ts` | IMPLEMENTED; request-path and payload tests |
+
+
+## Analytics source review and web port
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `ui/analytics/AnalyticsScreen.kt`, `AnalyticsViewModel.kt` | Analytics overview and Models/Skills/Tools tabs | `client/src/features/analytics/AnalyticsView.vue` | PARTIAL; primary tabs and data workflows ported; Android visual parity pending |
+| `data/model/AnalyticsResponses.kt` | Usage, daily, model, auxiliary, skills, tools and capabilities DTOs | `shared/src/types/analytics.ts` | IMPLEMENTED; source-shaped DTOs |
+| `data/model/AnalyticsSummary.kt` | Summary, calendar series and positive-cost semantics | `shared/src/types/analytics.ts` | IMPLEMENTED; tests ported from AnalyticsSummaryTest.kt |
+| `data/remote/HermesApiService.kt` analytics methods | Usage and per-model analytics REST requests | `client/src/services/analytics/analyticsService.ts` | IMPLEMENTED; profile-scoped endpoint tests |
