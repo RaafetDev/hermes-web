@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import type { HermesSystemService } from "../../services/system/systemService";
 import { HermesApiError } from "../../services/http/httpClient";
 import type { SystemStatsResponse, SystemStatusResponse, SystemUpdateCheckResponse, SystemPortalResponse, SystemCuratorResponse, SystemGatewayMigrationPlan, SystemCredentialPoolProvider, SystemCredentialPoolEntry } from "@hermes-web/shared/types";
@@ -17,6 +17,9 @@ const credentialKey = ref("");
 const credentialLabel = ref("");
 const credentialBusy = ref(false);
 const credentialRemoveTarget = ref<{ provider: string; index: number; label: string } | null>(null);
+const curatorRunStarting = ref(false);
+const actionProgress = ref<{ name: string; phase: "running" | "succeeded" | "failed"; lines: string[]; exitCode: number | null; error: string | null } | null>(null);
+let actionGeneration = 0;
 const migrationSupported = ref<boolean | null>(null);
 const migrationConfirmOpen = ref(false);
 const migrationStarting = ref(false);
@@ -134,6 +137,57 @@ async function removeCredential(): Promise<void> {
     error.value = cause instanceof Error ? cause.message : "Could not remove credential.";
   } finally { credentialBusy.value = false; }
 }
+function dismissActionProgress(): void {
+  actionGeneration++;
+  actionProgress.value = null;
+}
+async function trackAction(name: string): Promise<void> {
+  const generation = ++actionGeneration;
+  actionProgress.value = { name, phase: "running", lines: [], exitCode: null, error: null };
+  let consecutiveFailures = 0;
+  while (generation === actionGeneration) {
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    if (generation !== actionGeneration) return;
+    try {
+      const status = await props.service.getActionStatus(name);
+      consecutiveFailures = 0;
+      const done = status.running !== true;
+      actionProgress.value = {
+        name,
+        phase: !done ? "running" : status.exit_code === 0 ? "succeeded" : "failed",
+        lines: status.lines ?? actionProgress.value?.lines ?? [],
+        exitCode: status.exit_code,
+        error: null
+      };
+      if (done) {
+        if (status.exit_code === 0) void load();
+        return;
+      }
+    } catch (cause) {
+      consecutiveFailures++;
+      if (consecutiveFailures >= 5) {
+        actionProgress.value = {
+          name, phase: "failed", lines: actionProgress.value?.lines ?? [],
+          exitCode: null, error: cause instanceof Error ? cause.message : "Action status tracking failed."
+        };
+        return;
+      }
+    }
+  }
+}
+async function runCuratorNow(): Promise<void> {
+  if (curatorRunStarting.value) return;
+  curatorRunStarting.value = true;
+  error.value = "";
+  try {
+    const result = await props.service.runCurator();
+    if (!result.ok) throw new Error(result.error ?? "Curator run was rejected by the backend.");
+    if (!result.name) throw new Error("Curator run was accepted but no action name was returned.");
+    void trackAction(result.name);
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not start curator run.";
+  } finally { curatorRunStarting.value = false; }
+}
 async function startMigration(): Promise<void> {
   const plan = migrationPlan.value;
   if (!plan || plan.already_multiplexed || plan.blockers.length || migrationStarting.value) return;
@@ -144,7 +198,8 @@ async function startMigration(): Promise<void> {
     const result = await props.service.startGatewayMigration();
     if (!result.ok) throw new Error("Migration was rejected by the backend.");
     if (!result.name) throw new Error("Migration was accepted but the backend did not report an action name.");
-    migrationMessage.value = `Migration action "${result.name}" was accepted. Live action-progress tracking is not yet ported.`;
+    migrationMessage.value = `Migration action "${result.name}" started.`;
+    void trackAction(result.name);
     migrationPlan.value = await props.service.getGatewayMigrationPlan().catch(() => migrationPlan.value);
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : "Could not start gateway migration.";
@@ -169,8 +224,9 @@ function safeHttpUrl(value: string | null | undefined): string | null {
   try { const url = new URL(value); return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : null; }
   catch { return null; }
 }
-watch(() => props.service, () => { stats.value = null; status.value = null; portal.value = null; curator.value = null; migrationPlan.value = null; migrationSupported.value = null; credentials.value = []; update.value = null; void load(); });
+watch(() => props.service, () => { dismissActionProgress(); stats.value = null; status.value = null; portal.value = null; curator.value = null; migrationPlan.value = null; migrationSupported.value = null; credentials.value = []; update.value = null; void load(); });
 onMounted(() => void load());
+onUnmounted(() => dismissActionProgress());
 </script>
 
 <template>
@@ -302,9 +358,16 @@ onMounted(() => void load());
           <div v-if="curator.stale_after_days != null"><dt>Stale after</dt><dd>{{ curator.stale_after_days }} days</dd></div>
           <div v-if="curator.archive_after_days != null"><dt>Archive after</dt><dd>{{ curator.archive_after_days }} days</dd></div>
         </dl>
-        <button v-if="curator.enabled === true" class="control" type="button" :disabled="curatorBusy || curator.paused == null" @click="toggleCurator">{{ curatorBusy ? "Saving…" : curator.paused ? "Resume curator" : "Pause curator" }}</button>
+        <div v-if="curator.enabled === true" class="system-curator-actions"><button class="control" type="button" :disabled="curatorBusy || curator.paused == null" @click="toggleCurator">{{ curatorBusy ? "Saving…" : curator.paused ? "Resume curator" : "Pause curator" }}</button><button class="control" type="button" :disabled="curatorRunStarting" @click="runCuratorNow">{{ curatorRunStarting ? "Starting…" : "Run now" }}</button></div>
       </section>
     </div>
+    <section v-if="actionProgress" class="panel system-action-progress" aria-live="polite">
+      <div class="system-card-title"><h2>Action: {{ actionProgress.name }}</h2><span class="system-status" :class="actionProgress.phase === 'succeeded' ? 'is-running' : actionProgress.phase === 'failed' ? 'is-stopped' : ''">{{ actionProgress.phase === "running" ? "Running" : actionProgress.phase === "succeeded" ? "Succeeded" : "Failed" }}</span></div>
+      <p v-if="actionProgress.exitCode != null" class="muted">Exit code: {{ actionProgress.exitCode }}</p>
+      <pre v-if="actionProgress.lines.length">{{ actionProgress.lines.join("\n") }}</pre>
+      <p v-if="actionProgress.error" class="system-error">{{ actionProgress.error }}</p>
+      <button class="control" type="button" @click="dismissActionProgress">Stop tracking</button>
+    </section>
     <div v-if="credentialRemoveTarget" class="system-modal-backdrop" role="presentation" @click.self="credentialRemoveTarget = null">
       <section class="panel system-modal" role="alertdialog" aria-modal="true" aria-labelledby="credential-remove-title">
         <h2 id="credential-remove-title">Remove credential?</h2>
@@ -325,10 +388,10 @@ onMounted(() => void load());
         </div>
       </section>
     </div>
-    <p class="system-footnote">Migration action progress, curator run-now, backup/restore, doctor/operations, debug share, checkpoints, shell hooks and action progress remain in the parity backlog.</p>
+    <p class="system-footnote">Backup/restore, doctor/operations, debug share, checkpoints, shell hooks and action progress remain in the parity backlog.</p>
   </section>
 </template>
 
 <style scoped>
-.system-page{display:grid;gap:14px}.system-heading,.system-card-title,.system-update{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.system-heading h1,.system-card h2,.system-card h3{margin:0}.system-heading p{margin:5px 0 0}.system-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.system-card{padding:16px;display:grid;align-content:start;gap:14px;min-width:0}.system-card-title{align-items:center}.system-card-title h2{font-size:var(--md-sys-typescale-title-large-font-size)}.system-details{margin:0;display:grid;gap:9px}.system-details div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--md-sys-color-outline-variant);padding-bottom:7px}.system-details dt{color:var(--md-sys-color-on-surface-variant)}.system-details dd{margin:0;text-align:end;overflow-wrap:anywhere}.system-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.system-metrics article{display:grid;gap:4px;padding:12px;border-radius:var(--md-sys-shape-corner-medium);background:var(--md-sys-color-surface-container)}.system-metrics strong{font-size:1.35rem}.system-metrics small,.system-metrics span{color:var(--md-sys-color-on-surface-variant)}.system-status{padding:4px 9px;border-radius:999px;background:var(--md-sys-color-surface-container-high);font-size:var(--md-sys-typescale-label-medium-font-size)}.system-status.is-running{color:var(--hermes-status-success)}.system-status.is-stopped{color:var(--hermes-status-error)}.system-state,.system-footnote,.system-error{color:var(--md-sys-color-on-surface-variant)}.system-warning{margin:0;padding:10px;border-radius:var(--md-sys-shape-corner-medium);background:color-mix(in srgb,var(--hermes-status-warning) 12%,transparent)}.system-platforms,.system-pressure{display:grid;gap:8px}.system-gateway-actions{display:flex;flex-wrap:wrap;gap:8px}.danger-control{color:var(--hermes-status-error)}.system-platforms h3,.system-pressure h3,.system-update h3{font-size:var(--md-sys-typescale-title-medium-font-size)}.system-platform{display:flex;justify-content:space-between;gap:10px}.system-pressure p,.system-update p{margin:4px 0 0}.system-update{align-items:center;border-top:1px solid var(--md-sys-color-outline-variant);padding-top:12px}.system-update-message{margin:0;color:var(--md-sys-color-primary)}.system-link{color:var(--md-sys-color-primary);font-size:var(--md-sys-typescale-body-medium-font-size)}.system-credential-form{display:grid;gap:9px}.system-credential-form label{display:grid;gap:5px;color:var(--md-sys-color-on-surface-variant);font-size:var(--md-sys-typescale-label-medium-font-size)}.system-credential-provider{display:grid;gap:8px}.system-credential-provider h3{margin:0;font-size:var(--md-sys-typescale-title-medium-font-size)}.system-credential-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--md-sys-color-outline-variant)}.system-credential-row p{margin:3px 0 0}.system-credential-status{color:var(--md-sys-color-on-surface-variant);font-size:var(--md-sys-typescale-label-small-font-size)}.system-migration-list{display:grid;gap:5px}.system-migration-list ul{margin:0;padding-inline-start:20px}.system-migration-list.is-blocked{color:var(--hermes-status-error)}.system-modal-backdrop{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:16px;background:rgb(0 0 0 / 42%)}.system-modal{width:min(100%,460px);padding:20px;display:grid;gap:12px}.system-modal h2,.system-modal p{margin:0}.system-modal-actions{display:flex;justify-content:flex-end;gap:8px}.system-footnote{margin:0;font-size:var(--md-sys-typescale-body-small-font-size)}.system-error{margin:0;color:var(--hermes-status-error)}@media(max-width:760px){.system-grid{grid-template-columns:1fr}}@media(max-width:480px){.system-credential-row{grid-template-columns:minmax(0,1fr) auto}.system-credential-status{grid-column:1}.system-heading,.system-update{align-items:stretch;flex-direction:column}.system-metrics{grid-template-columns:1fr}.system-details div{align-items:flex-start;flex-direction:column}.system-details dd{text-align:start}}
+.system-page{display:grid;gap:14px}.system-heading,.system-card-title,.system-update{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.system-heading h1,.system-card h2,.system-card h3{margin:0}.system-heading p{margin:5px 0 0}.system-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.system-card{padding:16px;display:grid;align-content:start;gap:14px;min-width:0}.system-card-title{align-items:center}.system-card-title h2{font-size:var(--md-sys-typescale-title-large-font-size)}.system-details{margin:0;display:grid;gap:9px}.system-details div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--md-sys-color-outline-variant);padding-bottom:7px}.system-details dt{color:var(--md-sys-color-on-surface-variant)}.system-details dd{margin:0;text-align:end;overflow-wrap:anywhere}.system-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.system-metrics article{display:grid;gap:4px;padding:12px;border-radius:var(--md-sys-shape-corner-medium);background:var(--md-sys-color-surface-container)}.system-metrics strong{font-size:1.35rem}.system-metrics small,.system-metrics span{color:var(--md-sys-color-on-surface-variant)}.system-status{padding:4px 9px;border-radius:999px;background:var(--md-sys-color-surface-container-high);font-size:var(--md-sys-typescale-label-medium-font-size)}.system-status.is-running{color:var(--hermes-status-success)}.system-status.is-stopped{color:var(--hermes-status-error)}.system-state,.system-footnote,.system-error{color:var(--md-sys-color-on-surface-variant)}.system-warning{margin:0;padding:10px;border-radius:var(--md-sys-shape-corner-medium);background:color-mix(in srgb,var(--hermes-status-warning) 12%,transparent)}.system-platforms,.system-pressure{display:grid;gap:8px}.system-gateway-actions{display:flex;flex-wrap:wrap;gap:8px}.danger-control{color:var(--hermes-status-error)}.system-platforms h3,.system-pressure h3,.system-update h3{font-size:var(--md-sys-typescale-title-medium-font-size)}.system-platform{display:flex;justify-content:space-between;gap:10px}.system-pressure p,.system-update p{margin:4px 0 0}.system-update{align-items:center;border-top:1px solid var(--md-sys-color-outline-variant);padding-top:12px}.system-update-message{margin:0;color:var(--md-sys-color-primary)}.system-link{color:var(--md-sys-color-primary);font-size:var(--md-sys-typescale-body-medium-font-size)}.system-credential-form{display:grid;gap:9px}.system-curator-actions{display:flex;flex-wrap:wrap;gap:8px}.system-action-progress{padding:16px;display:grid;gap:10px}.system-action-progress pre{max-height:280px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin:0;padding:12px;border-radius:var(--md-sys-shape-corner-medium);background:var(--md-sys-color-surface-container);font-size:var(--md-sys-typescale-body-small-font-size)}.system-credential-form label{display:grid;gap:5px;color:var(--md-sys-color-on-surface-variant);font-size:var(--md-sys-typescale-label-medium-font-size)}.system-credential-provider{display:grid;gap:8px}.system-credential-provider h3{margin:0;font-size:var(--md-sys-typescale-title-medium-font-size)}.system-credential-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--md-sys-color-outline-variant)}.system-credential-row p{margin:3px 0 0}.system-credential-status{color:var(--md-sys-color-on-surface-variant);font-size:var(--md-sys-typescale-label-small-font-size)}.system-migration-list{display:grid;gap:5px}.system-migration-list ul{margin:0;padding-inline-start:20px}.system-migration-list.is-blocked{color:var(--hermes-status-error)}.system-modal-backdrop{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:16px;background:rgb(0 0 0 / 42%)}.system-modal{width:min(100%,460px);padding:20px;display:grid;gap:12px}.system-modal h2,.system-modal p{margin:0}.system-modal-actions{display:flex;justify-content:flex-end;gap:8px}.system-footnote{margin:0;font-size:var(--md-sys-typescale-body-small-font-size)}.system-error{margin:0;color:var(--hermes-status-error)}@media(max-width:760px){.system-grid{grid-template-columns:1fr}}@media(max-width:480px){.system-credential-row{grid-template-columns:minmax(0,1fr) auto}.system-credential-status{grid-column:1}.system-heading,.system-update{align-items:stretch;flex-direction:column}.system-metrics{grid-template-columns:1fr}.system-details div{align-items:flex-start;flex-direction:column}.system-details dd{text-align:start}}
 </style>
