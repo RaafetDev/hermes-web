@@ -24,6 +24,8 @@ import ProfilesView from "./features/profiles/ProfilesView.vue";
 import { HermesProfileService } from "./services/profiles/profileService";
 import AnalyticsView from "./features/analytics/AnalyticsView.vue";
 import { HermesAnalyticsService } from "./services/analytics/analyticsService";
+import AchievementsView from "./features/achievements/AchievementsView.vue";
+import { HermesAchievementsService } from "./services/achievements/achievementsService";
 
 const storedTheme = localStorage.getItem("hermes-theme");
 const storedMode = localStorage.getItem("hermes-mode");
@@ -55,7 +57,8 @@ const cronService = shallowRef<HermesCronService | null>(null);
 const webhookService = shallowRef<HermesWebhookService | null>(null);
 const profileService = shallowRef<HermesProfileService | null>(null);
 const analyticsService = shallowRef<HermesAnalyticsService | null>(null);
-const activeView = ref<"overview" | "sessions" | "cron" | "webhooks" | "profiles" | "analytics">("overview");
+const achievementsService = shallowRef<HermesAchievementsService | null>(null);
+const activeView = ref<"overview" | "sessions" | "cron" | "webhooks" | "profiles" | "analytics" | "achievements">("overview");
 const gatewayStatus = ref<GatewayConnectionStatus>("disconnected");
 const gatewayEventCount = ref(0);
 const serverRequestCount = ref(0);
@@ -114,6 +117,7 @@ watch(serverUrl, () => {
   webhookService.value = null;
   profileService.value = null;
   analyticsService.value = null;
+  achievementsService.value = null;
   activeProfileId.value = "default";
   localStorage.setItem("hermes-active-profile", "default");
   activeView.value = "overview";
@@ -136,6 +140,7 @@ async function probeServer(): Promise<void> {
   webhookService.value = null;
   profileService.value = null;
   analyticsService.value = null;
+  achievementsService.value = null;
   activeView.value = "overview";
   authMessage.value = "";
   authError.value = "";
@@ -216,6 +221,7 @@ function createAuthenticatedServices(endpoint: ServerEndpoint, credential: Authe
   webhookService.value = new HermesWebhookService({ endpoint, authentication, profile: activeProfileId.value });
   profileService.value = new HermesProfileService({ endpoint, authentication });
   analyticsService.value = new HermesAnalyticsService({ endpoint, authentication, profile: activeProfileId.value });
+  achievementsService.value = new HermesAchievementsService({ endpoint, authentication, profile: activeProfileId.value });
 }
 
 async function switchActiveProfile(name: string): Promise<void> {
@@ -262,6 +268,7 @@ async function validateCredentials(): Promise<void> {
   webhookService.value = null;
   profileService.value = null;
   analyticsService.value = null;
+  achievementsService.value = null;
   activeView.value = "overview";
   authState.value = "connecting";
   authError.value = "";
@@ -301,6 +308,7 @@ async function validateCredentials(): Promise<void> {
     webhookService.value = null;
     profileService.value = null;
     analyticsService.value = null;
+    achievementsService.value = null;
     authState.value = "ready";
     authError.value = error instanceof Error ? error.message : "Authentication failed.";
   }
@@ -324,6 +332,7 @@ onUnmounted(() => {
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'webhooks' }" type="button" :disabled="!webhookService" @click="activeView = 'webhooks'">Webhooks</button>
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'profiles' }" type="button" :disabled="!profileService" @click="activeView = 'profiles'">Profiles</button>
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'analytics' }" type="button" :disabled="!analyticsService" @click="activeView = 'analytics'">Analytics</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'achievements' }" type="button" :disabled="!achievementsService" @click="activeView = 'achievements'">Achievements</button>
       </nav>
       <div class="sidebar-caption">Project</div>
       <p class="muted sidebar-copy">Full web port of the Hermes Mobile client.</p>
@@ -333,7 +342,7 @@ onUnmounted(() => {
 
     <main class="main-area">
       <header class="topbar">
-        <div class="topbar-title">{{ activeView === "overview" ? "Overview" : activeView === "sessions" ? "Session history" : activeView === "cron" ? "Cron jobs" : activeView === "webhooks" ? "Webhooks" : activeView === "profiles" ? "Profiles" : "Analytics" }}</div>
+        <div class="topbar-title">{{ activeView === "overview" ? "Overview" : activeView === "sessions" ? "Session history" : activeView === "cron" ? "Cron jobs" : activeView === "webhooks" ? "Webhooks" : activeView === "profiles" ? "Profiles" : activeView === "analytics" ? "Analytics" : "Achievements" }}</div>
         <div class="control-row">
           <span v-if="profileService" class="muted">Profile: {{ activeProfileId }}</span>
           <span class="muted"><span class="status-dot" :class="{ 'status-success': gatewayStatus === 'ready' }"></span>{{ connectionLabel }}</span>
@@ -346,6 +355,11 @@ onUnmounted(() => {
         <WebhooksView v-else-if="activeView === 'webhooks' && webhookService" :service="webhookService" :profile="activeProfileId" />
         <ProfilesView v-else-if="activeView === 'profiles' && profileService" :service="profileService" :active-profile="activeProfileId" :switching-profile="switchingProfileId" @select-profile="switchActiveProfile" />
         <AnalyticsView v-else-if="activeView === 'analytics' && analyticsService" :service="analyticsService" />
+        <AchievementsView v-else-if="activeView === 'achievements' && achievementsService" :service="achievementsService" />
+        <section v-else-if="activeView === 'achievements' && !achievementsService" class="panel">
+          <h2>Connect to Hermes first</h2>
+          <p class="muted">Authenticate with a dashboard to view achievements.</p>
+        </section>
         <section v-else-if="activeView === 'analytics' && !analyticsService" class="panel">
           <h2>Connect to Hermes first</h2>
           <p class="muted">Authenticate with a dashboard to view analytics.</p>
