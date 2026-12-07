@@ -11,6 +11,8 @@ describe("HermesSystemService", () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(json({ os: "Linux", cpu_percent: 12.5 }))
       .mockResolvedValueOnce(json({ gateway_running: true }))
+      .mockResolvedValueOnce(json({ ok: true, archive: "backups/abc.zip", name: "backup" }))
+      .mockResolvedValueOnce(new Response("zip-data", { status: 200, headers: { "content-type": "application/zip" } }))
       .mockResolvedValueOnce(json({ ok: true, urls: { paste: "https://paste.example/share" }, redacted: true, auto_delete_seconds: 3600 }))
       .mockResolvedValueOnce(json({ sessions: [{ session: "s1", files: 3, bytes: 1024 }], total_bytes: 1024 }))
       .mockResolvedValueOnce(json({ ok: true, name: "checkpoint-prune" }))
@@ -40,6 +42,8 @@ describe("HermesSystemService", () => {
     const service = new HermesSystemService({ endpoint, authentication: { mode: "cookie" }, profile: "work", fetcher });
     await service.getSystemStats();
     await service.getStatus();
+    await expect(service.triggerBackup()).resolves.toMatchObject({ archive: "backups/abc.zip" });
+    await expect(service.downloadBackup("backups/abc.zip").then(response => response.text())).resolves.toBe("zip-data");
     await service.runDebugShare(true);
     await service.getCheckpoints();
     await service.pruneCheckpoints();
@@ -72,6 +76,8 @@ describe("HermesSystemService", () => {
     })).toEqual([
       ["/prefix/api/system/stats", "", "GET", null],
       ["/prefix/api/status", "?profile=work", "GET", null],
+      ["/prefix/api/ops/backup", "?profile=work", "POST", {}],
+      ["/prefix/api/ops/backup/download", "?archive=backups%2Fabc.zip&profile=work", "GET", null],
       ["/prefix/api/ops/debug-share", "?profile=work", "POST", { redact: true }],
       ["/prefix/api/ops/checkpoints", "?profile=work", "GET", null],
       ["/prefix/api/ops/checkpoints/prune", "?profile=work", "POST", null],
