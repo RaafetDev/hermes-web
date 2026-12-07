@@ -4,24 +4,24 @@
 
 ## Implemented slice
 
-The first web slice is deliberately read-only and covers the upstream Host and Gateway sections:
+The current web slice covers the upstream Host and Gateway sections plus Portal and the Curator pause/resume workflow. The first three are read-only; curator pause/resume is a source-backed mutation:
 
 - `GET /api/system/stats`
 - `GET /api/status`
-- `GET /api/hermes/update/check?force={boolean}`
+- `GET /api/hermes/update/check?force={boolean}`\n- `GET /api/portal`\n- `GET /api/curator`\n- `PUT /api/curator/paused` with `{paused}`
 
 The web implementation preserves nullable DTO fields and unknown gateway/pressure strings. In particular, a pressure value of `unknown` is displayed as unknown rather than being interpreted as healthy. The source DTOs and endpoint declarations are in:
 
 - `app/src/main/java/com/m57/hermescontrol/data/model/SystemStatsResponse.kt`
 - `app/src/main/java/com/m57/hermescontrol/data/model/StatusResponse.kt`
-- `app/src/main/java/com/m57/hermescontrol/data/model/UpdateCheckResponse.kt`
+- `app/src/main/java/com/m57/hermescontrol/data/model/UpdateCheckResponse.kt`\n- `app/src/main/java/com/m57/hermescontrol/data/model/PortalResponse.kt`\n- `app/src/main/java/com/m57/hermescontrol/data/model/CuratorResponse.kt`
 - `app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt`
 
 Web targets:
 
 - `shared/src/types/system.ts`
 - `client/src/services/system/systemService.ts`
-- `client/src/features/system/SystemView.vue`
+- `client/src/features/system/SystemView.vue`\n\nPortal and curator mappings are source-backed by `ui/system/components/PortalSection.kt`, `CuratorSection.kt`, and `SystemViewModel.kt`. `/api/status`, `/api/portal`, and `/api/curator` receive the active profile through the existing exact REST allowlist; `/api/system/stats` and update checks do not.
 
 ## Not yet ported
 
