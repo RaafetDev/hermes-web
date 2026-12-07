@@ -16,6 +16,8 @@ import { HermesGatewaySocket, type GatewayConnectionStatus } from "./services/ga
 import type { IncomingGatewayFrame } from "./services/gateway/jsonRpc";
 import { HermesSessionService } from "./services/sessions/sessionService";
 import SessionHistoryView from "./features/sessions/SessionHistoryView.vue";
+import CronJobsView from "./features/cron/CronJobsView.vue";
+import { HermesCronService } from "./services/cron/cronService";
 
 const storedTheme = localStorage.getItem("hermes-theme");
 const storedMode = localStorage.getItem("hermes-mode");
@@ -41,7 +43,8 @@ const transportWarning = ref("");
 const authState = ref<"idle" | "probing" | "ready" | "connecting" | "authenticated" | "error">("idle");
 const gatewayCredential = ref<AuthenticatedGatewayCredential | null>(null);
 const sessionService = shallowRef<HermesSessionService | null>(null);
-const activeView = ref<"overview" | "sessions">("overview");
+const cronService = shallowRef<HermesCronService | null>(null);
+const activeView = ref<"overview" | "sessions" | "cron">("overview");
 const gatewayStatus = ref<GatewayConnectionStatus>("disconnected");
 const gatewayEventCount = ref(0);
 const serverRequestCount = ref(0);
@@ -96,6 +99,7 @@ watch(serverUrl, () => {
   authInfo.value = null;
   gatewayCredential.value = null;
   sessionService.value = null;
+  cronService.value = null;
   activeView.value = "overview";
   authState.value = "idle";
   authMessage.value = "";
@@ -209,12 +213,11 @@ async function validateCredentials(): Promise<void> {
     }
 
     gatewayCredential.value = credential;
-    sessionService.value = new HermesSessionService({
-      endpoint,
-      authentication: credential.mode === "token"
-        ? { mode: "token", accessToken: credential.credential }
-        : { mode: "cookie" }
-    });
+    const restAuthentication = credential.mode === "token"
+      ? { mode: "token" as const, accessToken: credential.credential }
+      : { mode: "cookie" as const };
+    sessionService.value = new HermesSessionService({ endpoint, authentication: restAuthentication });
+    cronService.value = new HermesCronService({ endpoint, authentication: restAuthentication });
     password.value = "";
     authState.value = "authenticated";
     try {
@@ -246,6 +249,7 @@ onUnmounted(() => {
       <nav class="side-nav" aria-label="Main navigation">
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'overview' }" type="button" @click="activeView = 'overview'">Overview</button>
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'sessions' }" type="button" :disabled="!sessionService" @click="activeView = 'sessions'">Sessions</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'cron' }" type="button" :disabled="!cronService" @click="activeView = 'cron'">Cron jobs</button>
       </nav>
       <div class="sidebar-caption">Project</div>
       <p class="muted sidebar-copy">Full web port of the Hermes Mobile client.</p>
@@ -255,7 +259,7 @@ onUnmounted(() => {
 
     <main class="main-area">
       <header class="topbar">
-        <div class="topbar-title">{{ activeView === "overview" ? "Overview" : "Session history" }}</div>
+        <div class="topbar-title">{{ activeView === "overview" ? "Overview" : activeView === "sessions" ? "Session history" : "Cron jobs" }}</div>
         <div class="control-row">
           <span class="muted"><span class="status-dot" :class="{ 'status-success': gatewayStatus === 'ready' }"></span>{{ connectionLabel }}</span>
         </div>
@@ -263,6 +267,7 @@ onUnmounted(() => {
 
       <div class="content">
         <SessionHistoryView v-if="activeView === 'sessions' && sessionService" :service="sessionService" />
+        <CronJobsView v-else-if="activeView === 'cron' && cronService" :service="cronService" />
         <section v-else-if="activeView === 'sessions' && !sessionService" class="panel">
           <h2>Connect to Hermes first</h2>
           <p class="muted">Authenticate with a dashboard to load session history.</p>
