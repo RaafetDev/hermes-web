@@ -49,7 +49,7 @@ The source registry defines these icons. The web port must bundle matching Mater
 | Plugins | `Icons.Filled.Extension` |
 | Configuration | `Icons.Filled.Code` |
 | Connectors | `Icons.Filled.Power` |
-| Memory | Custom `NeurologyIcon` vector | `client/src/components/HermesNeurologyIcon.vue` | IMPLEMENTED; exact path and transform test |
+| Memory | Custom `NeurologyIcon` vector (exact path ported to `client/src/icons/neurology.ts`; rendered by `client/src/components/HermesNeurologyIcon.vue`; guarded by `client/src/icons/neurology.test.ts`) |
 | Models | `Icons.Filled.Psychology` |
 | Local models | `Icons.Filled.Memory` |
 | Pairing | `Icons.Filled.Devices` |
