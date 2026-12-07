@@ -256,7 +256,7 @@ onUnmounted(() => {
             <strong>{{ unlock.name }}</strong>
             <small v-if="unlock.tier">{{ unlock.tier }}</small>
           </div>
-          <time v-if="unlock.unlocked_at" class="muted">{{ formatTime(unlock.unlocked_at) }}</time>
+          <time v-if="unlock.unlocked_at != null" class="muted">{{ formatTime(unlock.unlocked_at) }}</time>
         </article>
       </section>
 
@@ -285,7 +285,7 @@ onUnmounted(() => {
           </div>
           <div class="achievement-progress-track"><span :style="{ width: progressPercent(item) + '%' }"></span></div>
         </div>
-        <p v-if="item.unlocked_at && item.unlocked" class="achievement-unlocked-at">Unlocked {{ formatTime(item.unlocked_at) }}</p>
+        <p v-if="item.unlocked_at != null && item.unlocked" class="achievement-unlocked-at">Unlocked {{ formatTime(item.unlocked_at) }}</p>
 
         <div v-if="item.criteria" class="achievement-criteria">
           <button type="button" :aria-expanded="expandedCriteria.has(item.id)" @click="toggleCriteria(item.id)">
