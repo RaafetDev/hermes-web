@@ -10,7 +10,7 @@ export interface HermesSystemServiceOptions {
   fetcher?: typeof fetch;
 }
 
-/** Read-only System transport. The source declares these endpoints gateway-wide, not profile-scoped. */
+/** Read-only System transport. REST profile scoping follows the upstream allowlist: /api/status is scoped; system stats and update checks are not. */
 export class HermesSystemService {
   private readonly client: HermesHttpClient;
   constructor(options: HermesSystemServiceOptions) { this.client = new HermesHttpClient(options); }
