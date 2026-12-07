@@ -71,7 +71,8 @@ This manifest is not a claim that the corresponding web screens are implemented.
 
 ## Verification required
 
-- Compare every web path against the exact Android Material Icons Extended artifact version and custom vector path.
+- The custom Android `NeurologyIcon.kt` path is now ported byte-for-byte into `client/public/icons/neurology.svg` and `client/src/components/icons/NeurologyIcon.vue`, retaining the 960×960 source viewport and the Compose `translateY=960` group transform. The SVG uses `currentColor` in place of the source `IconDefaultFill` so the existing Hermes theme supplies the tint.
+- Compare every standard Material icon path against the exact Android Material Icons Extended artifact version.
 - Verify filled/outlined/auto-mirrored variants and RTL rendering.
 - Verify icon dimensions, baseline alignment, tint roles, disabled/selected states, tooltips, and accessible labels.
 - Capture visual regression screenshots at the same logical size and theme as Android.
