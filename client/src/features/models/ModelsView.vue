@@ -19,7 +19,7 @@ const pickerTask = ref<string | null>(null);
 const pickerProvider = ref("");
 const pickerQuery = ref("");
 const pickerBusy = ref(false);
-const pendingExpensive = ref<{ provider: string; model: string } | null>(null);
+const pendingExpensive = ref<{ provider: string; model: string; message: string } | null>(null);
 const moaOpen = ref(false);
 const resettingAux = ref(false);
 
@@ -42,8 +42,9 @@ const filteredPickerModels = computed(() => (selectedPickerProvider.value?.model
   !pickerQuery.value.trim() || model.toLowerCase().includes(pickerQuery.value.trim().toLowerCase())
 ));
 const currentCapabilities = computed<ModelCapabilities | null>(() => {
-  if (!modelInfo.value?.capabilities) return null;
-  return modelInfo.value.capabilities;
+  if (modelInfo.value?.capabilities) return modelInfo.value.capabilities;
+  const provider = providers.value.find(item => item.slug.toLowerCase() === main.value.provider.toLowerCase());
+  return provider?.capabilities?.[main.value.model] ?? null;
 });
 const activeMoaPreset = computed(() => {
   if (!moa.value) return null;
@@ -134,7 +135,7 @@ async function chooseModel(provider: string, model: string, confirmExpensive = f
       ? { scope: "main", provider, model, ...(confirmExpensive ? { confirm_expensive_model: true } : {}) }
       : { scope: "auxiliary", task: pickerTask.value, provider, model });
     if (pickerTask.value === null && result.confirm_required === true && !confirmExpensive) {
-      pendingExpensive.value = { provider, model };
+      pendingExpensive.value = { provider, model, message: result.confirm_message || "This model is expensive. Continue?" };
       pickerOpen.value = false;
       return;
     }
@@ -278,7 +279,7 @@ onMounted(() => { void load(); });
     </div>
 
     <div v-if="pendingExpensive" class="models-overlay">
-      <section class="panel models-confirm" role="dialog" aria-modal="true"><h2>Confirm expensive model</h2><p class="muted">The dashboard requires confirmation before assigning this model:</p><strong>{{ pendingExpensive.provider }} / {{ pendingExpensive.model }}</strong><div class="models-dialog-actions"><button class="control" type="button" @click="pendingExpensive = null">Cancel</button><button class="primary-button" type="button" @click="confirmExpensive">Continue</button></div></section>
+      <section class="panel models-confirm" role="dialog" aria-modal="true"><h2>Confirm expensive model</h2><p class="muted">{{ pendingExpensive.message }}</p><strong>{{ pendingExpensive.provider }} / {{ pendingExpensive.model }}</strong><div class="models-dialog-actions"><button class="control" type="button" @click="pendingExpensive = null">Cancel</button><button class="primary-button" type="button" @click="confirmExpensive">Continue</button></div></section>
     </div>
   </section>
 </template>
