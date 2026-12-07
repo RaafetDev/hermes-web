@@ -1303,6 +1303,11 @@ onUnmounted(() => {
           <span class="muted">{{ receipt.mode }} · {{ new Date(receipt.createdAt).toLocaleString() }}</span>
         </div>
         <p>{{ receipt.text }}</p>
+        <ul v-if="receipt.attachments.length" class="chat-outbox-attachments">
+          <li v-for="attachment in receipt.attachments" :key="attachment.uri">
+            {{ attachment.name }} · {{ formatFileSize(attachment.size) }}
+          </li>
+        </ul>
         <small v-if="receipt.state === 'UNKNOWN'">
           Delivery is uncertain. No automatic retry is allowed.
           <template v-if="receipt.userOrderingReleased">
@@ -1316,7 +1321,7 @@ onUnmounted(() => {
           The gateway rejected this prompt or its previous attachment requires recovery.
         </small>
         <small v-if="receipt.requiresAttachmentRecovery || receipt.attachments.length > 0">
-          This receipt contains attachments that this web build cannot restore yet; manual retry is disabled.
+          This browser does not persist the original file bytes. Reattach these files before creating another send; manual retry is disabled.
         </small>
         <small v-else-if="receipt.state === 'SENDING'">
           Submission is in progress. A reload will conservatively recover it as UNKNOWN.
@@ -1441,10 +1446,28 @@ onUnmounted(() => {
         placeholder="Message Hermes…"
         :disabled="!runtimeSessionId || gateway.status !== 'ready' || sending"
       />
+      <input
+        ref="fileInput"
+        id="chat-attachments"
+        type="file"
+        multiple
+        class="chat-file-input"
+        aria-label="Choose chat attachments"
+        @change="addSelectedFiles"
+      />
+      <div v-if="pendingAttachments.length" class="chat-pending-attachments">
+        <div v-for="(file, index) in pendingAttachments" :key="`${file.name}-${file.size}-${index}`">
+          <span>{{ file.name }} · {{ formatFileSize(file.size) }}</span>
+          <button class="control" type="button" :disabled="sending" @click="removePendingFile(index)">Remove</button>
+        </div>
+      </div>
       <div class="chat-composer-footer">
         <span class="muted">
           {{ serverRunning ? "Assistant turn is active; wait for completion" : runtimeSessionId ? "Connected to runtime session" : "Resume a session to enable chat" }}
         </span>
+        <button class="control" type="button" :disabled="sending || gateway.status !== 'ready' || !runtimeSessionId" @click="fileInput?.click()">
+          Attach files
+        </button>
         <button v-if="serverRunning" class="control" type="button" :disabled="stopRequested || gateway.status !== 'ready'" @click="stopCurrentTurn">
           {{ stopRequested ? "Stopping…" : "Stop" }}
         </button>
@@ -1478,6 +1501,10 @@ onUnmounted(() => {
 .chat-outbox-row { padding: 10px; border-radius: var(--hermes-shape-medium); background: var(--md-sys-color-surface-container-low); }
 .chat-outbox-row p { margin: 7px 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
 .chat-outbox-row small { color: var(--md-sys-color-on-surface-variant); }
+.chat-outbox-attachments { margin: 6px 0; padding-inline-start: 18px; color: var(--md-sys-color-on-surface-variant); font-size: 11px; }
+.chat-file-input { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.chat-pending-attachments { display: grid; gap: 6px; }
+.chat-pending-attachments > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: var(--hermes-shape-medium); background: var(--md-sys-color-surface-container-low); font-size: 11px; }
 .chat-outbox-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .chat-message-list { display: grid; gap: 10px; max-height: 60vh; overflow: auto; }
 .chat-placeholder { padding: 44px 14px; text-align: center; color: var(--md-sys-color-on-surface-variant); }
