@@ -42,6 +42,7 @@ The upstream `ui/chat/` package contains 189 Kotlin source files. The 8,899-line
 - `ChatSendStore` has a browser port backed by origin-scoped IndexedDB, with a memory-only fallback where IndexedDB is unavailable.
 - Prompt receipts are persisted before sending, moved to ACCEPTED/REJECTED/UNKNOWN based on the RPC result, and reconciled only by exact `user_row_id` or `display_metadata.submission_id` matches in REST history.
 - On reload, SENDING receipts become UNKNOWN and ACCEPTED receipts require exact reconciliation; no prompt is automatically retried. UNKNOWN/REJECTED receipts remain visible in the chat recovery panel.
+- While an UNKNOWN receipt exists for the selected session, new sends/queue submissions are blocked until a transcript refresh proves the exact row/submission identity or the user switches to another session.
 - `client/src/features/chat/streamingBuffer.ts` ports the upstream 33 ms cumulative buffer behavior for token, thinking and reasoning streams, with dedicated deterministic unit tests.
 - On a terminal event, the view refreshes the REST transcript rather than claiming local persistence is equivalent to Android Room.
 
@@ -50,7 +51,7 @@ The upstream `ui/chat/` package contains 189 Kotlin source files. The 8,899-line
 1. Draft-session model/profile settings and project/CWD staging are not implemented; the basic immediate session-create path and GUI-source fallback are implemented.
 2. The full `ChatWsEventReducer` has not been ported. Reply failures, interrupt sentinels, retained failures, sealed reasoning, usage snapshots, tool-risk metadata, clarify/approval flows, subagents, reactions, todos, background completions and many other events are incomplete.
 3. `ReplayTracker` and per-session sequence replay are not wired into the web chat lifecycle. A disconnect can therefore require a manual transcript refresh.
-4. The browser now persists send receipts and reconciles exact row/submission IDs, but it does not yet implement user-driven retry/dismissal actions, queue draining, released-ordering fences, or all Android durable-alias reconciliation behavior.
+4. The browser now persists send receipts and reconciles exact row/submission IDs, but it does not yet implement user-driven retry/dismissal actions, queue draining, released-ordering fences, or all Android durable-alias reconciliation behavior. An UNKNOWN receipt without an exact server identity remains blocked in that session; the UI does not offer a risky text-based retry.
 5. Image/file attachment staging, gateway-visible upload paths, image bytes, voice input and file attachments are not implemented in the composer.
 6. The UI is a basic responsive web surface, not a complete port of the 189-file Compose chat UI, its component hierarchy, interactions, or accessibility behavior.
 7. No live Hermes Dashboard integration test has been performed. CI validates static types/build/tests only; it does not prove gateway interoperability.
