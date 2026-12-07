@@ -27,8 +27,13 @@ The web slice uses the exact REST contracts declared by the Android Retrofit ser
 - `POST api/gateway/restart`
 - `PUT api/curator/paused` with JSON `{"paused": boolean}`
 - `POST api/curator/run`
+- `GET api/hermes/update/check?force=false|true`
+- `POST api/hermes/update`
+- `GET api/hermes/update/receipt`
+- `GET api/gateway/migrate/plan`
+- `POST api/gateway/migrate`
 
-Implemented UI covers host metadata and resource metrics, gateway status/platforms and lifecycle actions, portal authentication/provider/features/subscription link, curator status/pause/resume/run, credential pool add/list/remove, checkpoint summary/prune with action-status polling, and shell hook list/create/delete. Independent endpoint failures do not hide successful sections.
+Implemented UI covers host metadata and resource metrics, gateway status/platforms and lifecycle actions, portal authentication/provider/features/subscription link, curator status/pause/resume/run, credential pool add/list/remove, checkpoint summary/prune with action-status polling, shell hook list/create/delete, Hermes update check/apply with durable receipt and tracked action log, and gateway migration preflight/confirmed start with tracked action log. Independent endpoint failures do not hide successful sections.
 
 ## Not yet ported
 
@@ -36,4 +41,4 @@ The full Android System screen still includes update check/apply and receipt, ga
 
 ## Verification
 
-The service contract tests cover host/status/portal/curator reads, gateway lifecycle, curator pause/run/action status, credential pool, checkpoints and shell-hook routes/bodies. Full feature parity remains `IMPLEMENTATION_IN_PROGRESS` pending integration, browser-level interaction coverage, and visual/RTL comparison with Android.
+The service contract tests cover host/status/portal/curator reads, gateway lifecycle, curator pause/run/action status, credential pool, checkpoints, shell-hook routes/bodies, update check/apply/receipt, and migration plan/start. Full feature parity remains `IMPLEMENTATION_IN_PROGRESS` pending integration, browser-level interaction coverage, and visual/RTL comparison with Android.

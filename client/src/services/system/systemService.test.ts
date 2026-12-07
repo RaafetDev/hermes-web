@@ -37,6 +37,33 @@ describe("HermesSystemService", () => {
     expect(new URL(String(fetcher.mock.calls[0]![0])).pathname).toBe("/proxy/api/curator/paused");
   });
 
+  it("checks and applies Hermes updates and loads the durable receipt", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ update_available: true, can_apply: true }))
+      .mockResolvedValueOnce(json({ ok: true, name: "hermes-update" }))
+      .mockResolvedValueOnce(json({ receipt: { outcome: "success" } }));
+    const service = new HermesSystemService({ endpoint, authentication: { mode: "cookie" }, fetcher });
+    await service.checkForUpdate(true);
+    await service.applyUpdate();
+    await service.getUpdateReceipt();
+    expect(new URL(String(fetcher.mock.calls[0]![0])).pathname).toBe("/proxy/api/hermes/update/check");
+    expect(new URL(String(fetcher.mock.calls[0]![0])).searchParams.get("force")).toBe("true");
+    expect(fetcher.mock.calls[1]![1]?.method).toBe("POST");
+    expect(new URL(String(fetcher.mock.calls[2]![0])).pathname).toBe("/proxy/api/hermes/update/receipt");
+  });
+
+  it("loads migration plans and starts migration with the exact REST routes", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ eligible: false, blockers: [], profiles: [{ profile: "default" }] }))
+      .mockResolvedValueOnce(json({ ok: true, name: "gateway-migrate" }));
+    const service = new HermesSystemService({ endpoint, authentication: { mode: "cookie" }, fetcher });
+    await expect(service.getGatewayMigrationPlan()).resolves.toMatchObject({ eligible: false, profiles: [{ profile: "default" }] });
+    await service.startGatewayMigration();
+    expect(new URL(String(fetcher.mock.calls[0]![0])).pathname).toBe("/proxy/api/gateway/migrate/plan");
+    expect(new URL(String(fetcher.mock.calls[1]![0])).pathname).toBe("/proxy/api/gateway/migrate");
+    expect(fetcher.mock.calls[1]![1]?.method).toBe("POST");
+  });
+
   it("uses the source-defined credentials, checkpoints and hooks contracts", async () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(json({ providers: [] }))

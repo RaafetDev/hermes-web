@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import type { ActionStatusResponse, CheckpointsResponse, CredentialPoolProvider, CuratorResponse, HookEntry, HookResponse, PortalResponse, SystemStatsResponse, SystemStatusResponse } from "@hermes-web/shared/types";
+import type { ActionStatusResponse, CheckpointsResponse, CredentialPoolProvider, CuratorResponse, GatewayMigrationPlan, HookEntry, HookResponse, PortalResponse, SystemStatsResponse, SystemStatusResponse, UpdateCheckResponse, UpdateReceiptResponse } from "@hermes-web/shared/types";
 import { HermesSystemService } from "../../services/system/systemService";
 
 const props = defineProps<{ service: HermesSystemService }>();
@@ -12,6 +12,12 @@ const credentials = ref<CredentialPoolProvider[]>([]);
 const credentialsLoaded = ref(false);
 const checkpoints = ref<CheckpointsResponse | null>(null);
 const hooks = ref<HookResponse | null>(null);
+const updateInfo = ref<UpdateCheckResponse | null>(null);
+const updateReceipt = ref<UpdateReceiptResponse | null>(null);
+const migrationPlan = ref<GatewayMigrationPlan | null>(null);
+const checkingUpdate = ref(false);
+const updateConfirmation = ref(false);
+const migrationConfirmation = ref(false);
 const credentialProvider = ref("openrouter");
 const credentialKey = ref("");
 const credentialLabel = ref("");
@@ -73,9 +79,9 @@ async function load(): Promise<void> {
   loading.value = !stats.value && !status.value;
   refreshing.value = true;
   error.value = "";
-  const [hostResult, statusResult, portalResult, curatorResult, credentialsResult, checkpointsResult, hooksResult] = await Promise.allSettled([
+  const [hostResult, statusResult, portalResult, curatorResult, credentialsResult, checkpointsResult, hooksResult, migrationResult] = await Promise.allSettled([
     props.service.getHostStats(), props.service.getStatus(), props.service.getPortal(), props.service.getCurator(),
-    props.service.getCredentials(), props.service.getCheckpoints(), props.service.getHooks()
+    props.service.getCredentials(), props.service.getCheckpoints(), props.service.getHooks(), props.service.getGatewayMigrationPlan()
   ]);
   if (generation !== requestGeneration) return;
   if (hostResult.status === "fulfilled") stats.value = hostResult.value;
@@ -85,6 +91,7 @@ async function load(): Promise<void> {
   if (credentialsResult.status === "fulfilled") { credentials.value = credentialsResult.value.providers ?? []; credentialsLoaded.value = true; }
   if (checkpointsResult.status === "fulfilled") checkpoints.value = checkpointsResult.value;
   if (hooksResult.status === "fulfilled") hooks.value = hooksResult.value;
+  if (migrationResult.status === "fulfilled") migrationPlan.value = migrationResult.value;
   const failures = [hostResult, statusResult, portalResult, curatorResult, credentialsResult, checkpointsResult, hooksResult].filter(result => result.status === "rejected");
   if (failures.length === 7) {
     error.value = failures[0]?.status === "rejected" && failures[0].reason instanceof Error
@@ -124,6 +131,101 @@ function toggleCurator(): void {
   void perform(paused ? "Curator resume" : "Curator pause",
     () => props.service.setCuratorPaused(!paused),
     () => props.service.getCurator().then(value => { curator.value = value; }));
+}
+
+
+async function checkForUpdate(force = false): Promise<void> {
+  if (checkingUpdate.value) return;
+  checkingUpdate.value = true;
+  error.value = "";
+  try {
+    updateInfo.value = await props.service.checkForUpdate(force);
+    notice.value = updateInfo.value.update_available
+      ? "A Hermes update is available."
+      : "Hermes update check completed.";
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not check for Hermes updates.";
+  } finally { checkingUpdate.value = false; }
+}
+
+function receiptLines(value: UpdateReceiptResponse | null): string[] {
+  if (!value || (!value.summary && !value.receipt)) return [];
+  const full = value.receipt;
+  const summary = value.summary;
+  const lines = ["Update receipt"];
+  const outcome = summary?.outcome ?? full?.outcome;
+  if (outcome) lines.push(`Outcome: ${outcome}`);
+  const from = full?.preUpdate?.version ?? full?.preUpdate?.sha?.slice(0, 8);
+  const to = full?.postUpdate?.version ?? full?.postUpdate?.sha?.slice(0, 8) ?? summary?.postVersion;
+  if (from || to) lines.push(`Version: ${from ?? "?"} → ${to ?? "?"}`);
+  const fleet = full?.fleet?.map(item => `${item.profile ?? "?"}: ${item.state ?? "?"}`) ?? summary?.fleetStates ?? [];
+  if (fleet.length) lines.push(`Fleet: ${fleet.join(", ")}`);
+  for (const followup of full?.followups ?? summary?.followups ?? []) {
+    if (followup.step) lines.push(`Follow-up owed: ${followup.step}${followup.reason ? ` — ${followup.reason}` : ""}`);
+  }
+  const action = full?.userAction ?? summary?.userAction;
+  if (action) {
+    const detail = [action.step, action.reason].filter((item): item is string => typeof item === "string" && !!item.trim()).join(" — ");
+    lines.push(detail ? `Action required from you: ${detail}` : "Action required from you");
+  }
+  return lines;
+}
+
+async function trackBackgroundAction(
+  label: string,
+  start: () => Promise<{ ok?: boolean | null; name?: string | null; message?: string | null }>,
+  afterFinish?: () => Promise<void>,
+  rejectIfNotOk = false
+): Promise<void> {
+  if (action.value) return;
+  action.value = label;
+  actionLog.value = null;
+  error.value = "";
+  notice.value = "";
+  try {
+    const started = await start();
+    if (rejectIfNotOk && started.ok === false) throw new Error(started.message || `${label} was rejected by the server.`);
+    if (!started.name) throw new Error(`${label} started but the server did not return an action name.`);
+    notice.value = `${label} started; tracking server progress.`;
+    let consecutiveFailures = 0;
+    while (!disposed) {
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      if (disposed) break;
+      try {
+        const result = await props.service.getActionStatus(started.name);
+        consecutiveFailures = 0;
+        actionLog.value = result;
+        if (result.running !== true) {
+          if (result.exit_code === 0) notice.value = `${label} finished successfully.`;
+          else error.value = result.exit_code == null ? `${label} finished; exit status unavailable.` : `${label} failed with exit code ${result.exit_code}.`;
+          await afterFinish?.();
+          break;
+        }
+      } catch (cause) {
+        consecutiveFailures++;
+        if (consecutiveFailures >= 5) throw cause;
+      }
+    }
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : `${label} failed.`;
+  } finally { action.value = ""; }
+}
+
+function applyUpdate(): void {
+  updateConfirmation.value = false;
+  void trackBackgroundAction("Hermes update", () => props.service.applyUpdate(), async () => {
+    try { updateReceipt.value = await props.service.getUpdateReceipt(); } catch { updateReceipt.value = null; }
+    await load();
+  });
+}
+
+function startMigration(): void {
+  migrationConfirmation.value = false;
+  if (!migrationPlan.value || migrationPlan.value.already_multiplexed || migrationPlan.value.blockers.length) return;
+  void trackBackgroundAction("Gateway migration", () => props.service.startGatewayMigration(), async () => {
+    migrationPlan.value = await props.service.getGatewayMigrationPlan();
+    status.value = await props.service.getStatus();
+  }, true);
 }
 
 async function addCredential(): Promise<void> {
@@ -257,7 +359,7 @@ async function runCurator(): Promise<void> {
   }
 }
 
-onMounted(() => { void load(); });
+onMounted(() => { void load(); void checkForUpdate(false); });
 onUnmounted(() => { disposed = true; requestGeneration++; });
 </script>
 
@@ -345,6 +447,51 @@ onUnmounted(() => { disposed = true; requestGeneration++; });
         </div>
       </section>
 
+
+
+      <section v-if="updateInfo" class="system-section">
+        <h2>Hermes update</h2>
+        <div class="panel">
+          <div class="system-card-heading"><strong>{{ updateInfo.current_version || stats?.hermes_version || "Current version unknown" }}</strong><span class="system-status" :data-state="updateInfo.update_available ? 'warning' : 'success'">{{ updateInfo.update_available ? "Update available" : "Up to date" }}</span></div>
+          <p v-if="updateInfo.message" class="muted">{{ updateInfo.message }}</p>
+          <p v-if="updateInfo.behind != null" class="muted">{{ updateInfo.behind }} commit(s) behind</p>
+          <p v-if="updateInfo.install_method" class="muted">Install method: {{ updateInfo.install_method }}</p>
+          <code v-if="updateInfo.update_command" class="system-command">{{ updateInfo.update_command }}</code>
+          <div class="control-row system-actions">
+            <button class="control" type="button" :disabled="checkingUpdate" @click="checkForUpdate(true)">{{ checkingUpdate ? "Checking…" : "Check again" }}</button>
+            <button v-if="updateInfo.update_available && updateInfo.can_apply" class="primary-button" type="button" :disabled="!!action" @click="updateConfirmation = true">Update now</button>
+          </div>
+          <div v-if="updateConfirmation" class="system-confirm" role="alertdialog" aria-label="Confirm Hermes update">
+            <p>Apply the Hermes update now? This starts a server-side update action.</p>
+            <div class="control-row"><button class="primary-button" type="button" :disabled="!!action" @click="applyUpdate">Confirm update</button><button class="control" type="button" @click="updateConfirmation = false">Cancel</button></div>
+          </div>
+          <div v-if="receiptLines(updateReceipt).length" class="system-receipt"><strong>Last update receipt</strong><p v-for="line in receiptLines(updateReceipt)" :key="line">{{ line }}</p></div>
+        </div>
+      </section>
+
+      <section v-if="migrationPlan" class="system-section">
+        <h2>Gateway migration</h2>
+        <div class="panel">
+          <p class="muted">Review the backend preflight plan before migrating the gateway to multiplexed profile serving.</p>
+          <div class="system-info-grid compact">
+            <div><span class="muted">Automatic eligibility</span><strong>{{ migrationPlan.eligible ? "Yes" : "No" }}</strong></div>
+            <div><span class="muted">Already multiplexed</span><strong>{{ migrationPlan.already_multiplexed ? "Yes" : "No" }}</strong></div>
+            <div><span class="muted">Interrupted migration</span><strong>{{ migrationPlan.interrupted ? "Yes" : "No" }}</strong></div>
+          </div>
+          <div v-if="migrationPlan.profiles.length || migrationPlan.live_served?.length" class="system-platforms">
+            <div v-for="(profile, index) in migrationPlan.profiles" :key="profile.profile ?? index"><span>{{ profile.profile || "Unnamed profile" }}</span><span class="muted">{{ profile.home || profile.runtime_home || "Home unavailable" }}</span></div>
+            <div v-if="!migrationPlan.profiles.length" class="muted">Live served: {{ migrationPlan.live_served?.join(" · ") }}</div>
+          </div>
+          <div v-if="migrationPlan.blockers.length" class="system-plan-list"><strong class="system-error">Blockers</strong><p v-for="item in migrationPlan.blockers" :key="item">{{ item }}</p></div>
+          <div v-if="migrationPlan.notices.length" class="system-plan-list"><strong>Notices</strong><p v-for="item in migrationPlan.notices" :key="item">{{ item }}</p></div>
+          <code v-if="migrationPlan.command" class="system-command">{{ migrationPlan.command }}</code>
+          <button v-if="!migrationPlan.already_multiplexed && !migrationPlan.blockers.length" class="primary-button system-actions" type="button" :disabled="!!action" @click="migrationConfirmation = true">Start migration</button>
+          <div v-if="migrationConfirmation" class="system-confirm" role="alertdialog" aria-label="Confirm gateway migration">
+            <p>Start the gateway migration using the backend's reviewed plan? This is a server-side operation.</p>
+            <div class="control-row"><button class="primary-button" type="button" :disabled="!!action" @click="startMigration">Confirm migration</button><button class="control" type="button" @click="migrationConfirmation = false">Cancel</button></div>
+          </div>
+        </div>
+      </section>
 
       <section class="system-section">
         <h2>Credential pool</h2>
@@ -461,6 +608,11 @@ onUnmounted(() => { disposed = true; requestGeneration++; });
 .system-hook-form { display: grid; gap: 12px; }
 .system-check { display: flex; align-items: center; gap: 8px; }
 .system-hook { padding: 14px; }
+.system-command { display: block; margin-top: 12px; padding: 10px; border-radius: var(--hermes-shape-small); background: var(--md-sys-color-surface-container-low); overflow-wrap: anywhere; }
+.system-plan-list { margin-top: 14px; }
+.system-plan-list p { margin: 6px 0; }
+.system-receipt { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--md-sys-color-outline-variant); }
+.system-receipt p { margin: 6px 0; color: var(--md-sys-color-on-surface-variant); }\n.system-command { display: block; margin-top: 12px; padding: 10px; border-radius: var(--hermes-shape-small); background: var(--md-sys-color-surface-container-low); overflow-wrap: anywhere; }\n.system-plan-list { margin-top: 14px; }\n.system-plan-list p { margin: 6px 0; }\n.system-receipt { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--md-sys-color-outline-variant); }\n.system-receipt p { margin: 6px 0; color: var(--md-sys-color-on-surface-variant); }
 .system-action-log pre { max-height: 260px; overflow: auto; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--md-sys-color-on-surface-variant); font: inherit; }
 @media (max-width: 520px) { .system-heading { align-items: flex-start; } }
 </style>

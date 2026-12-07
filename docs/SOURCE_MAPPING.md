@@ -218,3 +218,12 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `client/src/services/system/systemService.ts` | `data/remote/HermesApiService.kt` credential/checkpoint/hook methods | Credential GET/POST/DELETE with `api_key` body mapping; checkpoint GET and prune POST; hook GET/POST/DELETE (DELETE carries `{ event, command }`); action status GET with `lines=200` | `systemService.test.ts` asserts exact routes, methods, bodies and action-status query |
 | `shared/src/types/system.ts` | `data/model/CredentialPoolResponse.kt`, `CheckpointsResponse.kt`, `HookResponse.kt`, `ActionStatusResponse.kt` | Credential provider/entry, checkpoint and hook/action status response types | TypeScript typecheck |
 | `client/src/features/system/SystemView.vue` | `ui/system/components/CredentialsSection.kt`, `CheckpointsSection.kt`, `ShellHooksSection.kt`, `HookCreateDialog.kt`, `HookCard.kt` | Credential add/remove confirmations, redacted previews, checkpoint prune confirmation and async status polling, hook list/create/delete and approval warning | CI typecheck/build/tests; live backend and RTL comparison pending |
+
+
+## System update and migration
+
+| Web target | Android source | Ported behavior | Verification |
+|---|---|---|---|
+| `client/src/services/system/systemService.ts` | `data/remote/HermesApiService.kt` update/migration methods | GET update check with `force`, GET durable receipt, POST update, GET gateway migration plan, POST migration start | `systemService.test.ts` covers exact paths, query and methods |
+| `shared/src/types/system.ts` | `data/model/UpdateCheckResponse.kt`, `UpdateReceiptResponse.kt`, `GatewayMigration.kt` | Nullable update metadata/receipt and migration plan/profile/service/start DTOs | TypeScript typecheck; migration default normalization implemented |
+| `client/src/features/system/SystemView.vue` | `HostSection.kt`, `GatewaySection.kt`, `SystemViewModel.kt`, `UpdateReceiptFormatting.kt` | Update check, conditional apply action and confirmation, tracked progress/action log, durable receipt highlights, migration preflight, blockers/notices, confirmation and tracked action | CI typecheck/build/tests; live backend and full progress-dialog visual parity pending |
