@@ -42,3 +42,11 @@ This document records capabilities declared or used by the upstream Android appl
 - Browser `File` bytes are not persisted by this implementation. If a send is interrupted or the page reloads, the outbox keeps metadata only, marks the receipt as requiring attachment recovery, and disables retry until the user reattaches the original files. This is deliberate: the browser must not silently submit a text-only retry or pretend it can reopen a prior local file.
 - Android streams large image Base64 data through Okio. The current browser image staging path builds a data URL in memory; large non-image files use browser-managed multipart FormData.
 - Photo optimization, original-quality selection, saved-transcript attachment hydration/rendering and voice input are not yet ported.
+
+
+## Local models
+
+- The Android screen calls the managed local-model REST API directly; the browser port uses the same five source-confirmed routes and payload fields.
+- A status endpoint HTTP 404 is treated as the upstream feature-unavailable condition, not as an empty installation. Hardware and job reads may fail independently without discarding the last successful snapshot.
+- Polling runs every 3 seconds while the browser page is visible. Download pause/resume actions are only shown when the server-provided `canPause` / `canResume` flags permit them.
+- The current port reports runtime and model state but does not add installation, activation, or engine-control actions that are not exposed by the inspected Android screen.
