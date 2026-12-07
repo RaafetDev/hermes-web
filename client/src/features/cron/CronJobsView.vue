@@ -30,6 +30,7 @@ function openNewEditor(): void {
 }
 
 function openEditEditor(id: string): void {
+  selected.value = null;
   editorIsNew.value = false;
   editorJobId.value = id;
   editorOpen.value = true;
