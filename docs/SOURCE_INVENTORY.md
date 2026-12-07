@@ -135,3 +135,11 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | `ui/cron/CronJobDisplayState.kt` | Backend-state to UI-state classification | `shared/src/types/cron.ts` | IMPLEMENTED; unit-tested |
 | `data/model/CronJob.kt`, `CronJobRequests.kt`, `CronBlueprint.kt` | Cron job, execution, cancel, blueprint and request DTOs | `shared/src/types/cron.ts` | IMPLEMENTED; type and behavior contract tests |
 | `data/remote/HermesApiService.kt` (cron methods) | Cron REST contract | `client/src/services/cron/cronService.ts` | IMPLEMENTED; request-path and method tests |
+
+
+## Cron editor and schedule formatter source review
+
+| Upstream file | Responsibility | Web target | Status |
+|---|---|---|---|
+| `ui/cron/CronJobsScreen.kt` | Cron list, details, editor, blueprint fields, delivery and monitor controls | `client/src/features/cron/CronJobsView.vue`, `client/src/features/cron/CronJobEditor.vue` | PARTIAL; form workflows ported; UI regression and visual comparison pending |
+| `util/CronExpressionFormatter.kt` | Cron expression to human-readable schedule description | `client/src/features/cron/cronExpression.ts` | IMPLEMENTED; upstream example, malformed input, interval boundary and out-of-range fallback tests |
