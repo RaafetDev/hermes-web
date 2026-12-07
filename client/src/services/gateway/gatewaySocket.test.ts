@@ -71,6 +71,41 @@ describe("HermesGatewaySocket", () => {
     fake.receive({ id: hello.id, result: { server_requests: [] } });
   });
 
+  it("captures session-authority and advertised client capabilities", async () => {
+    let fake!: FakeWebSocket;
+    const client = new HermesGatewaySocket((url) => { fake = new FakeWebSocket(url); return fake as unknown as WebSocket; });
+    const opening = client.connect(ServerEndpoint.parse("https://dashboard.test/"), "ticket", "ticket-value");
+    fake.open();
+    await opening;
+
+    fake.receive({
+      method: "event",
+      params: {
+        type: "gateway.ready",
+        payload: { session_authority: true, epoch: "epoch-7" }
+      }
+    });
+    expect(client.capabilities.sessionAuthority).toBe(true);
+
+    const hello = JSON.parse(fake.sent[0]!);
+    fake.receive({
+      jsonrpc: "2.0",
+      id: hello.id,
+      result: {
+        declines_not_shown: true,
+        canonical_clarify_batch: true,
+        client_activity: true
+      }
+    });
+
+    expect(client.capabilities).toEqual({
+      sessionAuthority: true,
+      declinesNotShown: true,
+      canonicalClarifyBatch: true,
+      clientActivity: true
+    });
+  });
+
   it("surfaces gateway-to-client requests without pretending to handle them", async () => {
     let fake!: FakeWebSocket;
     const client = new HermesGatewaySocket((url) => { fake = new FakeWebSocket(url); return fake as unknown as WebSocket; });
