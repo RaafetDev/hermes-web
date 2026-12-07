@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import type { HermesPluginsService } from "../../services/plugins/pluginsService";
 import type {
-  PluginInfo, DashboardPluginMeta, PluginCatalogEntry, AgentPluginRow,
+  PluginInfo, DashboardPluginMeta, PluginCatalogEntry, AgentPluginRow, PluginSettingField,
   PluginUpdateResult, PluginUpdateAllResult, PluginAutoUpdateState
 } from "@hermes-web/shared/types";
 
@@ -10,6 +10,8 @@ const props = defineProps<{ service: HermesPluginsService }>();
 type Tab = "installed" | "catalog";
 type StatusFilter = "all" | "enabled" | "disabled";
 const selectedTab = ref<Tab>("installed");
+const statusFilters = [{ value: "all", label: "All" }, { value: "enabled", label: "Enabled" }, { value: "disabled", label: "Disabled" }] as const;
+const tierFilters = [{ value: null, label: "All" }, { value: "official", label: "Official" }, { value: "community", label: "Community" }] as const;
 const statusFilters = [{ value: "all", label: "All" }, { value: "enabled", label: "Enabled" }, { value: "disabled", label: "Disabled" }] as const;
 const tierFilters = [{ value: null, label: "All" }, { value: "official", label: "Official" }, { value: "community", label: "Community" }] as const;
 const plugins = ref<PluginInfo[]>([]);
@@ -287,7 +289,7 @@ async function updatePlugin(name: string, acceptCapabilities = false): Promise<v
     }
     if (!result.ok) throw new Error(result.error ?? "Update refused");
     showNotice(result.unchanged ? "Plugin is already up to date." : "Plugin updated successfully.");
-    if (!result.unchanged) await loadPlugins(true);
+    await loadPlugins(true);
   } catch (cause) {
     showNotice("Failed to update plugin: " + (cause instanceof Error ? cause.message : "Unknown error"));
   } finally { if (rowBusy.value === name) rowBusy.value = null; }
@@ -381,6 +383,10 @@ function onSettingBoolean(key: string, event: Event): void {
 function onAutoUpdateChange(event: Event): void { void setAutoUpdate((event.target as HTMLInputElement).checked); }
 function onMemoryProviderChange(event: Event): void { memoryProvider.value = (event.target as HTMLSelectElement).value; }
 function onContextEngineChange(event: Event): void { contextEngine.value = (event.target as HTMLSelectElement).value; }
+function fieldChoices(field: PluginSettingField): string[] { return field.choices?.length ? field.choices : [pluginDetailEdits.value[field.key] ?? ""]; }
+function onAutoUpdateChange(event: Event): void { void setAutoUpdate((event.target as HTMLInputElement).checked); }
+function onMemoryProviderChange(event: Event): void { memoryProvider.value = (event.target as HTMLSelectElement).value; }
+function onContextEngineChange(event: Event): void { contextEngine.value = (event.target as HTMLSelectElement).value; }
 function updateStatusLabel(status: string): string { return status === "updated" ? "Updated" : status === "current" ? "Current" : status === "failed" ? "Failed" : status === "needs_review" ? "Needs review" : status; }
 function updateStatusClass(status: string): string { return status === "updated" ? "success" : status === "failed" ? "error" : status === "needs_review" ? "warning" : "neutral"; }
 function serverStateLabel(state: string): string { const labels: Record<string,string> = { connected:"Connected", app_not_running:"App not running", endpoint_unavailable:"Endpoint unavailable", no_interactive_session:"No interactive session", version_too_old:"Version too old", missing_app:"Missing app", unknown:"Unknown" }; return labels[state] ?? state; }
@@ -405,7 +411,9 @@ async function savePluginSettings(): Promise<void> {
         case "number": {
           const trimmed = raw.trim();
           if (!trimmed) break;
-          const number = Number(trimmed);
+          const integer = /^[+-]?\\d+$/.test(trimmed);
+          const decimal = /^[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?$/.test(trimmed);
+          const number = integer ? Number.parseInt(trimmed, 10) : decimal ? Number(trimmed) : Number.NaN;
           if (!Number.isFinite(number)) throw new Error(`${field.label || field.key}: expected a number`);
           valuesToSave[field.key] = number;
           break;
@@ -479,7 +487,7 @@ onUnmounted(() => { scopeGeneration++; pluginLoadGeneration++; catalogGeneration
     </div>
 
     <section v-if="selectedTab === 'installed'" class="plugins-content">
-      <section class="panel plugin-updates">
+      <section v-if="plugins.length || orphanPlugins.length" class="panel plugin-updates">
         <div><h2>Plugin updates</h2><p class="muted">Apply eligible updates while preserving each plugin's consent and review requirements.</p></div>
         <button class="primary-button" type="button" :disabled="updateAllBusy" @click="updateAllPlugins">{{ updateAllBusy ? "Updating all…" : "Update all plugins" }}</button>
         <div v-if="autoUpdate" class="plugin-auto-update">
@@ -507,8 +515,8 @@ onUnmounted(() => { scopeGeneration++; pluginLoadGeneration++; catalogGeneration
       <div class="plugins-filter-row">
         <button v-for="item in statusFilters" :key="item.value" class="filter-chip" :class="{ selected: statusFilter === item.value }" type="button" @click="statusFilter = item.value">{{ item.label }}</button>
       </div>
-      <div v-if="isLoading" class="panel plugins-empty">Loading plugins…</div>
-      <div v-else-if="errorMessage" class="panel plugins-empty"><p>{{ errorMessage }}</p><button class="control" type="button" @click="loadPlugins(true)">Retry</button></div>
+      <div v-if="isLoading && !plugins.length && !orphanPlugins.length" class="panel plugins-empty">Loading plugins…</div>
+      <div v-else-if="errorMessage && !plugins.length && !orphanPlugins.length" class="panel plugins-empty"><p>{{ errorMessage }}</p><button class="control" type="button" @click="loadPlugins(true)">Retry</button></div>
       <div v-else-if="!plugins.length && !orphanPlugins.length" class="panel plugins-empty"><h2>No plugins found</h2><p class="muted">Install a plugin from a repository URL or browse the catalog.</p><button class="primary-button" type="button" @click="showInstallSheet = true">Install plugin</button></div>
       <div v-else class="plugins-list">
         <p v-if="!filteredPlugins.length && plugins.length" class="muted">No plugins match the current filters.</p>
@@ -555,7 +563,7 @@ onUnmounted(() => { scopeGeneration++; pluginLoadGeneration++; catalogGeneration
           </div>
           <div class="catalog-plugin-actions" @click.stop>
             <button v-if="entry.installed && entry.update_available" class="control" type="button" :disabled="catalogInstallingName === entry.name" @click="installCatalogPlugin(entry,true)">{{ catalogInstallingName === entry.name ? "Updating…" : "Update" }}</button>
-            <span v-else-if="entry.installed" class="plugin-badge success">Installed</span>
+            
             <button v-else class="primary-button" type="button" :disabled="catalogInstallingName === entry.name" @click="installCatalogPlugin(entry,false)">{{ catalogInstallingName === entry.name ? "Installing…" : "Install" }}</button>
           </div>
         </article>
@@ -624,7 +632,7 @@ onUnmounted(() => { scopeGeneration++; pluginLoadGeneration++; catalogGeneration
             <p v-if="field.description" class="muted">{{ field.description }}</p>
             <p v-if="field.type === 'secret' && field.env" class="muted">Environment variable: {{ field.env }}</p>
             <select v-if="field.type === 'enum'" class="field" :value="pluginDetailEdits[field.key] ?? ''" :disabled="isPluginDetailSaving" @change="onSettingSelect(field.key,$event)">
-              <option v-for="choice in field.choices ?? []" :key="choice" :value="choice">{{ choice }}</option>
+              <option v-for="choice in fieldChoices(field)" :key="choice" :value="choice">{{ choice }}</option>
             </select>
             <label v-else-if="field.type === 'boolean'" class="plugin-toggle"><span>{{ pluginDetailEdits[field.key] === 'true' ? "On" : "Off" }}</span><input type="checkbox" :checked="pluginDetailEdits[field.key] === 'true'" :disabled="isPluginDetailSaving" @change="onSettingBoolean(field.key,$event)"></label>
             <textarea v-else-if="field.type === 'json'" class="field plugin-json-field" rows="5" :value="pluginDetailEdits[field.key] ?? ''" :disabled="isPluginDetailSaving" @input="onSettingInput(field.key,$event)"></textarea>
