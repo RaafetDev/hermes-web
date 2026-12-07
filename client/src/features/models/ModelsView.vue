@@ -100,13 +100,14 @@ async function load(refresh = false): Promise<void> {
   if (infoResult.status === "rejected" && auxResult.status === "rejected" && catalogResult.status === "rejected") {
     error.value = "Model management endpoints are unavailable.";
   }
-  if (modelInfo.value?.provider && modelInfo.value.model && modelInfo.value.capabilities) {
-    const providerIndex = providers.value.findIndex(p => p.slug.toLowerCase() === modelInfo.value!.provider!.toLowerCase());
-    if (providerIndex >= 0) {
-      const provider = providers.value[providerIndex];
+  const currentInfo = modelInfo.value;
+  if (currentInfo?.provider && currentInfo.model && currentInfo.capabilities) {
+    const providerIndex = providers.value.findIndex(p => p.slug.toLowerCase() === currentInfo.provider!.toLowerCase());
+    const provider = providerIndex >= 0 ? providers.value[providerIndex] : undefined;
+    if (provider && providerIndex >= 0) {
       providers.value[providerIndex] = {
         ...provider,
-        capabilities: { ...(provider.capabilities ?? {}), [modelInfo.value.model]: modelInfo.value.capabilities }
+        capabilities: { ...(provider.capabilities ?? {}), [currentInfo.model]: currentInfo.capabilities }
       };
     }
   }
