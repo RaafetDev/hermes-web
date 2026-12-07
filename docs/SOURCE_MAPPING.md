@@ -227,3 +227,12 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `client/src/services/system/systemService.ts` | `data/remote/HermesApiService.kt` update/migration methods | GET update check with `force`, GET durable receipt, POST update, GET gateway migration plan, POST migration start | `systemService.test.ts` covers exact paths, query and methods |
 | `shared/src/types/system.ts` | `data/model/UpdateCheckResponse.kt`, `UpdateReceiptResponse.kt`, `GatewayMigration.kt` | Nullable update metadata/receipt and migration plan/profile/service/start DTOs | TypeScript typecheck; migration default normalization implemented |
 | `client/src/features/system/SystemView.vue` | `HostSection.kt`, `GatewaySection.kt`, `SystemViewModel.kt`, `UpdateReceiptFormatting.kt` | Update check, conditional apply action and confirmation, tracked progress/action log, durable receipt highlights, migration preflight, blockers/notices, confirmation and tracked action | CI typecheck/build/tests; live backend and full progress-dialog visual parity pending |
+
+
+## System diagnostics and maintenance actions
+
+| Web target | Android source | Ported behavior | Verification |
+|---|---|---|---|
+| `client/src/services/system/systemService.ts` | `data/remote/HermesApiService.kt` operations methods | POST doctor, security audit, prompt size, dump, config migrate and skills Hub update (empty JSON body) | `systemService.test.ts` verifies exact routes, methods and body |
+| `shared/src/types/system.ts` | `data/model/DoctorResponse.kt`, `ActionResponse.kt`, `ActionStatusResponse.kt` | Doctor response and generic action status/log DTOs | TypeScript typecheck |
+| `client/src/features/system/SystemView.vue` | `OperationsSection.kt`, `SystemViewModel.kt` | Six operation actions, doctor response success gate, async action polling, log tail and exit status | CI typecheck/build/tests; full Android action-progress dialog visual parity pending |
