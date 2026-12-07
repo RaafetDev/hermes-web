@@ -221,3 +221,11 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | `ui/billing/BillingPlanFormat.kt` | Paid-tier detection from opaque tier IDs/catalog price and localized renewal-date formatting | `shared/src/types/billing.ts` | IMPLEMENTED; helper behavior ported and covered by type/service contract tests |
 | `data/model/BillingModels.kt` | Subscription state/current/tier, usage bars, preview/change/resume/upgrade wire DTOs | `shared/src/types/billing.ts` | IMPLEMENTED; snake_case fields and nullable response shapes represented |
 | `data/ws/BillingRepository.kt`, `data/ws/contract/BillingVault.kt`, `data/ws/WsMethods.kt` | JSON-RPC billing method names, parameter envelopes and typed result decoding | `client/src/services/billing/billingService.ts`, `shared/src/gateway/methods.ts` | IMPLEMENTED; exact six methods and parameter names tested; legacy `credits.view` is not used |
+## OAuth providers source review and web port
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `ui/providers/ProvidersScreen.kt` | Provider status cards, connect/disconnect actions and PKCE/device-code/external-flow dialog | `client/src/features/providers/ProvidersView.vue` | PARTIAL; catalog, status, actions and all three flow presentations ported; Android visual and accessibility regression pending |
+| `ui/providers/ProvidersViewModel.kt` | SWR catalog, disconnect, PKCE submit, device-code polling, cancellation and flow lifecycle | `client/src/features/providers/ProvidersView.vue`, `client/src/services/providers/providersService.ts` | PARTIAL; scoped request flow, cancellation fencing and transient-poll retry semantics ported; backend OAuth end-to-end verification pending |
+| `data/model/OAuthProvider.kt` | Provider/status/start/submit/poll/cancel wire DTOs and lenient string-or-number timestamps | `shared/src/types/oauthProviders.ts` | IMPLEMENTED; snake_case fields, defaults and lenient timestamps normalized |
+| OAuth methods in `data/remote/HermesApiService.kt` | Provider catalog, disconnect, start, submit, poll and cancel REST contracts | `client/src/services/providers/providersService.ts` | IMPLEMENTED; exact paths, verbs, payload and active-profile query tested |
