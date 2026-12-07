@@ -156,6 +156,17 @@ async function restartGateway(): Promise<void> {
   }
 }
 
+async function copyValue(key: string): Promise<void> {
+  const value = revealed.value[key];
+  if (value === undefined) return;
+  try {
+    await navigator.clipboard.writeText(value);
+    notify("Copied to clipboard");
+  } catch {
+    notify("Clipboard access was denied");
+  }
+}
+
 function masked(config: EnvVarConfig): string {
   return config.is_set ? "••••••••" : "Not configured";
 }
@@ -251,7 +262,7 @@ onUnmounted(() => {
               <code class="keys-value">{{ revealed[key] ?? masked(config) }}</code>
               <div class="keys-actions">
                 <button v-if="config.is_set" class="icon-control" type="button" @click="revealed[key] === undefined ? reveal(key) : hide(key)">{{ revealed[key] === undefined ? "Reveal" : "Hide" }}</button>
-                <button v-if="revealed[key] !== undefined" class="icon-control" type="button" @click="navigator.clipboard?.writeText(revealed[key]).then(() => notify('Copied to clipboard')).catch(() => notify('Clipboard access was denied'))">Copy</button>
+                <button v-if="revealed[key] !== undefined" class="icon-control" type="button" @click="copyValue(key)">Copy</button>
                 <button class="icon-control" type="button" @click="beginEdit(key)">Edit</button>
               </div>
             </div>
