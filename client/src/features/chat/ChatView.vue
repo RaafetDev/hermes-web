@@ -243,6 +243,7 @@ async function refreshTranscript(clearLive = false): Promise<void> {
     });
     if (requestGeneration === transcriptRequestGeneration && selectedSessionId.value === sessionId) {
       transcript.value = page.messages ?? [];
+      await reconcilePendingSends(page.messages ?? [], sessionId);
       // The REST transcript is authoritative after a terminal gateway event.
       if (clearLive) {
         liveRows.value = [];
@@ -259,6 +260,7 @@ async function refreshTranscript(clearLive = false): Promise<void> {
 }
 
 async function createNewSession(): Promise<void> {
+  if (!await initializeOutbox()) return;
   if (props.gateway.status !== "ready") {
     error.value = "Wait until the gateway reports ready before creating a session.";
     return;
@@ -290,6 +292,7 @@ async function createNewSession(): Promise<void> {
       : runtimeId;
     runtimeSessionId.value = runtimeId;
     selectedSessionId.value = storedId;
+    refreshPendingSends();
     sessions.value = [
       { id: storedId, title: "New chat", source: DESKTOP_SESSION_SOURCE },
       ...sessions.value.filter((session) => session.id !== storedId)
@@ -303,6 +306,7 @@ async function createNewSession(): Promise<void> {
 }
 
 async function resumeSession(): Promise<void> {
+  if (!await initializeOutbox()) return;
   const sessionId = selectedSessionId.value;
   if (!sessionId) return;
   if (props.gateway.status !== "ready") {
@@ -600,6 +604,7 @@ function formatTimestamp(value: unknown): string {
 onMounted(() => {
   previousGatewayEventHandler = props.gateway.onEvent;
   props.gateway.onEvent = gatewayEventListener;
+  void initializeOutbox();
   void loadSessions();
 });
 
