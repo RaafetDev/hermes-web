@@ -229,6 +229,7 @@ async function assignAuxiliaryModel(task: string, provider: string, model: strin
     if (!result.ok) throw new Error("The dashboard rejected the auxiliary task assignment.");
     auxPickerOpen.value = false;
     auxPickerTask.value = "";
+    auxDialogOpen.value = true;
     notice.value = `Auxiliary task ${task} set to ${provider} / ${model}`;
     await loadQuick();
   } catch (cause) {
@@ -270,7 +271,11 @@ async function saveMoaEditor(): Promise<void> {
   } finally { modelBusy.value = false; }
 }
 function openMainPicker(): void { pickerSearch.value = ""; mainPickerOpen.value = true; }
-function openAuxPicker(task: string): void { pickerSearch.value = ""; auxPickerTask.value = task; auxPickerOpen.value = true; }
+function openAuxPicker(task: string): void { pickerSearch.value = ""; auxPickerTask.value = task; auxDialogOpen.value = false; auxPickerOpen.value = true; }
+function closeModelPicker(): void {
+  if (auxPickerOpen.value) { auxPickerOpen.value = false; auxPickerTask.value = ""; auxDialogOpen.value = true; }
+  else mainPickerOpen.value = false;
+}
 
 watch(() => [props.service, props.profilesService, props.activeProfileId, props.serverUrl], () => {
   generation++;
@@ -368,9 +373,9 @@ onUnmounted(() => { generation++; });
       </details>
     </section>
 
-    <div v-if="mainPickerOpen || auxPickerOpen" class="models-modal-backdrop" role="presentation" @click.self="mainPickerOpen = false; auxPickerOpen = false">
+    <div v-if="mainPickerOpen || auxPickerOpen" class="models-modal-backdrop" role="presentation" @click.self="closeModelPicker">
       <section class="panel models-modal" role="dialog" aria-modal="true" :aria-labelledby="auxPickerOpen ? 'aux-picker-title' : 'main-picker-title'">
-        <div class="models-modal-heading"><h2 :id="auxPickerOpen ? 'aux-picker-title' : 'main-picker-title'">{{ auxPickerOpen ? 'Set auxiliary model · ' + auxPickerTask : 'Set main model' }}</h2><button class="icon-control" type="button" @click="mainPickerOpen = false; auxPickerOpen = false">Close</button></div>
+        <div class="models-modal-heading"><h2 :id="auxPickerOpen ? 'aux-picker-title' : 'main-picker-title'">{{ auxPickerOpen ? 'Set auxiliary model · ' + auxPickerTask : 'Set main model' }}</h2><button class="icon-control" type="button" @click="closeModelPicker">Close</button></div>
         <input v-model="pickerSearch" class="field" type="search" placeholder="Search models">
         <div class="models-picker-list">
           <div v-for="provider in pickerProviders" :key="provider.slug" class="models-picker-provider">
