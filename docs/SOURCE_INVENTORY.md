@@ -153,3 +153,15 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | `ui/webhooks/WebhooksViewModel.kt` | Profile-fenced global toggle, SWR cache, create, per-subscription toggle and delete | `client/src/features/webhooks/WebhooksView.vue` | PARTIAL; CRUD/toggles and profile-aware state implemented; full data-scope identity and live event refresh pending |
 | `data/model/Webhook.kt`, `MessagingPlatform.kt` | Webhook subscription and platform update wire DTOs | `shared/src/types/webhooks.ts` | IMPLEMENTED; contract-tested |
 | `data/remote/HermesApiService.kt` (webhook methods) | Webhook REST paths and payloads | `client/src/services/webhooks/webhookService.ts` | IMPLEMENTED; endpoint and payload tests |
+
+
+## Profiles and profile-scope source review
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `ui/profiles/ProfilesScreen.kt`, `ProfilesViewModel.kt` | Profile management, actions and active profile selection | `client/src/features/profiles/ProfilesView.vue` | PARTIAL; core profile actions ported, advanced builder and profile lock flows pending |
+| `data/model/Profile.kt` | Profile and UI metadata wire model | `shared/src/types/profiles.ts` | IMPLEMENTED; helper and name validation tests |
+| `data/session/ProfileSwitchCoordinator.kt`, `data/local/AuthManager.kt` | Local active profile state and switch lifecycle | `client/src/App.vue` | PARTIAL; persistence and gateway re-dial ported, full DataScope orchestration pending |
+| `data/remote/ProfileScopeInterceptor.kt` | REST profile query allowlist | `client/src/services/http/profileScope.ts` | IMPLEMENTED; exact route tests |
+| `data/ws/WsProfileParams.kt`, `data/ws/WsMethods.kt` | WebSocket RPC profile params allowlist | `shared/src/gateway/profileScope.ts` | IMPLEMENTED; exact method allowlist tests |
+| `data/remote/HermesApiService.kt` (profile methods) | Profile REST endpoints | `client/src/services/profiles/profileService.ts` | IMPLEMENTED; request-path and payload tests |
