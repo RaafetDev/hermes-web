@@ -96,7 +96,7 @@ onMounted(() => void load());
       <h2>No cron jobs</h2>
       <p class="muted">Scheduled tasks from Hermes will appear here.</p>
     </div>
-    <div v-else class="cron-list">
+    <div v-else-if="hasJobs" class="cron-list">
       <article v-for="job in jobs" :key="job.id" class="panel cron-card">
         <button class="cron-card-main" type="button" @click="selected = job">
           <span class="cron-card-title">{{ job.name }}</span>
@@ -154,8 +154,8 @@ onMounted(() => void load());
 .cron-card-main { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px 12px; width: 100%; padding: 0; border: 0; background: transparent; text-align: start; cursor: pointer; }
 .cron-card-title { font-weight: 650; min-width: 0; overflow-wrap: anywhere; }
 .cron-state { justify-self: start; padding: 3px 8px; border-radius: 999px; background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface); font-size: var(--md-sys-typescale-label-small-font-size); }
-.cron-state[data-state="active"] { background: var(--hermes-status-success-container); color: var(--hermes-status-on-success); }
-.cron-state[data-state="error"] { background: var(--hermes-status-error-container); color: var(--hermes-status-on-error); }
+.cron-state[data-state="active"] { border: 1px solid var(--hermes-status-success); }
+.cron-state[data-state="error"] { border: 1px solid var(--hermes-status-error); }
 .cron-state[data-state="running"], .cron-state[data-state="info"] { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
 .cron-schedule { grid-column: 1 / -1; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--md-sys-color-on-surface-variant); }
 .cron-next { grid-column: 1 / -1; font-size: var(--md-sys-typescale-body-small-font-size); }
