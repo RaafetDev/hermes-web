@@ -30,14 +30,15 @@ describe("HermesProvidersService", () => {
       path: new URL(String(url)).pathname,
       method: init?.method ?? "GET",
       profile: new URL(String(url)).searchParams.get("profile"),
-      body: init?.body ? JSON.parse(String(init.body)) : null
+      body: init?.body ? JSON.parse(String(init.body)) : null,
+      contentType: new Headers(init?.headers).get("content-type")
     }))).toEqual([
-      { path: "/root/api/providers/oauth", method: "GET", profile: "work", body: null },
-      { path: "/root/api/providers/oauth/openai", method: "DELETE", profile: "work", body: null },
-      { path: "/root/api/providers/oauth/openai/start", method: "POST", profile: "work", body: null },
-      { path: "/root/api/providers/oauth/openai/submit", method: "POST", profile: "work", body: { session_id: "s1", code: "code" } },
-      { path: "/root/api/providers/oauth/openai/poll/s1", method: "GET", profile: "work", body: null },
-      { path: "/root/api/providers/oauth/sessions/s1", method: "DELETE", profile: "work", body: null }
+      { path: "/root/api/providers/oauth", method: "GET", profile: "work", body: null, contentType: null },
+      { path: "/root/api/providers/oauth/openai", method: "DELETE", profile: "work", body: null, contentType: null },
+      { path: "/root/api/providers/oauth/openai/start", method: "POST", profile: "work", body: null, contentType: null },
+      { path: "/root/api/providers/oauth/openai/submit", method: "POST", profile: "work", body: { session_id: "s1", code: "code" }, contentType: "application/json" },
+      { path: "/root/api/providers/oauth/openai/poll/s1", method: "GET", profile: "work", body: null, contentType: null },
+      { path: "/root/api/providers/oauth/sessions/s1", method: "DELETE", profile: "work", body: null, contentType: null }
     ]);
   });
 
