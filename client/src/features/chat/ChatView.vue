@@ -173,8 +173,6 @@ async function createNewSession(): Promise<void> {
 
   transcriptRequestGeneration += 1;
   transcriptLoading.value = false;
-  transcriptRequestGeneration += 1;
-  transcriptLoading.value = false;
   resuming.value = true;
   error.value = "";
   notice.value = "";
@@ -219,6 +217,8 @@ async function resumeSession(): Promise<void> {
     return;
   }
 
+  transcriptRequestGeneration += 1;
+  transcriptLoading.value = false;
   resuming.value = true;
   error.value = "";
   notice.value = "";
