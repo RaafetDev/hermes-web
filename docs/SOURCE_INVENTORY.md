@@ -99,7 +99,7 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | gateway | 2 | PARTIAL |
 | keys | 2 | NOT_ANALYZED |
 | landing | 2 | NOT_ANALYZED |
-| localmodels | 2 | NOT_ANALYZED |
+| localmodels | 2 | IMPLEMENTATION_IN_PROGRESS |
 | logs | 2 | NOT_ANALYZED |
 | memory | 2 | NOT_ANALYZED |
 | pairing | 2 | NOT_ANALYZED |
