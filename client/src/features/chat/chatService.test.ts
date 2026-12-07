@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { mobileGatewayMethods } from "../../services/gateway/methods";
-import { interruptSession, submitPrompt, type GatewayRpcSender } from "./chatService";
+import { createSubmissionId, interruptSession, submitPrompt, type GatewayRpcSender } from "./chatService";
 
 function gatewayReturning<T>(result: T) {
   const sendRpc = vi.fn(async () => result);
@@ -101,5 +101,11 @@ describe("interruptSession", () => {
 
     await expect(interruptSession(gateway, "  ")).rejects.toThrow("runtime session ID");
     expect(sendRpc).not.toHaveBeenCalled();
+  });
+});
+
+describe("createSubmissionId", () => {
+  it("creates a cryptographically random UUID", () => {
+    expect(createSubmissionId()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
   });
 });

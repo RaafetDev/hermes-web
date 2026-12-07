@@ -12,7 +12,7 @@ import type { HermesGatewaySocket } from "../../services/gateway/gatewaySocket";
 import type { ParsedGatewayEvent } from "../../services/gateway/eventParser";
 import { StreamSegmentGate } from "../../services/gateway/streamSegmentGate";
 import type { HermesSessionService } from "../../services/sessions/sessionService";
-import { interruptSession, submitPrompt } from "./chatService";
+import { createSubmissionId, interruptSession, submitPrompt } from "./chatService";
 import { StreamingBuffer } from "./streamingBuffer";
 
 const props = defineProps<{
@@ -297,7 +297,8 @@ async function queuePrompt(): Promise<void> {
     const result = await submitPrompt(props.gateway, {
       sessionId: runtimeSessionId.value,
       text,
-      queued: true
+      queued: true,
+      submissionId: props.gateway.capabilities.sessionAuthority ? createSubmissionId() : undefined
     });
     const accepted = new Set(["streaming", "queued", "redirected", "steered"]);
     if (result.status && accepted.has(result.status)) {
@@ -326,7 +327,8 @@ async function send(): Promise<void> {
   try {
     const result = await submitPrompt(props.gateway, {
       sessionId: runtimeSessionId.value,
-      text
+      text,
+      submissionId: props.gateway.capabilities.sessionAuthority ? createSubmissionId() : undefined
     });
     const accepted = new Set(["streaming", "queued", "redirected", "steered"]);
     if (result.status && accepted.has(result.status)) {

@@ -21,6 +21,7 @@ export interface PromptSubmitInput {
 export interface PromptSubmitResult {
   status?: string;
   admission_id?: string;
+  user_row_id?: number;
 }
 
 export interface GatewayRpcSender {
@@ -89,4 +90,12 @@ export async function interruptSession(
     mobileGatewayMethods.SESSION_INTERRUPT,
     { session_id: runtimeSessionId }
   );
+}
+
+/** Generate the exact per-submit identity used on the session-authority route. */
+export function createSubmissionId(): string {
+  if (typeof crypto === "undefined" || typeof crypto.randomUUID !== "function") {
+    throw new Error("Secure prompt submission IDs require Web Crypto");
+  }
+  return crypto.randomUUID();
 }

@@ -27,6 +27,8 @@ The upstream `ui/chat/` package contains 189 Kotlin source files. The 8,899-line
 ## Implemented web slice
 
 - `client/src/features/chat/chatService.ts` sends `prompt.submit` through the existing JSON-RPC socket.
+- The gateway socket captures `session_authority` from `gateway.ready` and `declines_not_shown`, `canonical_clarify_batch`, and `client_activity` from `client.capabilities`.
+- A cryptographically random `submission_id` is included only when the gateway advertises the session-authority route, matching the Android client behavior.
 - Wire fields match `PromptSubmitParams`: `session_id`, `text`, optional `queued`, `attachments`, and `submission_id`.
 - `queued=false` and blank submission IDs are omitted, matching the Android serializer path.
 - `client/src/features/chat/ChatView.vue` loads existing sessions and REST transcripts.
