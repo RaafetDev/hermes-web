@@ -8,7 +8,7 @@ The current web slice covers the upstream Host and Gateway sections plus Portal 
 
 - `GET /api/system/stats`
 - `GET /api/status`
-- `GET /api/hermes/update/check?force={boolean}`\n- `GET /api/credentials/pool`, `POST /api/credentials/pool`, and `DELETE /api/credentials/pool/{provider}/{index}`\n- `GET /api/portal`\n- `GET /api/curator`\n- `PUT /api/curator/paused` with `{paused}`\n- `POST /api/gateway/start`, `POST /api/gateway/stop`, and `POST /api/gateway/restart`\n- `GET /api/gateway/migrate/plan` and `POST /api/gateway/migrate`
+- `GET /api/hermes/update/check?force={boolean}`\n- `GET /api/credentials/pool`, `POST /api/credentials/pool`, and `DELETE /api/credentials/pool/{provider}/{index}`\n- `GET /api/portal`\n- `GET /api/curator`\n- `PUT /api/curator/paused` with `{paused}`\n- `POST /api/gateway/start`, `POST /api/gateway/stop`, and `POST /api/gateway/restart`\n- `GET /api/gateway/migrate/plan` and `POST /api/gateway/migrate`\n- `POST /api/curator/run` and `GET /api/actions/{name}/status?lines=200`
 
 The web implementation preserves nullable DTO fields and unknown gateway/pressure strings. In particular, a pressure value of `unknown` is displayed as unknown rather than being interpreted as healthy. The source DTOs and endpoint declarations are in:
 
@@ -21,7 +21,7 @@ Web targets:
 
 - `shared/src/types/system.ts`
 - `client/src/services/system/systemService.ts`
-- `client/src/features/system/SystemView.vue`\n\nGateway lifecycle and migration routes are profile-scoped by the upstream allowlist. Migration preflight/start are present; action polling and completion handling are not. Credential pool DTOs and routes preserve masked previews and do not expose raw secrets in the web UI. Portal and curator mappings are source-backed by `ui/system/components/PortalSection.kt`, `CuratorSection.kt`, and `SystemViewModel.kt`. `/api/status`, `/api/portal`, and `/api/curator` receive the active profile through the existing exact REST allowlist; `/api/system/stats` and update checks do not.
+- `client/src/features/system/SystemView.vue`\n\nGateway lifecycle and migration routes are profile-scoped by the upstream allowlist. Migration preflight/start and shared action polling are present; durable update-receipt handling remains pending. Credential pool DTOs and routes preserve masked previews and do not expose raw secrets in the web UI. Portal and curator mappings are source-backed by `ui/system/components/PortalSection.kt`, `CuratorSection.kt`, and `SystemViewModel.kt`. `/api/status`, `/api/portal`, and `/api/curator` receive the active profile through the existing exact REST allowlist; `/api/system/stats` and update checks do not.
 
 ## Not yet ported
 
@@ -29,7 +29,7 @@ The Android System screen is substantially larger than the first web slice. The 
 
 - Live gateway migration action-progress polling and completion recovery
 - Portal subscription state and links
-- Curator status, pause/resume and run-now
+
 - Credential pool list/add/remove
 - Operations: doctor, security audit, prompt-size, dump, config migration and Skills Hub update
 - Backup trigger, asynchronous archive download retry, import upload and progress/cancellation
