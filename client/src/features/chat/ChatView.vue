@@ -14,10 +14,21 @@ import { StreamSegmentGate } from "../../services/gateway/streamSegmentGate";
 import type { HermesSessionService } from "../../services/sessions/sessionService";
 import { createSubmissionId, interruptSession, submitPrompt } from "./chatService";
 import { StreamingBuffer } from "./streamingBuffer";
+import {
+  ChatSendStore,
+  MemoryPendingSendPersistence,
+  createBrowserChatSendStore,
+  pendingSendIdsConfirmedByRowIds,
+  pendingSendIdsConfirmedBySubmissionIds,
+  refusalReasonOf,
+  type BusySendMode,
+  type PendingSend
+} from "./pendingSendStore";
 
 const props = defineProps<{
   service: HermesSessionService;
   gateway: HermesGatewaySocket;
+  scope: string;
 }>();
 
 const DESKTOP_SESSION_SOURCE = "desktop";
@@ -31,6 +42,8 @@ const resuming = ref(false);
 const sending = ref(false);
 const serverRunning = ref(false);
 const stopRequested = ref(false);
+const outboxReady = ref(false);
+const pendingSends = ref<PendingSend[]>([]);
 const draft = ref("");
 const error = ref("");
 const notice = ref("");
@@ -52,6 +65,9 @@ const thinkingBuffer = new StreamingBuffer(33, (content) => { thinkingText.value
 const reasoningBuffer = new StreamingBuffer(33, (content) => { reasoningText.value = content; });
 let liveRowCounter = 0;
 let transcriptRequestGeneration = 0;
+let sendStore: ChatSendStore = createBrowserChatSendStore();
+const outboxDurable = typeof indexedDB !== "undefined";
+let outboxInitPromise: Promise<boolean> | null = null;
 let previousGatewayEventHandler: ((event: ParsedGatewayEvent) => void) | undefined;
 
 const gatewayEventListener = (event: ParsedGatewayEvent) => {
@@ -73,6 +89,7 @@ const selectedSession = computed(() =>
 const canSend = computed(() =>
   Boolean(runtimeSessionId.value) &&
   props.gateway.status === "ready" &&
+  outboxReady.value &&
   !sending.value &&
   !resuming.value &&
   !serverRunning.value &&
@@ -81,6 +98,7 @@ const canSend = computed(() =>
 const canQueue = computed(() =>
   Boolean(runtimeSessionId.value) &&
   props.gateway.status === "ready" &&
+  outboxReady.value &&
   !sending.value &&
   !resuming.value &&
   serverRunning.value &&
