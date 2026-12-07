@@ -15,6 +15,7 @@ const busyJobIds = ref<Set<string>>(new Set());
 const activeJobs = computed(() => jobs.value.filter(job => job.isActive));
 const recentJobs = computed(() => jobs.value.filter(job => !job.isActive));
 let generation = 0;
+let loadingGeneration: number | null = null;
 let pollTimer: number | null = null;
 
 function bytes(value: number | null | undefined): string {
@@ -33,13 +34,16 @@ function jobProgress(job: LocalModelJob): number | null {
   if (job.totalBytes == null || job.totalBytes <= 0) return null;
   return Math.max(0, Math.min(1, job.doneBytes / job.totalBytes));
 }
+function progressWidth(job: LocalModelJob): string { return String((jobProgress(job) ?? 0) * 100) + "%"; }
 async function load(): Promise<void> {
+  if (loadingGeneration === generation) return;
   const current = ++generation;
+  loadingGeneration = current;
   if (!status.value) loading.value = true;
   const [statusResult, hardwareResult, jobsResult] = await Promise.allSettled([
     props.service.getStatus(), props.service.getHardware(), props.service.getJobs()
   ]);
-  if (current !== generation) return;
+  if (current !== generation) { if (loadingGeneration === current) loadingGeneration = null; return; }
   if (statusResult.status === "fulfilled") {
     status.value = statusResult.value;
     unavailable.value = false;
@@ -53,6 +57,7 @@ async function load(): Promise<void> {
     error.value = statusResult.reason instanceof Error ? statusResult.reason.message : "Could not load local-model status.";
   }
   loading.value = false;
+  if (loadingGeneration === current) loadingGeneration = null;
 }
 async function act(job: LocalModelJob, action: "pause" | "resume"): Promise<void> {
   if (busyJobIds.value.has(job.jobId)) return;
@@ -78,8 +83,9 @@ function stopPolling(): void {
   if (pollTimer !== null) window.clearInterval(pollTimer);
   pollTimer = null;
   generation++;
+  loadingGeneration = null;
 }
-watch(() => props.service, () => { status.value = null; hardware.value = null; jobs.value = []; unavailable.value = false; void load(); });
+watch(() => props.service, () => { generation++; loadingGeneration = null; status.value = null; hardware.value = null; jobs.value = []; unavailable.value = false; void load(); });
 onMounted(() => { void load(); startPolling(); });
 onUnmounted(stopPolling);
 </script>
@@ -132,7 +138,7 @@ onUnmounted(stopPolling);
             <div class="local-model-job-copy"><strong>{{ job.target }}</strong><p class="muted">{{ job.error && job.status === "error" ? job.error : job.detail || job.phase }}</p></div>
             <span class="local-models-badge" :class="job.status === 'running' ? 'is-info' : 'is-warning'">{{ job.status }}</span>
           </div>
-          <div v-if="jobProgress(job) != null" class="local-model-progress"><span :style="{ width: (jobProgress(job)! * 100) + '%' }"></span></div>
+          <div v-if="jobProgress(job) != null" class="local-model-progress"><span :style="{ width: progressWidth(job) }"></span></div>
           <div v-else-if="job.status === 'running'" class="local-model-progress is-indeterminate"><span></span></div>
           <p v-if="job.totalBytes != null && job.totalBytes > 0" class="muted local-model-job-meta">
             {{ bytes(job.doneBytes) }} / {{ bytes(job.totalBytes) }}<span v-if="job.bytesPerSec != null && job.bytesPerSec > 0"> · {{ bytes(job.bytesPerSec) }}/s</span><span v-if="job.etaSeconds != null && job.etaSeconds > 0"> · {{ duration(job.etaSeconds) }} left</span>
@@ -161,7 +167,7 @@ onUnmounted(stopPolling);
         <div class="local-models-card-title"><h2>Recent jobs</h2><span class="muted">{{ recentJobs.length }}</span></div>
         <article v-for="job in recentJobs" :key="job.jobId" class="local-model-job">
           <div class="local-model-job-head">
-            <div class="local-model-job-copy"><strong>{{ job.target }}</strong><p class="muted">{{ job.error ?? job.detail || job.phase }}</p></div>
+            <div class="local-model-job-copy"><strong>{{ job.target }}</strong><p class="muted">{{ job.error ?? (job.detail || job.phase) }}</p></div>
             <span class="local-models-badge" :class="job.status === 'done' ? 'is-success' : 'is-error'">{{ job.status }}</span>
           </div>
         </article>
