@@ -11,6 +11,7 @@ describe("HermesSystemService", () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(json({ os: "Linux", cpu_percent: 12.5 }))
       .mockResolvedValueOnce(json({ gateway_running: true }))
+      .mockResolvedValueOnce(json({ ok: true, name: "hermes-import" }))
       .mockResolvedValueOnce(json({ ok: true, archive: "backups/abc.zip", name: "backup" }))
       .mockResolvedValueOnce(new Response("zip-data", { status: 200, headers: { "content-type": "application/zip" } }))
       .mockResolvedValueOnce(json({ ok: true, urls: { paste: "https://paste.example/share" }, redacted: true, auto_delete_seconds: 3600 }))
@@ -42,6 +43,8 @@ describe("HermesSystemService", () => {
     const service = new HermesSystemService({ endpoint, authentication: { mode: "cookie" }, profile: "work", fetcher });
     await service.getSystemStats();
     await service.getStatus();
+    const restoreFile = new File(["zip-data"], "backup.zip", { type: "application/zip" });
+    await service.importBackup(restoreFile);
     await expect(service.triggerBackup()).resolves.toMatchObject({ archive: "backups/abc.zip" });
     await expect(service.downloadBackup("backups/abc.zip").then(response => response.text())).resolves.toBe("zip-data");
     await service.runDebugShare(true);
@@ -72,10 +75,12 @@ describe("HermesSystemService", () => {
     await service.checkForUpdate(false);
     expect(fetcher.mock.calls.map(([input, init]) => {
       const url = new URL(String(input));
-      return [url.pathname, url.search, init?.method ?? "GET", init?.body ? JSON.parse(String(init.body)) : null];
+      const body = init?.body instanceof FormData ? { force: init.body.get("force"), fileName: (init.body.get("file") as File | null)?.name } : init?.body ? JSON.parse(String(init.body)) : null;
+      return [url.pathname, url.search, init?.method ?? "GET", body];
     })).toEqual([
       ["/prefix/api/system/stats", "", "GET", null],
       ["/prefix/api/status", "?profile=work", "GET", null],
+      ["/prefix/api/ops/import-upload", "?profile=work", "POST", { force: "false", fileName: "backup.zip" }],
       ["/prefix/api/ops/backup", "?profile=work", "POST", {}],
       ["/prefix/api/ops/backup/download", "?archive=backups%2Fabc.zip&profile=work", "GET", null],
       ["/prefix/api/ops/debug-share", "?profile=work", "POST", { redact: true }],
