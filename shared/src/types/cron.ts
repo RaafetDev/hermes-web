@@ -140,10 +140,12 @@ export function cronJobIsRunInFlight(job: CronJob): boolean {
 
 /** Mirrors CronJob.scheduleText without guessing a human-readable cron description. */
 export function cronJobScheduleText(job: CronJob): string {
-  if (typeof job.schedule === "string") return job.schedule;
+  if (typeof job.schedule === "string" || typeof job.schedule === "number" || typeof job.schedule === "boolean") {
+    return String(job.schedule);
+  }
   if (job.schedule && typeof job.schedule === "object" && "display" in job.schedule) {
     const display = (job.schedule as { display?: unknown }).display;
-    if (typeof display === "string") return display;
+    if (typeof display === "string" || typeof display === "number" || typeof display === "boolean") return String(display);
   }
   return job.schedule_display ?? "";
 }
