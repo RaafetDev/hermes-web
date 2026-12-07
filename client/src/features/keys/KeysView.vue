@@ -167,6 +167,16 @@ async function copyValue(key: string): Promise<void> {
   }
 }
 
+function safeDocUrl(value: string | null | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 function masked(config: EnvVarConfig): string {
   return config.is_set ? "••••••••" : "Not configured";
 }
@@ -243,7 +253,7 @@ onUnmounted(() => {
                 <code>{{ key }}</code>
                 <span class="keys-status" :class="config.is_set ? 'is-set' : 'is-unset'">{{ config.is_set ? "Configured" : "Not set" }}</span>
                 <p v-if="config.description" class="muted">{{ config.description }}</p>
-                <a v-if="config.url" :href="config.url" target="_blank" rel="noopener noreferrer">{{ config.url }} ↗</a>
+                <a v-if="safeDocUrl(config.url)" :href="safeDocUrl(config.url)!" target="_blank" rel="noopener noreferrer">{{ config.url }} ↗</a>
               </div>
               <button class="icon-control danger-text" type="button" :disabled="deleting === key || editing === key" :aria-label="'Delete ' + key" @click="deleteTarget = key">Delete</button>
             </div>
