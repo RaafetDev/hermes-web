@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
 import type { HermesSystemService } from "../../services/system/systemService";
-import type { SystemStatsResponse, SystemStatusResponse, SystemUpdateCheckResponse } from "@hermes-web/shared/types";
+import type { SystemStatsResponse, SystemStatusResponse, SystemUpdateCheckResponse, SystemPortalResponse, SystemCuratorResponse } from "@hermes-web/shared/types";
 
 const props = defineProps<{ service: HermesSystemService }>();
 const stats = ref<SystemStatsResponse | null>(null);
 const status = ref<SystemStatusResponse | null>(null);
 const update = ref<SystemUpdateCheckResponse | null>(null);
+const portal = ref<SystemPortalResponse | null>(null);
+const curator = ref<SystemCuratorResponse | null>(null);
+const curatorBusy = ref(false);
 const loading = ref(false);
 const checkingUpdate = ref(false);
 const error = ref("");
@@ -37,12 +40,14 @@ async function load(): Promise<void> {
   const current = ++generation;
   loading.value = true;
   error.value = "";
-  const [host, gateway, updateCheck] = await Promise.allSettled([
-    props.service.getSystemStats(), props.service.getStatus(), props.service.checkForUpdate(false)
+  const [host, gateway, portalResult, curatorResult, updateCheck] = await Promise.allSettled([
+    props.service.getSystemStats(), props.service.getStatus(), props.service.getPortal(), props.service.getCurator(), props.service.checkForUpdate(false)
   ]);
   if (current !== generation) return;
   if (host.status === "fulfilled") stats.value = host.value;
   if (gateway.status === "fulfilled") status.value = gateway.value;
+  if (portalResult.status === "fulfilled") portal.value = portalResult.value;
+  if (curatorResult.status === "fulfilled") curator.value = curatorResult.value;
   if (updateCheck.status === "fulfilled") update.value = updateCheck.value;
   const failures = [host, gateway].filter((result) => result.status === "rejected");
   if (failures.length === 2 && !stats.value && !status.value) {
@@ -60,7 +65,22 @@ async function checkUpdate(): Promise<void> {
     updateMessage.value = cause instanceof Error ? cause.message : "Update check failed.";
   } finally { checkingUpdate.value = false; }
 }
-watch(() => props.service, () => { stats.value = null; status.value = null; update.value = null; void load(); });
+async function toggleCurator(): Promise<void> {
+  if (curator.value?.enabled !== true || curator.value.paused == null || curatorBusy.value) return;
+  curatorBusy.value = true;
+  try {
+    await props.service.setCuratorPaused(!curator.value.paused);
+    curator.value = await props.service.getCurator();
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not update curator state.";
+  } finally { curatorBusy.value = false; }
+}
+function safeHttpUrl(value: string | null | undefined): string | null {
+  if (!value) return null;
+  try { const url = new URL(value); return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : null; }
+  catch { return null; }
+}
+watch(() => props.service, () => { stats.value = null; status.value = null; portal.value = null; curator.value = null; update.value = null; void load(); });
 onMounted(() => void load());
 </script>
 
@@ -128,11 +148,37 @@ onMounted(() => void load());
         <p v-if="updateMessage" class="system-update-message" role="status">{{ updateMessage }}</p>
         <p v-if="update?.update_available && update.behind != null" class="muted">{{ update.behind }} commits behind upstream.</p>
       </section>
+
+      <section v-if="portal" class="panel system-card">
+        <div class="system-card-title"><h2>Portal</h2><span class="system-status" :class="portal.logged_in === true ? 'is-running' : ''">{{ portal.logged_in === true ? "Logged in" : portal.logged_in === false ? "Not logged in" : "Unknown" }}</span></div>
+        <dl class="system-details">
+          <div v-if="portal.provider"><dt>Provider</dt><dd>{{ portal.provider }}</dd></div>
+          <div v-if="portal.portal_url"><dt>Portal URL</dt><dd>{{ portal.portal_url }}</dd></div>
+          <div v-if="portal.inference_url"><dt>Inference URL</dt><dd>{{ portal.inference_url }}</dd></div>
+        </dl>
+        <div v-if="portal.features?.length" class="system-platforms">
+          <h3>Feature routing</h3>
+          <div v-for="(feature, index) in portal.features" :key="index" class="system-platform"><span>{{ feature.label ?? "Feature" }}</span><span class="muted">{{ feature.state ?? "—" }}</span></div>
+        </div>
+        <a v-if="safeHttpUrl(portal.subscription_url)" class="system-link" :href="safeHttpUrl(portal.subscription_url)!" target="_blank" rel="noopener noreferrer">Manage subscription ↗</a>
+      </section>
+
+      <section v-if="curator" class="panel system-card">
+        <div class="system-card-title"><h2>Curator</h2><span class="system-status" :class="curator.enabled !== true ? 'is-stopped' : curator.paused ? '' : 'is-running'">{{ curator.enabled !== true ? "Disabled" : curator.paused ? "Paused" : "Active" }}</span></div>
+        <dl class="system-details">
+          <div v-if="curator.interval_hours != null"><dt>Interval</dt><dd>{{ curator.interval_hours }} hours</dd></div>
+          <div><dt>Last run</dt><dd>{{ curator.last_run_at ?? "Never run" }}</dd></div>
+          <div v-if="curator.min_idle_hours != null"><dt>Minimum idle</dt><dd>{{ curator.min_idle_hours }} hours</dd></div>
+          <div v-if="curator.stale_after_days != null"><dt>Stale after</dt><dd>{{ curator.stale_after_days }} days</dd></div>
+          <div v-if="curator.archive_after_days != null"><dt>Archive after</dt><dd>{{ curator.archive_after_days }} days</dd></div>
+        </dl>
+        <button v-if="curator.enabled === true" class="control" type="button" :disabled="curatorBusy || curator.paused == null" @click="toggleCurator">{{ curatorBusy ? "Saving…" : curator.paused ? "Resume curator" : "Pause curator" }}</button>
+      </section>
     </div>
-    <p class="system-footnote">This is the first read-only System slice. Gateway controls, backup/restore, credentials, curator, portal, hooks, checkpoints, and operation workflows remain in the parity backlog.</p>
+    <p class="system-footnote">Gateway start/stop/restart and migration, curator run-now, credentials, backup/restore, doctor/operations, debug share, checkpoints, shell hooks and action progress remain in the parity backlog.</p>
   </section>
 </template>
 
 <style scoped>
-.system-page{display:grid;gap:14px}.system-heading,.system-card-title,.system-update{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.system-heading h1,.system-card h2,.system-card h3{margin:0}.system-heading p{margin:5px 0 0}.system-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.system-card{padding:16px;display:grid;align-content:start;gap:14px;min-width:0}.system-card-title{align-items:center}.system-card-title h2{font-size:var(--md-sys-typescale-title-large-font-size)}.system-details{margin:0;display:grid;gap:9px}.system-details div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--md-sys-color-outline-variant);padding-bottom:7px}.system-details dt{color:var(--md-sys-color-on-surface-variant)}.system-details dd{margin:0;text-align:end;overflow-wrap:anywhere}.system-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.system-metrics article{display:grid;gap:4px;padding:12px;border-radius:var(--md-sys-shape-corner-medium);background:var(--md-sys-color-surface-container)}.system-metrics strong{font-size:1.35rem}.system-metrics small,.system-metrics span{color:var(--md-sys-color-on-surface-variant)}.system-status{padding:4px 9px;border-radius:999px;background:var(--md-sys-color-surface-container-high);font-size:var(--md-sys-typescale-label-medium-font-size)}.system-status.is-running{color:var(--hermes-status-success)}.system-status.is-stopped{color:var(--hermes-status-error)}.system-state,.system-footnote,.system-error{color:var(--md-sys-color-on-surface-variant)}.system-warning{margin:0;padding:10px;border-radius:var(--md-sys-shape-corner-medium);background:color-mix(in srgb,var(--hermes-status-warning) 12%,transparent)}.system-platforms,.system-pressure{display:grid;gap:8px}.system-platforms h3,.system-pressure h3,.system-update h3{font-size:var(--md-sys-typescale-title-medium-font-size)}.system-platform{display:flex;justify-content:space-between;gap:10px}.system-pressure p,.system-update p{margin:4px 0 0}.system-update{align-items:center;border-top:1px solid var(--md-sys-color-outline-variant);padding-top:12px}.system-update-message{margin:0;color:var(--md-sys-color-primary)}.system-footnote{margin:0;font-size:var(--md-sys-typescale-body-small-font-size)}.system-error{margin:0;color:var(--hermes-status-error)}@media(max-width:760px){.system-grid{grid-template-columns:1fr}}@media(max-width:480px){.system-heading,.system-update{align-items:stretch;flex-direction:column}.system-metrics{grid-template-columns:1fr}.system-details div{align-items:flex-start;flex-direction:column}.system-details dd{text-align:start}}
+.system-page{display:grid;gap:14px}.system-heading,.system-card-title,.system-update{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.system-heading h1,.system-card h2,.system-card h3{margin:0}.system-heading p{margin:5px 0 0}.system-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.system-card{padding:16px;display:grid;align-content:start;gap:14px;min-width:0}.system-card-title{align-items:center}.system-card-title h2{font-size:var(--md-sys-typescale-title-large-font-size)}.system-details{margin:0;display:grid;gap:9px}.system-details div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--md-sys-color-outline-variant);padding-bottom:7px}.system-details dt{color:var(--md-sys-color-on-surface-variant)}.system-details dd{margin:0;text-align:end;overflow-wrap:anywhere}.system-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.system-metrics article{display:grid;gap:4px;padding:12px;border-radius:var(--md-sys-shape-corner-medium);background:var(--md-sys-color-surface-container)}.system-metrics strong{font-size:1.35rem}.system-metrics small,.system-metrics span{color:var(--md-sys-color-on-surface-variant)}.system-status{padding:4px 9px;border-radius:999px;background:var(--md-sys-color-surface-container-high);font-size:var(--md-sys-typescale-label-medium-font-size)}.system-status.is-running{color:var(--hermes-status-success)}.system-status.is-stopped{color:var(--hermes-status-error)}.system-state,.system-footnote,.system-error{color:var(--md-sys-color-on-surface-variant)}.system-warning{margin:0;padding:10px;border-radius:var(--md-sys-shape-corner-medium);background:color-mix(in srgb,var(--hermes-status-warning) 12%,transparent)}.system-platforms,.system-pressure{display:grid;gap:8px}.system-platforms h3,.system-pressure h3,.system-update h3{font-size:var(--md-sys-typescale-title-medium-font-size)}.system-platform{display:flex;justify-content:space-between;gap:10px}.system-pressure p,.system-update p{margin:4px 0 0}.system-update{align-items:center;border-top:1px solid var(--md-sys-color-outline-variant);padding-top:12px}.system-update-message{margin:0;color:var(--md-sys-color-primary)}.system-link{color:var(--md-sys-color-primary);font-size:var(--md-sys-typescale-body-medium-font-size)}.system-footnote{margin:0;font-size:var(--md-sys-typescale-body-small-font-size)}.system-error{margin:0;color:var(--hermes-status-error)}@media(max-width:760px){.system-grid{grid-template-columns:1fr}}@media(max-width:480px){.system-heading,.system-update{align-items:stretch;flex-direction:column}.system-metrics{grid-template-columns:1fr}.system-details div{align-items:flex-start;flex-direction:column}.system-details dd{text-align:start}}
 </style>
