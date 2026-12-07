@@ -15,6 +15,7 @@ import type { HermesSessionService } from "../../services/sessions/sessionServic
 import { createSubmissionId, interruptSession, submitPrompt } from "./chatService";
 import { StreamingBuffer } from "./streamingBuffer";
 import { applyToolOutputRisk } from "./toolRisk";
+import { classifySlashCommand } from "./slashCommands";
 import {
   ChatSendStore,
   createBrowserChatSendStore,
@@ -114,6 +115,12 @@ const canQueue = computed(() =>
   !resuming.value &&
   serverRunning.value &&
   draft.value.trim().length > 0
+);
+const canSubmitSlashCommand = computed(() =>
+  draft.value.trim().startsWith("/") &&
+  props.gateway.status === "ready" &&
+  !sending.value &&
+  !resuming.value
 );
 
 function refreshPendingSends(): void {
@@ -642,8 +649,10 @@ async function stopCurrentTurn(): Promise<void> {
   }
 }
 
-async function submitDraft(mode: BusySendMode): Promise<void> {
-  if (mode === "QUEUE" ? !canQueue.value : !canSend.value) return;
+async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<void> {
+  if (mode === "QUEUE"
+    ? !(canQueue.value || (allowIdleQueue && canSend.value))
+    : !canSend.value) return;
   const text = draft.value;
   const storedSessionId = selectedSessionId.value;
   let receiptId = "";
@@ -735,12 +744,151 @@ async function submitDraft(mode: BusySendMode): Promise<void> {
   }
 }
 
+function slashString(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
+}
+
+async function executeSlashCommand(command: string, depth = 0): Promise<void> {
+  if (depth > 5) throw new Error("Slash command alias recursion limit reached.");
+  const sessionId = runtimeSessionId.value;
+  if (!sessionId) throw new Error("Create or resume a conversation before running this command.");
+
+  const parts = command.trim().split(/\s+/, 2);
+  const name = (parts[0] ?? "").toLowerCase().replace(/^\//, "");
+  const argument = parts[1] ?? "";
+  let result: Record<string, unknown>;
+  try {
+    result = await props.gateway.sendRpc<Record<string, unknown>>("slash.exec", {
+      session_id: sessionId,
+      command: command.replace(/^\//, "")
+    });
+  } catch (primaryError) {
+    try {
+      result = await props.gateway.sendRpc<Record<string, unknown>>("command.dispatch", {
+        name,
+        arg: argument,
+        session_id: sessionId
+      });
+    } catch {
+      throw primaryError;
+    }
+  }
+
+  const type = slashString(result.type);
+  if (type === "send" || type === "skill") {
+    const message = slashString(result.message) ?? "";
+    if (!message.trim()) throw new Error("The command returned an empty prompt.");
+    const mode: BusySendMode = serverRunning.value ? "QUEUE" : "CORRECT";
+    if (mode === "QUEUE" ? !canQueue.value : !canSend.value) {
+      throw new Error("The command returned a prompt, but the current chat state cannot submit it safely.");
+    }
+    draft.value = message;
+    await submitDraft(mode, true);
+    return;
+  }
+  if (type === "alias") {
+    const target = slashString(result.target);
+    if (!target) throw new Error("The command returned an invalid alias target.");
+    await executeSlashCommand(target, depth + 1);
+    return;
+  }
+  if (type === "prefill") {
+    draft.value = slashString(result.message) ?? "";
+    notice.value = slashString(result.notice) ?? "Command prepared a draft.";
+    return;
+  }
+
+  const output = slashString(result.output) ?? slashString(result.message)
+    ?? (type ? `/${name}: command completed (${type})` : `/${name}: no output`);
+  addAssistantSegment(output);
+  draft.value = "";
+}
+
+async function handleComposerSubmit(mode: BusySendMode): Promise<void> {
+  const original = draft.value;
+  const route = classifySlashCommand(original);
+  if (route.kind === "not-command") {
+    await submitDraft(mode);
+    return;
+  }
+
+  error.value = "";
+  notice.value = "";
+  try {
+    switch (route.kind) {
+      case "interrupt":
+        await stopCurrentTurn();
+        draft.value = "";
+        return;
+
+      case "stop": {
+        await stopCurrentTurn();
+        try {
+          const result = await props.gateway.sendRpc<Record<string, unknown>>("process.stop", {});
+          const killed = typeof result.killed === "number" && Number.isFinite(result.killed)
+            ? Math.max(0, Math.floor(result.killed))
+            : 0;
+          addAssistantSegment(killed > 0
+            ? `Stopped ${killed} background process${killed === 1 ? "" : "es"}.`
+            : "No background processes to stop.");
+        } catch (cause) {
+          addAssistantSegment("Could not stop background processes: " +
+            (cause instanceof Error ? cause.message : "Unknown gateway error."));
+        }
+        draft.value = "";
+        return;
+      }
+
+      case "new-session":
+        await createNewSession();
+        draft.value = "";
+        return;
+
+      case "open-history":
+        addAssistantSegment("Choose a saved conversation from the Session selector above to resume it.");
+        draft.value = "";
+        return;
+
+      case "queue":
+        if (route.text === original) {
+          addAssistantSegment("Usage: /queue <prompt> — submit this prompt to run after the active turn.");
+          draft.value = "";
+          return;
+        }
+        if (!canQueue.value && !canSend.value) {
+          throw new Error("Wait for a ready session with no unresolved delivery receipt before queueing a prompt.");
+        }
+        draft.value = route.text;
+        await submitDraft("QUEUE", true);
+        return;
+
+      case "queue-management":
+        addAssistantSegment(`/queue ${route.verb} is not supported by the web gateway port yet. Use /queue <prompt> to queue a message.`);
+        draft.value = "";
+        return;
+
+      case "unsupported-special":
+        addAssistantSegment(`${route.name} has a dedicated Android RPC/REST handler that has not been ported to the web client. It was not sent as a generic slash command.`);
+        draft.value = "";
+        return;
+
+      case "dispatch":
+        draft.value = "";
+        await executeSlashCommand(original);
+        return;
+    }
+  } catch (cause) {
+    if (!draft.value) draft.value = original;
+    error.value = cause instanceof Error ? cause.message : "Slash command failed.";
+  }
+}
+
 async function queuePrompt(): Promise<void> {
-  await submitDraft("QUEUE");
+  await handleComposerSubmit("QUEUE");
 }
 
 async function send(): Promise<void> {
-  await submitDraft("CORRECT");
+  await handleComposerSubmit("CORRECT");
 }
 
 function handleGatewayEvent(event: ParsedGatewayEvent): void {
@@ -1129,10 +1277,10 @@ onUnmounted(() => {
         <button v-if="serverRunning" class="control" type="button" :disabled="stopRequested || gateway.status !== 'ready'" @click="stopCurrentTurn">
           {{ stopRequested ? "Stopping…" : "Stop" }}
         </button>
-        <button v-if="serverRunning" class="primary-button" type="button" :disabled="!canQueue" @click="queuePrompt">
+        <button v-if="serverRunning" class="primary-button" type="button" :disabled="!canQueue && !canSubmitSlashCommand" @click="queuePrompt">
           {{ sending ? "Queueing…" : "Queue" }}
         </button>
-        <button v-else class="primary-button" type="submit" :disabled="!canSend">
+        <button v-else class="primary-button" type="submit" :disabled="!canSend && !canSubmitSlashCommand">
           {{ sending ? "Sending…" : "Send" }}
         </button>
       </div>
