@@ -29,7 +29,13 @@ const rec = (v: unknown): Rec => typeof v === "object" && v !== null && !Array.i
 const str = (v: unknown): string | null => typeof v === "string" ? v : null;
 const num = (v: unknown): number | null => typeof v === "number" && Number.isFinite(v) ? v : null;
 const bool = (v: unknown): boolean | null => typeof v === "boolean" ? v : null;
-const nums = (v: unknown): number[] | null => Array.isArray(v) ? v.filter((x): x is number => typeof x === "number" && Number.isFinite(x)) : null;
+const nums = (v: unknown): number[] | null => {
+  if (v == null) return null;
+  if (!Array.isArray(v) || !v.every((x): x is number => typeof x === "number" && Number.isFinite(x))) {
+    throw new TypeError("Expected load_avg to be an array of finite numbers");
+  }
+  return v;
+};
 
 export function normalizeSystemStats(value: unknown): SystemStatsResponse {
   const r=rec(value), m=r.memory == null ? null : rec(r.memory), d=r.disk == null ? null : rec(r.disk), p=r.process == null ? null : rec(r.process);
