@@ -203,3 +203,12 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | `ui/pairing/PairingScreen.kt`, `PairingViewModel.kt` | Pending and approved pairing requests and management actions | `client/src/features/pairing/PairingView.vue` | PARTIAL; core request management and change-event refresh ported; visual parity pending |
 | `data/model/Pairing.kt` | Pairing request/response and action payloads | `shared/src/types/pairing.ts` | IMPLEMENTED; normalization and key tests |
 | Pairing endpoints in `data/remote/HermesApiService.kt`, `ChangeEvents.PAIRING` | Pairing REST actions and live change notification | `client/src/services/pairing/pairingService.ts`, `client/src/App.vue` | IMPLEMENTED; profile-scoped contract tests and event wiring |
+
+## Environment keys source review and web port
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `ui/keys/KeysScreen.kt` | Categorized environment-key list, search/filter chips, add/delete dialogs, secret visibility/copy/edit controls, documentation links and restart banner | `client/src/features/keys/KeysView.vue` | PARTIAL; primary interactions and responsive states ported; Android visual comparison and accessibility regression pending |
+| `ui/keys/KeysViewModel.kt` | SWR loading, category ordering, add/update/delete/reveal/hide and gateway restart state | `client/src/features/keys/KeysView.vue`, `client/src/services/keys/keysService.ts` | PARTIAL; request workflows and local secret visibility ported; Android DataScope lifecycle parity and UI comparison pending |
+| `data/model/EnvVarConfig.kt` | Environment key configuration and reveal/update/delete request/response DTOs | `shared/src/types/envVars.ts` | IMPLEMENTED; snake_case wire fields and null defaults normalized |
+| `data/remote/HermesApiService.kt` (`getEnvVars`, `updateEnvVar`, `revealEnvVar`, `deleteEnvVar`, `restartGateway`) | Exact environment-key and gateway restart REST contracts | `client/src/services/keys/keysService.ts` | IMPLEMENTED; exact paths, methods, payloads and active-profile query tested |
