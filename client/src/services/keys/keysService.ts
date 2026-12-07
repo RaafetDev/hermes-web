@@ -35,6 +35,7 @@ export class HermesKeysService {
   updateEnvVar(key: string, value: string): Promise<void> {
     return this.client.request("api/env", {
       method: "PUT",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ key, value })
     });
   }
@@ -42,6 +43,7 @@ export class HermesKeysService {
   async revealEnvVar(key: string): Promise<EnvVarRevealResponse> {
     return this.client.request<EnvVarRevealResponse>("api/env/reveal", {
       method: "POST",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ key })
     });
   }
@@ -49,6 +51,7 @@ export class HermesKeysService {
   deleteEnvVar(key: string): Promise<void> {
     return this.client.request("api/env", {
       method: "DELETE",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ key })
     });
   }
