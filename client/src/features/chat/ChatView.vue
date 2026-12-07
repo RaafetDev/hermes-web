@@ -14,10 +14,21 @@ import { StreamSegmentGate } from "../../services/gateway/streamSegmentGate";
 import type { HermesSessionService } from "../../services/sessions/sessionService";
 import { createSubmissionId, interruptSession, submitPrompt } from "./chatService";
 import { StreamingBuffer } from "./streamingBuffer";
+import { applyToolOutputRisk } from "./toolRisk";
+import {
+  ChatSendStore,
+  createBrowserChatSendStore,
+  pendingSendIdsConfirmedByRowIds,
+  pendingSendIdsConfirmedBySubmissionIds,
+  refusalReasonOf,
+  type BusySendMode,
+  type PendingSend
+} from "./pendingSendStore";
 
 const props = defineProps<{
   service: HermesSessionService;
   gateway: HermesGatewaySocket;
+  scope: string;
 }>();
 
 const DESKTOP_SESSION_SOURCE = "desktop";
@@ -31,6 +42,8 @@ const resuming = ref(false);
 const sending = ref(false);
 const serverRunning = ref(false);
 const stopRequested = ref(false);
+const outboxReady = ref(false);
+const pendingSends = ref<PendingSend[]>([]);
 const draft = ref("");
 const error = ref("");
 const notice = ref("");
@@ -45,6 +58,9 @@ const liveRows = ref<Array<{
   toolName?: string;
   toolId?: string;
   status?: "running" | "completed";
+  risk?: string;
+  findings?: string[];
+  redacted?: boolean;
 }>>([]);
 const streamGate = new StreamSegmentGate();
 const tokenBuffer = new StreamingBuffer(33, (content) => { streamingText.value = content; });
@@ -52,6 +68,9 @@ const thinkingBuffer = new StreamingBuffer(33, (content) => { thinkingText.value
 const reasoningBuffer = new StreamingBuffer(33, (content) => { reasoningText.value = content; });
 let liveRowCounter = 0;
 let transcriptRequestGeneration = 0;
+let sendStore: ChatSendStore = createBrowserChatSendStore();
+const outboxDurable = typeof indexedDB !== "undefined";
+let outboxInitPromise: Promise<boolean> | null = null;
 let previousGatewayEventHandler: ((event: ParsedGatewayEvent) => void) | undefined;
 
 const gatewayEventListener = (event: ParsedGatewayEvent) => {
@@ -70,9 +89,17 @@ function findLastToolRowIndex(matches: (row: typeof liveRows.value[number]) => b
 const selectedSession = computed(() =>
   sessions.value.find((session) => session.id === selectedSessionId.value) ?? null
 );
+const hasUncertainReceipt = computed(() =>
+  pendingSends.value.some((receipt) => receipt.state === "UNKNOWN" && !receipt.userOrderingReleased)
+);
+const hasPendingSubmission = computed(() =>
+  pendingSends.value.some((receipt) => receipt.state === "SENDING")
+);
 const canSend = computed(() =>
   Boolean(runtimeSessionId.value) &&
   props.gateway.status === "ready" &&
+  outboxReady.value &&
+  !hasUncertainReceipt.value &&
   !sending.value &&
   !resuming.value &&
   !serverRunning.value &&
@@ -81,11 +108,335 @@ const canSend = computed(() =>
 const canQueue = computed(() =>
   Boolean(runtimeSessionId.value) &&
   props.gateway.status === "ready" &&
+  outboxReady.value &&
+  !hasUncertainReceipt.value &&
   !sending.value &&
   !resuming.value &&
   serverRunning.value &&
   draft.value.trim().length > 0
 );
+
+function refreshPendingSends(): void {
+  if (!outboxReady.value) return;
+  pendingSends.value = sendStore.all().filter((row) =>
+    row.scope === props.scope &&
+    (!selectedSessionId.value || row.sessionId === selectedSessionId.value)
+  );
+}
+
+/** Acknowledge uncertainty without claiming delivery or deleting the receipt. */
+async function acknowledgePendingSend(id: string): Promise<void> {
+  const snapshot = sendStore.all().find((row) => row.id === id);
+  if (
+    !snapshot ||
+    snapshot.state !== "UNKNOWN" ||
+    snapshot.userOrderingReleased ||
+    snapshot.scope !== props.scope ||
+    snapshot.sessionId !== selectedSessionId.value ||
+    !runtimeSessionId.value ||
+    props.gateway.status !== "ready" ||
+    serverRunning.value ||
+    sending.value ||
+    hasPendingSubmission.value
+  ) return;
+
+  if (!window.confirm(
+    "Delivery could not be confirmed. Continuing does not prove the message was delivered and may allow a later prompt to be sent. Continue?"
+  )) return;
+
+  try {
+    await sendStore.update(id, (row) => ({ ...row, userOrderingReleased: true }));
+    refreshPendingSends();
+    notice.value = "Uncertain delivery acknowledged. The receipt remains until an exact server match or manual removal.";
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not persist the acknowledgement.";
+  }
+}
+
+/** Remove only the exact acknowledged UNKNOWN receipt; never delete a transcript row. */
+async function removeAcknowledgedPendingSend(snapshot: PendingSend): Promise<void> {
+  if (
+    snapshot.state !== "UNKNOWN" ||
+    !snapshot.userOrderingReleased ||
+    snapshot.scope !== props.scope ||
+    snapshot.sessionId !== selectedSessionId.value
+  ) return;
+
+  if (!window.confirm(
+    "Remove this local delivery receipt? This does not delete any message on the Hermes server and does not confirm whether it was delivered."
+  )) return;
+
+  let removed = false;
+  try {
+    removed = await sendStore.dismissReleasedUnknown(snapshot);
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not remove the local receipt.";
+    return;
+  }
+  refreshPendingSends();
+  if (!removed) {
+    error.value = "The receipt changed before it could be removed. Refresh the transcript and try again.";
+    return;
+  }
+  notice.value = "Local receipt removed. Server-side conversation history was not changed.";
+}
+
+/** Discard only known-unsent/non-uncertain local receipts. */
+async function discardPendingSend(id: string): Promise<void> {
+  const snapshot = sendStore.all().find((row) => row.id === id);
+  if (
+    !snapshot ||
+    snapshot.state === "SENDING" ||
+    snapshot.state === "UNKNOWN" ||
+    snapshot.scope !== props.scope ||
+    snapshot.sessionId !== selectedSessionId.value
+  ) return;
+
+  if (!window.confirm("Discard this pending local send receipt?")) return;
+  try {
+    await sendStore.remove(id);
+    refreshPendingSends();
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not discard the local receipt.";
+  }
+}
+
+/**
+ * Explicitly retry one persisted receipt while the runtime session is idle.
+ * UNKNOWN/ACCEPTED retries require confirmation because the earlier request may have arrived.
+ * This intentionally dispatches only one text-only item; attachment recovery and busy-turn
+ * interruption remain separate upstream behaviors and are not approximated here.
+ */
+async function sendQueuedNow(id: string): Promise<void> {
+  if (
+    !outboxReady.value ||
+    !runtimeSessionId.value ||
+    !selectedSessionId.value ||
+    props.gateway.status !== "ready" ||
+    serverRunning.value ||
+    sending.value ||
+    hasPendingSubmission.value
+  ) return;
+
+  const snapshot = sendStore.all().find((row) => row.id === id);
+  const retryableStates = new Set<PendingSend["state"]>([
+    "QUEUED", "PARKED", "REJECTED", "UNKNOWN", "ACCEPTED"
+  ]);
+  if (
+    !snapshot ||
+    !retryableStates.has(snapshot.state) ||
+    snapshot.scope !== props.scope ||
+    snapshot.sessionId !== selectedSessionId.value ||
+    snapshot.requiresAttachmentRecovery ||
+    snapshot.attachments.length > 0
+  ) return;
+  if (!snapshot.text.trim()) {
+    error.value = "This receipt has no text payload; attachment-only recovery is not implemented yet.";
+    return;
+  }
+
+  if (
+    (snapshot.state === "UNKNOWN" || snapshot.state === "ACCEPTED") &&
+    !window.confirm(
+      "This prompt may already have reached Hermes. Sending it again can duplicate work. Continue with an explicit retry?"
+    )
+  ) return;
+
+  try {
+    await sendStore.promote(id);
+    refreshPendingSends();
+    await drainPendingQueue();
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not prepare the pending send for retry.";
+  }
+}
+
+/** One-at-a-time, user-initiated dispatch of the head QUEUED text receipt. */
+async function drainPendingQueue(): Promise<void> {
+  if (
+    !runtimeSessionId.value ||
+    !selectedSessionId.value ||
+    props.gateway.status !== "ready" ||
+    serverRunning.value ||
+    sending.value
+  ) return;
+
+  const storedSessionId = selectedSessionId.value;
+  const runtimeId = runtimeSessionId.value;
+  sending.value = true;
+  error.value = "";
+  notice.value = "";
+
+  try {
+    // QUEUED rows exist only after an explicit user recovery action in this web port.
+    // Once that action promotes a row, preserve FIFO order and drain one RPC at a time.
+    while (
+      selectedSessionId.value === storedSessionId &&
+      runtimeSessionId.value === runtimeId &&
+      props.gateway.status === "ready" &&
+      !serverRunning.value
+    ) {
+      const rows = sendStore.all().filter((row) =>
+        row.scope === props.scope && row.sessionId === storedSessionId
+      );
+      if (rows.some((row) => row.state === "SENDING")) break;
+      const next = rows.find((row) => row.state === "QUEUED");
+      if (!next) break;
+
+      // This web slice has no durable browser attachment snapshot/stager yet.
+      // Never send an attachment-only or attachment-bearing receipt as text.
+      if (next.requiresAttachmentRecovery || next.attachments.length > 0 || !next.text.trim()) {
+        error.value = "A queued receipt contains attachments or has no text. Attachment recovery is not implemented; it was not sent.";
+        break;
+      }
+
+      let rpcStarted = false;
+      try {
+        await sendStore.update(next.id, (row) => ({
+          ...row,
+          state: "SENDING",
+          mode: "QUEUE",
+          attempts: row.attempts + 1,
+          userOrderingReleased: false
+        }));
+        refreshPendingSends();
+
+        rpcStarted = true;
+        const result = await submitPrompt(props.gateway, {
+          sessionId: runtimeId,
+          text: next.text,
+          queued: true,
+          submissionId: props.gateway.capabilities.sessionAuthority ? next.id : undefined
+        });
+        const accepted = new Set(["streaming", "queued", "redirected", "steered"]);
+        const state: PendingSend["state"] = result.status && accepted.has(result.status)
+          ? "ACCEPTED"
+          : result.status === "rejected" ? "REJECTED" : "UNKNOWN";
+        const userRowId = typeof result.user_row_id === "number" &&
+          Number.isSafeInteger(result.user_row_id) && result.user_row_id > 0
+          ? result.user_row_id
+          : null;
+
+        await sendStore.update(next.id, (row) => ({
+          ...row,
+          state,
+          userRowId,
+          requiresExactReconciliation: state !== "REJECTED",
+          refusalReason: null
+        }));
+        refreshPendingSends();
+
+        if (state === "ACCEPTED") {
+          notice.value = "Hermes accepted the queued prompt. Waiting for exact transcript reconciliation.";
+          await Promise.all([refreshTranscript(), loadSessions()]);
+          // If the gateway started a turn, wait for its terminal event before draining more.
+          continue;
+        }
+        if (state === "REJECTED") {
+          notice.value = "Hermes rejected the queued prompt. The receipt remains available for recovery.";
+        } else {
+          notice.value = "The queued prompt result is uncertain. No further retry will happen automatically.";
+        }
+        break;
+      } catch (cause) {
+        if (rpcStarted) {
+          try {
+            await sendStore.update(next.id, (row) => ({
+              ...row,
+              state: "UNKNOWN",
+              requiresExactReconciliation: true,
+              refusalReason: typeof cause === "object" && cause !== null
+                ? refusalReasonOf(cause as { data?: unknown })
+                : null
+            }));
+            refreshPendingSends();
+          } catch {
+            error.value = "The queued prompt may have reached Hermes, but its local receipt could not be updated. Do not assume it was not sent.";
+          }
+        } else {
+          try {
+            await sendStore.update(next.id, () => next);
+            refreshPendingSends();
+          } catch {
+            error.value = "The queued prompt was not sent, but its local receipt could not be restored.";
+          }
+        }
+        if (!error.value) {
+          error.value = cause instanceof Error ? cause.message : "The queued prompt failed; delivery may be uncertain.";
+        }
+        break;
+      }
+    }
+  } finally {
+    sending.value = false;
+    refreshPendingSends();
+  }
+}
+
+async function initializeOutbox(): Promise<boolean> {
+  if (outboxReady.value) return true;
+  if (outboxInitPromise) return outboxInitPromise;
+
+  outboxInitPromise = (async () => {
+    try {
+      await sendStore.initialize();
+      outboxReady.value = true;
+      refreshPendingSends();
+      if (!outboxDurable) {
+        notice.value = "IndexedDB is unavailable; pending sends are kept only for this tab.";
+      }
+      if (selectedSessionId.value && transcript.value.length) {
+        try {
+          await reconcilePendingSends(transcript.value, selectedSessionId.value);
+        } catch (cause) {
+          error.value = cause instanceof Error
+            ? `Could not reconcile existing send receipts: ${cause.message}`
+            : "Could not reconcile existing send receipts.";
+        }
+      }
+      return true;
+    } catch (cause) {
+      error.value = cause instanceof Error
+        ? `Could not initialize the local send outbox: ${cause.message}`
+        : "Could not initialize the local send outbox.";
+      return false;
+    }
+  })();
+
+  return outboxInitPromise;
+}
+
+function submissionIdFromMessage(message: SessionMessage): string | null {
+  const metadata = message.display_metadata;
+  if (typeof metadata !== "object" || metadata === null || Array.isArray(metadata)) return null;
+  const value = (metadata as Record<string, unknown>).submission_id;
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+async function reconcilePendingSends(messages: readonly SessionMessage[], sessionId: string): Promise<void> {
+  if (!outboxReady.value) return;
+  const userMessages = messages.filter((message) => message.role?.toLowerCase() === "user");
+  const rowIds = new Set(userMessages.flatMap((message) =>
+    typeof message.id === "number" && Number.isSafeInteger(message.id) && message.id > 0
+      ? [message.id]
+      : []
+  ));
+  const submissionIds = new Set(userMessages.flatMap((message) => {
+    const submissionId = submissionIdFromMessage(message);
+    return submissionId ? [submissionId] : [];
+  }));
+  const scoped = sendStore.all().filter((row) =>
+    row.scope === props.scope && row.sessionId === sessionId
+  );
+  const confirmed = new Set([
+    ...pendingSendIdsConfirmedByRowIds(rowIds, scoped),
+    ...pendingSendIdsConfirmedBySubmissionIds(submissionIds, scoped)
+  ]);
+
+  // Persist each removal sequentially; every store write replaces the full receipt snapshot.
+  for (const id of confirmed) await sendStore.remove(id);
+  refreshPendingSends();
+}
 
 function nextLiveId(): string {
   liveRowCounter += 1;
@@ -158,6 +509,8 @@ async function refreshTranscript(clearLive = false): Promise<void> {
     });
     if (requestGeneration === transcriptRequestGeneration && selectedSessionId.value === sessionId) {
       transcript.value = page.messages ?? [];
+      await reconcilePendingSends(page.messages ?? [], sessionId);
+      if (requestGeneration !== transcriptRequestGeneration || selectedSessionId.value !== sessionId) return;
       // The REST transcript is authoritative after a terminal gateway event.
       if (clearLive) {
         liveRows.value = [];
@@ -174,6 +527,7 @@ async function refreshTranscript(clearLive = false): Promise<void> {
 }
 
 async function createNewSession(): Promise<void> {
+  if (!await initializeOutbox()) return;
   if (props.gateway.status !== "ready") {
     error.value = "Wait until the gateway reports ready before creating a session.";
     return;
@@ -205,6 +559,7 @@ async function createNewSession(): Promise<void> {
       : runtimeId;
     runtimeSessionId.value = runtimeId;
     selectedSessionId.value = storedId;
+    refreshPendingSends();
     sessions.value = [
       { id: storedId, title: "New chat", source: DESKTOP_SESSION_SOURCE },
       ...sessions.value.filter((session) => session.id !== storedId)
@@ -218,6 +573,7 @@ async function createNewSession(): Promise<void> {
 }
 
 async function resumeSession(): Promise<void> {
+  if (!await initializeOutbox()) return;
   const sessionId = selectedSessionId.value;
   if (!sessionId) return;
   if (props.gateway.status !== "ready") {
@@ -286,65 +642,105 @@ async function stopCurrentTurn(): Promise<void> {
   }
 }
 
-async function queuePrompt(): Promise<void> {
-  if (!canQueue.value) return;
+async function submitDraft(mode: BusySendMode): Promise<void> {
+  if (mode === "QUEUE" ? !canQueue.value : !canSend.value) return;
   const text = draft.value;
+  const storedSessionId = selectedSessionId.value;
+  let receiptId = "";
+  let receiptStored = false;
+
   sending.value = true;
   error.value = "";
   notice.value = "";
 
   try {
+    const submissionId = props.gateway.capabilities.sessionAuthority ? createSubmissionId() : undefined;
+    receiptId = submissionId ?? createSubmissionId();
+    const receipt: PendingSend = {
+      id: receiptId,
+      scope: props.scope,
+      sessionId: storedSessionId,
+      text,
+      attachments: [],
+      mode,
+      state: "SENDING",
+      createdAt: Date.now(),
+      attempts: 1,
+      requiresAttachmentRecovery: false,
+      userRowId: null,
+      requiresExactReconciliation: false,
+      userOrderingReleased: false,
+      refusalReason: null
+    };
+    await sendStore.put(receipt);
+    receiptStored = true;
+    refreshPendingSends();
+
     const result = await submitPrompt(props.gateway, {
       sessionId: runtimeSessionId.value,
       text,
-      queued: true,
-      submissionId: props.gateway.capabilities.sessionAuthority ? createSubmissionId() : undefined
+      queued: mode === "QUEUE" ? true : undefined,
+      submissionId
     });
     const accepted = new Set(["streaming", "queued", "redirected", "steered"]);
-    if (result.status && accepted.has(result.status)) {
+    const nextState: PendingSend["state"] = result.status && accepted.has(result.status)
+      ? "ACCEPTED"
+      : result.status === "rejected" ? "REJECTED" : "UNKNOWN";
+    const userRowId = typeof result.user_row_id === "number" &&
+      Number.isSafeInteger(result.user_row_id) && result.user_row_id > 0
+      ? result.user_row_id
+      : null;
+
+    await sendStore.update(receiptId, (current) => ({
+      ...current,
+      state: nextState,
+      userRowId,
+      requiresExactReconciliation: nextState !== "REJECTED",
+      refusalReason: null
+    }));
+    refreshPendingSends();
+
+    if (nextState === "ACCEPTED") {
       draft.value = "";
-      notice.value = `Gateway accepted the queued prompt (${result.status}).`;
+      notice.value = mode === "QUEUE"
+        ? `Gateway accepted the queued prompt (${result.status}).`
+        : `Gateway accepted the prompt (${result.status}). Waiting for the live response.`;
       await Promise.all([refreshTranscript(), loadSessions()]);
+    } else if (nextState === "REJECTED") {
+      notice.value = "The gateway rejected this prompt. The draft was kept for recovery.";
     } else {
-      notice.value = result.status
-        ? `Gateway returned status: ${result.status}`
-        : "The gateway replied without a recognized queue status. The draft was kept.";
+      notice.value = "The gateway returned an unrecognized status. Delivery is uncertain; the draft was kept.";
     }
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Could not queue the prompt.";
+    if (receiptStored) {
+      try {
+        await sendStore.update(receiptId, (current) => ({
+          ...current,
+          state: "UNKNOWN",
+          requiresExactReconciliation: true,
+          refusalReason: typeof cause === "object" && cause !== null
+            ? refusalReasonOf(cause as { data?: unknown })
+            : null
+        }));
+        refreshPendingSends();
+      } catch {
+        error.value = "The request may have reached the gateway, but its local receipt could not be updated. Do not assume it was not sent.";
+      }
+    }
+    if (!error.value) {
+      error.value = cause instanceof Error ? cause.message : "Prompt submission failed; delivery is uncertain.";
+    }
   } finally {
     sending.value = false;
   }
 }
 
-async function send(): Promise<void> {
-  if (!canSend.value) return;
-  const text = draft.value;
-  sending.value = true;
-  error.value = "";
-  notice.value = "";
+async function queuePrompt(): Promise<void> {
+  await submitDraft("QUEUE");
+}
 
-  try {
-    const result = await submitPrompt(props.gateway, {
-      sessionId: runtimeSessionId.value,
-      text,
-      submissionId: props.gateway.capabilities.sessionAuthority ? createSubmissionId() : undefined
-    });
-    const accepted = new Set(["streaming", "queued", "redirected", "steered"]);
-    if (result.status && accepted.has(result.status)) {
-      draft.value = "";
-      notice.value = `Gateway accepted the prompt (${result.status}). Waiting for the live response.`;
-      await Promise.all([refreshTranscript(), loadSessions()]);
-    } else {
-      notice.value = result.status
-        ? `Gateway returned status: ${result.status}`
-        : "The gateway replied without a recognized prompt status. The draft was kept.";
-    }
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Prompt submission failed.";
-  } finally {
-    sending.value = false;
-  }
+async function send(): Promise<void> {
+  await submitDraft("CORRECT");
 }
 
 function handleGatewayEvent(event: ParsedGatewayEvent): void {
@@ -469,6 +865,11 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       break;
     }
 
+    case "tool.output_risk": {
+      liveRows.value = applyToolOutputRisk(liveRows.value, event);
+      break;
+    }
+
     case "message.complete": {
       tokenBuffer.flushPending();
       reasoningBuffer.flushPending();
@@ -493,6 +894,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       stopRequested.value = false;
       notice.value = "Response completed. Refreshing the server transcript…";
       void refreshTranscript(true);
+      void drainPendingQueue();
       break;
     }
 
@@ -502,6 +904,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       stopRequested.value = false;
       notice.value = "Response finished. Refreshing the server transcript…";
       void refreshTranscript(true);
+      void drainPendingQueue();
       break;
   }
 }
@@ -515,6 +918,7 @@ function formatTimestamp(value: unknown): string {
 onMounted(() => {
   previousGatewayEventHandler = props.gateway.onEvent;
   props.gateway.onEvent = gatewayEventListener;
+  void initializeOutbox();
   void loadSessions();
 });
 
@@ -558,10 +962,87 @@ onUnmounted(() => {
       <button class="control" type="button" :disabled="!selectedSessionId || resuming || gateway.status !== 'ready'" @click="resumeSession">
         {{ resuming ? "Resuming…" : "Resume" }}
       </button>
+      <button class="control" type="button" :disabled="!runtimeSessionId || transcriptLoading || resuming" @click="refreshTranscript()">
+        {{ transcriptLoading ? "Refreshing…" : "Refresh transcript" }}
+      </button>
     </section>
 
     <p v-if="error" class="chat-error" role="alert">{{ error }}</p>
     <p v-if="notice" class="chat-notice" aria-live="polite">{{ notice }}</p>
+    <p v-if="hasUncertainReceipt" class="chat-error" role="status">
+      A previous prompt has uncertain delivery. Refresh the transcript to reconcile its exact receipt before sending another prompt in this session.
+    </p>
+
+    <section v-if="pendingSends.length" class="panel chat-outbox">
+      <header>
+        <strong>Pending send receipts</strong>
+        <span class="muted">{{ outboxDurable ? "IndexedDB · this browser profile" : "Memory only · this tab" }}</span>
+      </header>
+      <article v-for="receipt in pendingSends" :key="receipt.id" class="chat-outbox-row">
+        <div>
+          <strong>{{ receipt.state }}</strong>
+          <span class="muted">{{ receipt.mode }} · {{ new Date(receipt.createdAt).toLocaleString() }}</span>
+        </div>
+        <p>{{ receipt.text }}</p>
+        <small v-if="receipt.state === 'UNKNOWN'">
+          Delivery is uncertain. No automatic retry is allowed.
+          <template v-if="receipt.userOrderingReleased">
+            You acknowledged the uncertainty; this is not proof of delivery.
+          </template>
+        </small>
+        <small v-else-if="receipt.state === 'ACCEPTED'">
+          Gateway accepted this prompt; waiting for an exact REST row receipt.
+        </small>
+        <small v-else-if="receipt.state === 'REJECTED'">
+          The gateway rejected this prompt or its previous attachment requires recovery.
+        </small>
+        <small v-if="receipt.requiresAttachmentRecovery || receipt.attachments.length > 0">
+          This receipt contains attachments that this web build cannot restore yet; manual retry is disabled.
+        </small>
+        <small v-else-if="receipt.state === 'SENDING'">
+          Submission is in progress. A reload will conservatively recover it as UNKNOWN.
+        </small>
+        <small v-else>
+          This send is waiting for an explicit queue/recovery workflow. It will not be sent automatically by this web port.
+        </small>
+        <div class="chat-outbox-actions">
+          <button
+            v-if="receipt.state !== 'SENDING' && !receipt.requiresAttachmentRecovery && receipt.attachments.length === 0"
+            class="primary-button"
+            type="button"
+            :disabled="!runtimeSessionId || gateway.status !== 'ready' || serverRunning || sending || hasPendingSubmission"
+            @click="sendQueuedNow(receipt.id)"
+          >
+            {{ receipt.state === 'QUEUED' || receipt.state === 'PARKED' ? "Send now" : "Send again" }}
+          </button>
+          <button
+            v-if="receipt.state === 'UNKNOWN' && !receipt.userOrderingReleased"
+            class="control"
+            type="button"
+            :disabled="!runtimeSessionId || gateway.status !== 'ready' || serverRunning || sending || hasPendingSubmission"
+            @click="acknowledgePendingSend(receipt.id)"
+          >
+            Continue despite uncertainty
+          </button>
+          <button
+            v-else-if="receipt.state === 'UNKNOWN' && receipt.userOrderingReleased"
+            class="control"
+            type="button"
+            @click="removeAcknowledgedPendingSend(receipt)"
+          >
+            Remove local receipt
+          </button>
+          <button
+            v-else-if="receipt.state !== 'SENDING' && receipt.state !== 'UNKNOWN'"
+            class="control"
+            type="button"
+            @click="discardPendingSend(receipt.id)"
+          >
+            Discard receipt
+          </button>
+        </div>
+      </article>
+    </section>
 
     <section class="panel chat-transcript">
       <div v-if="!selectedSessionId" class="chat-placeholder">
@@ -602,6 +1083,15 @@ onUnmounted(() => {
             <span v-if="row.status" class="muted">{{ row.status }}</span>
             <span v-else class="muted">Live segment</span>
           </header>
+          <span
+            v-if="row.role === 'tool' && (row.risk === 'medium' || row.risk === 'high' || row.redacted)"
+            class="chat-tool-risk"
+            :class="'chat-tool-risk-' + (row.risk === 'high' ? 'high' : row.risk === 'medium' ? 'medium' : 'redacted')"
+            role="status"
+          >
+            {{ row.risk === 'high' ? 'Risky output' : row.risk === 'medium' ? 'Caution' : 'Redacted' }}
+            <template v-if="row.redacted && (row.risk === 'high' || row.risk === 'medium')"> · Redacted</template>
+          </span>
           <pre v-if="row.role === 'tool'">{{ row.content }}</pre>
           <p v-else>{{ row.content }}</p>
           <details v-if="row.reasoning">
@@ -664,12 +1154,21 @@ onUnmounted(() => {
 .chat-error { color: var(--md-sys-color-error); font-size: 12px; }
 .chat-notice { color: var(--md-sys-color-on-surface-variant); font-size: 12px; }
 .chat-transcript { min-height: 300px; }
+.chat-outbox { display: grid; gap: 10px; }
+.chat-outbox > header, .chat-outbox-row > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 11px; }
+.chat-outbox-row { padding: 10px; border-radius: var(--hermes-shape-medium); background: var(--md-sys-color-surface-container-low); }
+.chat-outbox-row p { margin: 7px 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+.chat-outbox-row small { color: var(--md-sys-color-on-surface-variant); }
+.chat-outbox-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .chat-message-list { display: grid; gap: 10px; max-height: 60vh; overflow: auto; }
 .chat-placeholder { padding: 44px 14px; text-align: center; color: var(--md-sys-color-on-surface-variant); }
 .chat-placeholder h2 { margin: 0 0 8px; }
 .chat-message { min-width: 0; padding: 13px; border-radius: var(--hermes-shape-large); background: var(--md-sys-color-surface-container-low); }
 .chat-message-user { background: var(--md-sys-color-surface-container-high); }
 .chat-message-tool { border-inline-start: 3px solid var(--md-sys-color-tertiary); }
+.chat-tool-risk { display: inline-flex; align-items: center; width: fit-content; margin-top: 8px; font-size: 11px; font-weight: 600; }
+.chat-tool-risk-high { color: var(--md-sys-color-error); }
+.chat-tool-risk-medium, .chat-tool-risk-redacted { color: var(--md-sys-color-tertiary); }
 .chat-message header { display: flex; align-items: center; gap: 8px; font-size: 11px; }
 .chat-message header .muted { margin-inline-start: auto; }
 .chat-message p, .chat-message pre { margin: 9px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 13px; line-height: 1.55; }
