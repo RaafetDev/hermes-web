@@ -51,6 +51,7 @@ export class HermesProvidersService {
   submitOAuthCode(providerId: string, sessionId: string, code: string): Promise<OAuthSubmitResponse> {
     return this.client.request(`api/providers/oauth/${encodeURIComponent(providerId)}/submit`, {
       method: "POST",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ session_id: sessionId, code })
     });
   }
