@@ -160,6 +160,47 @@ async function refreshTranscript(clearLive = false): Promise<void> {
   }
 }
 
+async function createNewSession(): Promise<void> {
+  if (props.gateway.status !== "ready") {
+    error.value = "Wait until the gateway reports ready before creating a session.";
+    return;
+  }
+
+  resuming.value = true;
+  error.value = "";
+  notice.value = "";
+  runtimeSessionId.value = "";
+  serverRunning.value = false;
+  transcript.value = [];
+  clearLiveTurn();
+
+  try {
+    const result = await props.gateway.sendRpc<{
+      session_id?: string;
+      stored_session_id?: string;
+    }>(mobileGatewayMethods.SESSION_CREATE, {
+      source: DESKTOP_SESSION_SOURCE
+    });
+    const runtimeId = typeof result.session_id === "string" ? result.session_id.trim() : "";
+    if (!runtimeId) throw new Error("The gateway did not return a runtime session ID.");
+
+    const storedId = typeof result.stored_session_id === "string" && result.stored_session_id.trim()
+      ? result.stored_session_id
+      : runtimeId;
+    runtimeSessionId.value = runtimeId;
+    selectedSessionId.value = storedId;
+    sessions.value = [
+      { id: storedId, title: "New chat", source: DESKTOP_SESSION_SOURCE },
+      ...sessions.value.filter((session) => session.id !== storedId)
+    ];
+    notice.value = "New session created. Its stored transcript will appear after the first prompt.";
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not create a new session.";
+  } finally {
+    resuming.value = false;
+  }
+}
+
 async function resumeSession(): Promise<void> {
   const sessionId = selectedSessionId.value;
   if (!sessionId) return;
@@ -222,7 +263,7 @@ async function send(): Promise<void> {
     if (result.status && accepted.has(result.status)) {
       draft.value = "";
       notice.value = `Gateway accepted the prompt (${result.status}). Waiting for the live response.`;
-      await refreshTranscript();
+      await Promise.all([refreshTranscript(), loadSessions()]);
     } else {
       notice.value = result.status
         ? `Gateway returned status: ${result.status}`
@@ -433,6 +474,9 @@ onUnmounted(() => {
       <button class="control" type="button" :disabled="sessionsLoading" @click="loadSessions">
         {{ sessionsLoading ? "Loading…" : "Refresh sessions" }}
       </button>
+      <button class="primary-button" type="button" :disabled="resuming || gateway.status !== 'ready'" @click="createNewSession">
+        New chat
+      </button>
       <button class="control" type="button" :disabled="!selectedSessionId || resuming || gateway.status !== 'ready'" @click="resumeSession">
         {{ resuming ? "Resuming…" : "Resume" }}
       </button>
@@ -444,7 +488,7 @@ onUnmounted(() => {
     <section class="panel chat-transcript">
       <div v-if="!selectedSessionId" class="chat-placeholder">
         <h2>Select a session</h2>
-        <p class="muted">Choose an existing session above. New-session creation and the full Android send-recovery workflow are not ported yet.</p>
+        <p class="muted">Choose an existing session above or create a new one. The full Android send-recovery workflow is not ported yet.</p>
       </div>
       <div v-else-if="resuming || transcriptLoading" class="chat-placeholder">Loading session…</div>
       <div v-else-if="!transcript.length && !liveRows.length && !streamingText" class="chat-placeholder">
