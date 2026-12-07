@@ -73,15 +73,19 @@ async function load(): Promise<void> {
   refreshing.value = true;
   error.value = "";
   const [hostResult, statusResult, portalResult, curatorResult, credentialsResult, checkpointsResult, hooksResult] = await Promise.allSettled([
-    props.service.getHostStats(), props.service.getStatus(), props.service.getPortal(), props.service.getCurator()
+    props.service.getHostStats(), props.service.getStatus(), props.service.getPortal(), props.service.getCurator(),
+    props.service.getCredentials(), props.service.getCheckpoints(), props.service.getHooks()
   ]);
   if (generation !== requestGeneration) return;
   if (hostResult.status === "fulfilled") stats.value = hostResult.value;
   if (statusResult.status === "fulfilled") status.value = statusResult.value;
   if (portalResult.status === "fulfilled") portal.value = portalResult.value;
   if (curatorResult.status === "fulfilled") curator.value = curatorResult.value;
-  const failures = [hostResult, statusResult, portalResult, curatorResult].filter(result => result.status === "rejected");
-  if (failures.length === 4) {
+  if (credentialsResult.status === "fulfilled") credentials.value = credentialsResult.value.providers ?? [];
+  if (checkpointsResult.status === "fulfilled") checkpoints.value = checkpointsResult.value;
+  if (hooksResult.status === "fulfilled") hooks.value = hooksResult.value;
+  const failures = [hostResult, statusResult, portalResult, curatorResult, credentialsResult, checkpointsResult, hooksResult].filter(result => result.status === "rejected");
+  if (failures.length === 7) {
     error.value = failures[0]?.status === "rejected" && failures[0].reason instanceof Error
       ? failures[0].reason.message : "System endpoints are unavailable.";
   } else if (failures.length) {
@@ -121,7 +125,6 @@ function toggleCurator(): void {
     () => props.service.getCurator().then(value => { curator.value = value; }));
 }
 
-async 
 async function addCredential(): Promise<void> {
   if (addingCredential.value || !credentialKey.value.trim()) return;
   addingCredential.value = true;
@@ -220,7 +223,7 @@ async function confirmPruneCheckpoints(): Promise<void> {
   } finally { action.value = ""; }
 }
 
-function runCurator(): Promise<void> {
+async function runCurator(): Promise<void> {
   if (action.value) return;
   action.value = "Curator run";
   actionLog.value = null;
@@ -266,7 +269,7 @@ onUnmounted(() => { disposed = true; requestGeneration++; });
 
     <p v-if="notice" class="system-notice" role="status">{{ notice }}</p>
     <p v-if="error" class="system-error" role="alert">{{ error }}</p>
-    <section v-if="actionLog?.lines?.length" class="panel system-action-log" aria-label="Curator action log"><h2>Curator action log</h2><pre>{{ actionLog.lines.join("\n") }}</pre></section>
+    <section v-if="actionLog?.lines?.length" class="panel system-action-log" aria-label="System action log"><h2>System action log</h2><pre>{{ actionLog.lines.join("\n") }}</pre></section>
     <div v-if="loading" class="panel system-state" aria-live="polite">Loading system information…</div>
 
     <template v-else>
@@ -342,7 +345,7 @@ onUnmounted(() => { disposed = true; requestGeneration++; });
       </section>
 
 
-      <section v-if="credentials.length || true" class="system-section">
+      <section class="system-section">
         <h2>Credential pool</h2>
         <div class="panel">
           <p class="muted">Add provider API keys to the server credential pool. Existing secrets are never returned in full.</p>
