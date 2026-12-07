@@ -148,3 +148,16 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `ui/providers/ProvidersViewModel.kt` | `client/src/features/providers/ProvidersView.vue`, `client/src/services/providers/providersService.ts` | PARTIAL | SWR catalog, flow phase state, PKCE submit, device polling, cancellation and success refresh |
 | `data/model/OAuthProvider.kt` | `shared/src/types/oauthProviders.ts` | IMPLEMENTED; normalization tests | Includes lenient number/string timestamp decoding and defaults for missing status fields |
 | OAuth endpoints in `data/remote/HermesApiService.kt` | `client/src/services/providers/providersService.ts` | IMPLEMENTED; REST contract tests | GET catalog; DELETE disconnect; POST start/submit; GET poll; DELETE session cancel; all routes profile-scoped by exact REST allowlist |
+
+## System operations — read-only host and gateway slice
+
+| Upstream source | Web equivalent | Port status | Notes |
+|---|---|---|---|
+| `ui/system/SystemScreen.kt` | `client/src/features/system/SystemView.vue` | IMPLEMENTATION_IN_PROGRESS | First read-only slice of the screen: host and gateway overview. All destructive/admin workflows remain unported and are called out in the UI. |
+| `ui/system/SystemViewModel.kt` (`loadAll`, `checkForUpdate`) | `client/src/services/system/systemService.ts`, `SystemView.vue` | PARTIAL | Parallel host/status/update reads; Android progressive hydration and action-generation fencing still need parity. |
+| `ui/system/components/HostSection.kt` | `client/src/features/system/SystemView.vue` | PARTIAL | OS, architecture, hostname, Python/Hermes versions, CPU/memory/disk, uptime, load average and psutil warning. |
+| `ui/system/components/GatewaySection.kt` | `client/src/features/system/SystemView.vue` | PARTIAL | Gateway liveness, version, sessions, PID, auth requirement, platforms and advisory pressure. Gateway actions and migration workflow are pending. |
+| `data/model/SystemStatsResponse.kt` | `shared/src/types/system.ts` | IMPLEMENTED; normalized | Nullable host fields and nested memory/disk/process DTOs. |
+| `data/model/StatusResponse.kt` | `shared/src/types/system.ts` | IMPLEMENTED; normalized | Nullable gateway/platform fields; unknown pressure strings remain unknown and are not treated as healthy. |
+| `data/model/UpdateCheckResponse.kt` | `shared/src/types/system.ts` | IMPLEMENTED; normalized | Update availability and install metadata. |
+| `data/remote/HermesApiService.kt` (`getSystemStats`, `getStatus`, `checkHermesUpdate`) | `client/src/services/system/systemService.ts` | IMPLEMENTED; REST contract tests | Exact GET paths `api/system/stats`, `api/status`, and `api/hermes/update/check?force={boolean}`; these endpoints are not profile-scoped in the web service. |
