@@ -264,7 +264,7 @@ onUnmounted(() => {
       </header>
 
       <div class="content">
-        <ChatView v-if="activeView === 'chat' && sessionService && gatewaySocket" :service="sessionService" :gateway="gatewaySocket" />
+        <ChatView v-if="activeView === 'chat' && sessionService && gatewaySocket" :service="sessionService" :gateway="gatewaySocket" :scope="serverUrl" />
         <SessionHistoryView v-else-if="activeView === 'sessions' && sessionService" :service="sessionService" />
         <section v-else-if="activeView === 'sessions' && !sessionService" class="panel">
           <h2>Connect to Hermes first</h2>
