@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { mobileGatewayMethods } from "../../services/gateway/methods";
-import { submitPrompt, type GatewayRpcSender } from "./chatService";
+import { interruptSession, submitPrompt, type GatewayRpcSender } from "./chatService";
 
 function gatewayReturning<T>(result: T) {
   const sendRpc = vi.fn(async () => result);
@@ -79,6 +79,27 @@ describe("submitPrompt", () => {
       text: "hello",
       attachments: [{ path: "", mime: "image/png" }]
     })).rejects.toThrow("path and MIME type");
+    expect(sendRpc).not.toHaveBeenCalled();
+  });
+});
+
+describe("interruptSession", () => {
+  it("sends session.interrupt with only the runtime session ID", async () => {
+    const { gateway, sendRpc } = gatewayReturning({ status: "interrupting" });
+
+    await expect(interruptSession(gateway, "runtime-session-9"))
+      .resolves.toEqual({ status: "interrupting" });
+
+    expect(sendRpc).toHaveBeenCalledOnce();
+    expect(sendRpc).toHaveBeenCalledWith(mobileGatewayMethods.SESSION_INTERRUPT, {
+      session_id: "runtime-session-9"
+    });
+  });
+
+  it("rejects a blank runtime session ID without sending", async () => {
+    const { gateway, sendRpc } = gatewayReturning({});
+
+    await expect(interruptSession(gateway, "  ")).rejects.toThrow("runtime session ID");
     expect(sendRpc).not.toHaveBeenCalled();
   });
 });
