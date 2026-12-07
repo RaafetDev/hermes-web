@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import type { HermesSystemService } from "../../services/system/systemService";
 import { HermesApiError } from "../../services/http/httpClient";
+import { formatUpdateReceiptLines } from "@hermes-web/shared/types";
 import type { SystemStatsResponse, SystemStatusResponse, SystemUpdateCheckResponse, SystemPortalResponse, SystemCuratorResponse, SystemGatewayMigrationPlan, SystemCredentialPoolProvider, SystemCredentialPoolEntry, SystemCheckpointsResponse, SystemHooksResponse, SystemHookEntry, SystemDebugShareResponse } from "@hermes-web/shared/types";
 
 const props = defineProps<{ service: HermesSystemService }>();
@@ -55,6 +56,8 @@ const loading = ref(false);
 const checkingUpdate = ref(false);
 const error = ref("");
 const updateMessage = ref("");
+const updateConfirmOpen = ref(false);
+const updateStarting = ref(false);
 let generation = 0;
 
 const gatewayLabel = computed(() => status.value?.gateway_running === true ? "Running" : status.value?.gateway_running === false ? "Stopped" : "Unknown");
@@ -107,6 +110,22 @@ async function load(): Promise<void> {
     error.value = failures.map(result => result.status === "rejected" ? result.reason instanceof Error ? result.reason.message : "Request failed" : "").join("; ");
   }
   loading.value = false;
+}
+async function applyUpdate(): Promise<void> {
+  if (updateStarting.value) return;
+  updateStarting.value = true;
+  updateConfirmOpen.value = false;
+  updateMessage.value = "";
+  error.value = "";
+  try {
+    const result = await props.service.updateHermes();
+    if (!result.ok) throw new Error(result.error ?? "The dashboard rejected the update request.");
+    if (!result.name) throw new Error("The dashboard accepted the update but did not return an action name.");
+    updateMessage.value = "Hermes update started. Follow the action log below.";
+    void trackAction(result.name);
+  } catch (cause) {
+    updateMessage.value = cause instanceof Error ? cause.message : "Could not start Hermes update.";
+  } finally { updateStarting.value = false; }
 }
 async function checkUpdate(): Promise<void> {
   checkingUpdate.value = true;
@@ -193,7 +212,22 @@ async function trackAction(name: string): Promise<void> {
         error: null
       };
       if (done) {
-        if (status.exit_code === 0) void load();
+        if (status.exit_code === 0) {
+          if (name === "hermes-update") {
+            try {
+              const receipt = await props.service.getUpdateReceipt();
+              if (generation === actionGeneration) {
+                const receiptLines = formatUpdateReceiptLines(receipt);
+                if (receiptLines.length && actionProgress.value) {
+                  actionProgress.value = { ...actionProgress.value, lines: [...actionProgress.value.lines, ...receiptLines] };
+                }
+              }
+            } catch {
+              // Old backends and updates without a durable receipt legitimately return 404.
+            }
+          }
+          if (generation === actionGeneration) void load();
+        }
         return;
       }
     } catch (cause) {
@@ -492,7 +526,10 @@ onUnmounted(() => { generation++; dismissActionProgress(); });
         </template>
         <div class="system-update">
           <div><h3>Hermes updates</h3><p class="muted">{{ update?.message ?? (update?.update_available ? `${update.behind ?? "A"} commits behind` : "Update status not checked yet.") }}</p></div>
-          <button class="control" type="button" :disabled="checkingUpdate" @click="checkUpdate">{{ checkingUpdate ? "Checking…" : "Check updates" }}</button>
+          <div class="system-curator-actions">
+            <button class="control" type="button" :disabled="checkingUpdate" @click="checkUpdate">{{ checkingUpdate ? "Checking…" : "Check updates" }}</button>
+            <button v-if="update?.update_available === true && update.can_apply === true" class="primary-button" type="button" :disabled="updateStarting" @click="updateConfirmOpen = true">{{ updateStarting ? "Starting…" : "Apply update" }}</button>
+          </div>
         </div>
         <p v-if="updateMessage" class="system-update-message" role="status">{{ updateMessage }}</p>
         <p v-if="update?.update_available && update.behind != null" class="muted">{{ update.behind }} commits behind upstream.</p>
@@ -641,6 +678,16 @@ onUnmounted(() => { generation++; dismissActionProgress(); });
       <p v-if="actionProgress.error" class="system-error">{{ actionProgress.error }}</p>
       <button class="control" type="button" @click="dismissActionProgress">Stop tracking</button>
     </section>
+    <div v-if="updateConfirmOpen" class="system-modal-backdrop" role="presentation" @click.self="updateConfirmOpen = false">
+      <section class="panel system-modal" role="alertdialog" aria-modal="true" aria-labelledby="update-confirm-title">
+        <h2 id="update-confirm-title">Apply Hermes update?</h2>
+        <p>This runs the backend's Hermes update command. The gateway may restart and the connection can be interrupted while the update completes.</p>
+        <div class="system-modal-actions">
+          <button class="control" type="button" :disabled="updateStarting" @click="updateConfirmOpen = false">Cancel</button>
+          <button class="primary-button danger-button" type="button" :disabled="updateStarting" @click="applyUpdate">{{ updateStarting ? "Starting…" : "Confirm update" }}</button>
+        </div>
+      </section>
+    </div>
     <div v-if="restoreConfirmOpen" class="system-modal-backdrop" role="presentation" @click.self="restoreConfirmOpen = false">
       <section class="panel system-modal" role="alertdialog" aria-modal="true" aria-labelledby="restore-confirm-title">
         <h2 id="restore-confirm-title">Restore this backup?</h2>
