@@ -1,5 +1,10 @@
 import { HermesHttpClient, type HermesHttpClientOptions, type RestAuthentication } from "../http/httpClient";
-import type { AnalyticsResponse, ModelsAnalyticsResponse } from "@hermes-web/shared/types";
+import {
+  normalizeAnalyticsResponse,
+  normalizeModelsAnalyticsResponse,
+  type AnalyticsResponse,
+  type ModelsAnalyticsResponse
+} from "@hermes-web/shared/types";
 
 export interface AnalyticsServiceOptions {
   endpoint: HermesHttpClientOptions["endpoint"];
@@ -18,10 +23,12 @@ export class HermesAnalyticsService {
   }
 
   getUsage(days: number): Promise<AnalyticsResponse> {
-    return this.client.request(`api/analytics/usage?days=${encodeURIComponent(String(days))}`);
+    return this.client.request<unknown>(`api/analytics/usage?days=${encodeURIComponent(String(days))}`)
+      .then(normalizeAnalyticsResponse);
   }
 
   getModels(days: number): Promise<ModelsAnalyticsResponse> {
-    return this.client.request(`api/analytics/models?days=${encodeURIComponent(String(days))}`);
+    return this.client.request<unknown>(`api/analytics/models?days=${encodeURIComponent(String(days))}`)
+      .then(normalizeModelsAnalyticsResponse);
   }
 }
