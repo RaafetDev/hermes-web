@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import type { ActionStatusResponse, CuratorResponse, PortalResponse, SystemStatsResponse, SystemStatusResponse } from "@hermes-web/shared/types";
+import type { ActionStatusResponse, CheckpointsResponse, CredentialPoolProvider, CuratorResponse, HookEntry, HookResponse, PortalResponse, SystemStatsResponse, SystemStatusResponse } from "@hermes-web/shared/types";
 import { HermesSystemService } from "../../services/system/systemService";
 
 const props = defineProps<{ service: HermesSystemService }>();
@@ -8,6 +8,19 @@ const stats = ref<SystemStatsResponse | null>(null);
 const status = ref<SystemStatusResponse | null>(null);
 const portal = ref<PortalResponse | null>(null);
 const curator = ref<CuratorResponse | null>(null);
+const credentials = ref<CredentialPoolProvider[]>([]);
+const checkpoints = ref<CheckpointsResponse | null>(null);
+const hooks = ref<HookResponse | null>(null);
+const credentialProvider = ref("openrouter");
+const credentialKey = ref("");
+const credentialLabel = ref("");
+const addingCredential = ref(false);
+const pendingCredential = ref<{ provider: string; index: number } | null>(null);
+const pendingHook = ref<HookEntry | null>(null);
+const pruneConfirmation = ref(false);
+const hookForm = ref({ event: "pre_tool_call", command: "", matcher: "", timeout: "", approve: true });
+const creatingHook = ref(false);
+const showHookForm = ref(false);
 const loading = ref(true);
 const refreshing = ref(false);
 const error = ref("");
@@ -59,7 +72,7 @@ async function load(): Promise<void> {
   loading.value = !stats.value && !status.value;
   refreshing.value = true;
   error.value = "";
-  const [hostResult, statusResult, portalResult, curatorResult] = await Promise.allSettled([
+  const [hostResult, statusResult, portalResult, curatorResult, credentialsResult, checkpointsResult, hooksResult] = await Promise.allSettled([
     props.service.getHostStats(), props.service.getStatus(), props.service.getPortal(), props.service.getCurator()
   ]);
   if (generation !== requestGeneration) return;
@@ -108,7 +121,106 @@ function toggleCurator(): void {
     () => props.service.getCurator().then(value => { curator.value = value; }));
 }
 
-async function runCurator(): Promise<void> {
+async 
+async function addCredential(): Promise<void> {
+  if (addingCredential.value || !credentialKey.value.trim()) return;
+  addingCredential.value = true;
+  error.value = "";
+  notice.value = "";
+  try {
+    await props.service.addCredential(credentialProvider.value.trim(), credentialKey.value, credentialLabel.value.trim() || undefined);
+    credentialKey.value = "";
+    credentialLabel.value = "";
+    notice.value = "Credential added.";
+    const result = await props.service.getCredentials();
+    credentials.value = result.providers ?? [];
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not add credential.";
+  } finally { addingCredential.value = false; }
+}
+
+async function confirmRemoveCredential(): Promise<void> {
+  const pending = pendingCredential.value;
+  if (!pending) return;
+  action.value = "Credential removal";
+  error.value = "";
+  try {
+    await props.service.removeCredential(pending.provider, pending.index);
+    pendingCredential.value = null;
+    notice.value = "Credential removed.";
+    credentials.value = (await props.service.getCredentials()).providers ?? [];
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not remove credential.";
+  } finally { action.value = ""; }
+}
+
+async function createHook(): Promise<void> {
+  if (creatingHook.value || !hookForm.value.command.trim()) return;
+  creatingHook.value = true;
+  error.value = "";
+  try {
+    const timeout = hookForm.value.timeout.trim() ? Number.parseInt(hookForm.value.timeout, 10) || 30 : null;
+    await props.service.createHook({
+      event: hookForm.value.event,
+      command: hookForm.value.command,
+      matcher: hookForm.value.matcher.trim() || null,
+      timeout,
+      approve: hookForm.value.approve
+    });
+    hookForm.value = { ...hookForm.value, command: "", matcher: "", timeout: "" };
+    notice.value = "Shell hook created.";
+    hooks.value = await props.service.getHooks();
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not create shell hook.";
+  } finally { creatingHook.value = false; }
+}
+
+async function confirmDeleteHook(): Promise<void> {
+  const pending = pendingHook.value;
+  if (!pending?.event || !pending.command) return;
+  action.value = "Hook deletion";
+  error.value = "";
+  try {
+    await props.service.deleteHook(pending.event, pending.command);
+    pendingHook.value = null;
+    notice.value = "Shell hook deleted.";
+    hooks.value = await props.service.getHooks();
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not delete shell hook.";
+  } finally { action.value = ""; }
+}
+
+async function confirmPruneCheckpoints(): Promise<void> {
+  if (action.value) return;
+  action.value = "Checkpoint pruning";
+  actionLog.value = null;
+  pruneConfirmation.value = false;
+  error.value = "";
+  try {
+    const started = await props.service.pruneCheckpoints();
+    if (started.name) {
+      notice.value = "Checkpoint pruning started.";
+      while (!disposed) {
+        await new Promise(resolve => setTimeout(resolve, 1200));
+        if (disposed) break;
+        const result = await props.service.getActionStatus(started.name);
+        actionLog.value = result;
+        if (result.running !== true) {
+          notice.value = result.exit_code === 0 ? "Checkpoint pruning finished successfully." : "Checkpoint pruning finished.";
+          checkpoints.value = await props.service.getCheckpoints();
+          break;
+        }
+      }
+    } else {
+      notice.value = "Checkpoint pruning request accepted.";
+      checkpoints.value = await props.service.getCheckpoints();
+    }
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Checkpoint pruning failed.";
+  } finally { action.value = ""; }
+}
+
+function runCurator(): Promise<void> {
   if (action.value) return;
   action.value = "Curator run";
   actionLog.value = null;
@@ -229,7 +341,75 @@ onUnmounted(() => { disposed = true; requestGeneration++; });
         </div>
       </section>
 
-      <div v-if="!stats && !status && !portal && !curator" class="panel system-state">No System data is currently available.</div>
+
+      <section v-if="credentials.length || true" class="system-section">
+        <h2>Credential pool</h2>
+        <div class="panel">
+          <p class="muted">Add provider API keys to the server credential pool. Existing secrets are never returned in full.</p>
+          <div class="system-form-grid">
+            <label class="system-field"><span>Provider</span><input v-model="credentialProvider" class="field-input" autocomplete="off" /></label>
+            <label class="system-field"><span>API key</span><input v-model="credentialKey" class="field-input" type="password" autocomplete="new-password" /></label>
+            <label class="system-field"><span>Label (optional)</span><input v-model="credentialLabel" class="field-input" autocomplete="off" /></label>
+          </div>
+          <button class="primary-button" type="button" :disabled="addingCredential || !credentialKey.trim()" @click="addCredential">{{ addingCredential ? "Adding…" : "Add credential" }}</button>
+          <div v-if="pendingCredential" class="system-confirm" role="alertdialog" aria-label="Confirm credential removal">
+            <p>Remove credential {{ pendingCredential.provider }} #{{ pendingCredential.index }}?</p>
+            <div class="control-row"><button class="primary-button" type="button" :disabled="!!action" @click="confirmRemoveCredential">Remove</button><button class="control" type="button" @click="pendingCredential = null">Cancel</button></div>
+          </div>
+          <div v-if="credentials.length" class="system-list">
+            <div v-for="provider in credentials" :key="provider.provider ?? 'unknown'" class="system-list-group">
+              <strong>{{ provider.provider ?? "Unknown provider" }}</strong>
+              <div v-for="entry in provider.entries ?? []" :key="entry.index ?? entry.token_preview" class="system-list-row">
+                <div><span>{{ entry.label || "Credential" }}</span><small class="muted">{{ entry.token_preview || "Secret hidden" }} · {{ entry.auth_type || "API key" }} · {{ entry.last_status || "Status unknown" }}</small></div>
+                <button class="control" type="button" :disabled="!!action" @click="pendingCredential = { provider: provider.provider ?? '', index: entry.index ?? 0 }">Remove</button>
+              </div>
+            </div>
+          </div>
+          <p v-else class="muted">No credentials are configured in the pool.</p>
+        </div>
+      </section>
+
+      <section v-if="checkpoints" class="system-section">
+        <h2>Checkpoints</h2>
+        <div class="panel">
+          <div class="system-card-heading"><strong>{{ checkpoints.sessions?.length ?? 0 }} session(s)</strong><span class="muted">{{ formatBytes(checkpoints.total_bytes) }} total</span></div>
+          <div v-if="checkpoints.sessions?.length" class="system-list">
+            <div v-for="item in checkpoints.sessions" :key="item.session" class="system-list-row"><div><strong>{{ item.session || "Unknown session" }}</strong><small class="muted">{{ item.files ?? 0 }} file(s) · {{ formatBytes(item.bytes) }}</small></div></div>
+          </div>
+          <p v-else class="muted">No checkpoints found.</p>
+          <div v-if="pruneConfirmation" class="system-confirm" role="alertdialog" aria-label="Confirm checkpoint pruning">
+            <p>Prune stored checkpoints? This removes checkpoint data from the server.</p>
+            <div class="control-row"><button class="primary-button" type="button" :disabled="!!action" @click="confirmPruneCheckpoints">Confirm prune</button><button class="control" type="button" @click="pruneConfirmation = false">Cancel</button></div>
+          </div>
+          <button class="control" type="button" :disabled="!checkpoints.sessions?.length || !!action" @click="pruneConfirmation = true">Prune checkpoints</button>
+        </div>
+      </section>
+
+      <section v-if="hooks" class="system-section">
+        <div class="system-card-heading"><h2>Shell hooks</h2><button class="control" type="button" @click="showHookForm = !showHookForm">{{ showHookForm ? "Close" : "New hook" }}</button></div>
+        <div v-if="showHookForm" class="panel system-hook-form">
+          <label class="system-field"><span>Event</span><input v-model="hookForm.event" class="field-input" list="system-hook-events" /><datalist id="system-hook-events"><option v-for="event in hooks.valid_events ?? []" :key="event" :value="event" /></datalist></label>
+          <label class="system-field"><span>Command</span><input v-model="hookForm.command" class="field-input" autocomplete="off" /></label>
+          <label class="system-field"><span>Matcher (optional)</span><input v-model="hookForm.matcher" class="field-input" /></label>
+          <label class="system-field"><span>Timeout seconds (optional)</span><input v-model="hookForm.timeout" class="field-input" type="number" min="1" /></label>
+          <label class="system-check"><input v-model="hookForm.approve" type="checkbox" /> Approve this command</label>
+          <p class="system-error">Shell hooks execute commands on the host. Only add commands you trust.</p>
+          <button class="primary-button" type="button" :disabled="creatingHook || !hookForm.command.trim()" @click="createHook">{{ creatingHook ? "Creating…" : "Create hook" }}</button>
+        </div>
+        <div v-if="pendingHook" class="panel system-confirm" role="alertdialog" aria-label="Confirm shell hook deletion">
+          <p>Delete hook <strong>{{ pendingHook.command }}</strong> for event {{ pendingHook.event }}?</p>
+          <div class="control-row"><button class="primary-button" type="button" :disabled="!!action" @click="confirmDeleteHook">Delete hook</button><button class="control" type="button" @click="pendingHook = null">Cancel</button></div>
+        </div>
+        <div v-if="hooks.hooks?.length" class="system-hook-list">
+          <article v-for="(hook, index) in hooks.hooks" :key="hook.event + ':' + hook.command + ':' + index" class="panel system-hook">
+            <div><strong>{{ hook.command || "Unknown command" }}</strong><small class="muted">{{ hook.event }}{{ hook.matcher ? " · " + hook.matcher : "" }}</small><small class="muted">{{ hook.executable === false ? "Not executable" : "Executable" }} · {{ hook.allowed ? "Approved" : "Not approved" }}{{ hook.timeout ? " · " + hook.timeout + "s" : "" }}</small></div>
+            <button class="control" type="button" :disabled="!!action" @click="pendingHook = hook">Delete</button>
+          </article>
+        </div>
+        <p v-else class="panel muted">No shell hooks configured.</p>
+      </section>
+
+      <div v-if="!stats && !status && !portal && !curator && !checkpoints && !hooks && !credentials.length" class="panel system-state">No System data is currently available.</div>
     </template>
   </section>
 </template>
@@ -265,6 +445,17 @@ onUnmounted(() => { disposed = true; requestGeneration++; });
 .system-notice { color: var(--hermes-status-success); }
 .system-error { color: var(--hermes-status-error); }
 .system-state { color: var(--md-sys-color-on-surface-variant); }
+.system-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 14px 0; }
+.system-field { display: grid; gap: 6px; min-width: 0; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-label-medium-font-size); }
+.system-list, .system-hook-list { display: grid; gap: 10px; margin-top: 16px; }
+.system-list-group { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--md-sys-color-outline-variant); }
+.system-list-row, .system-hook { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.system-list-row > div, .system-hook > div { display: grid; gap: 4px; min-width: 0; }
+.system-list-row small, .system-hook small { overflow-wrap: anywhere; }
+.system-confirm { margin-top: 14px; border-color: var(--hermes-status-warning); }
+.system-hook-form { display: grid; gap: 12px; }
+.system-check { display: flex; align-items: center; gap: 8px; }
+.system-hook { padding: 14px; }
 .system-action-log pre { max-height: 260px; overflow: auto; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--md-sys-color-on-surface-variant); font: inherit; }
 @media (max-width: 520px) { .system-heading { align-items: flex-start; } }
 </style>

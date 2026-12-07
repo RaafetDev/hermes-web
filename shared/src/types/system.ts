@@ -72,3 +72,40 @@ export interface ActionStatusResponse {
   pid?: number | null;
   running?: boolean | null;
 }
+
+export interface CredentialPoolEntry {
+  index?: number | null;
+  label?: string | null;
+  token_preview?: string | null;
+  auth_type?: string | null;
+  last_status?: string | null;
+}
+export interface CredentialPoolProvider {
+  provider?: string | null;
+  entries?: CredentialPoolEntry[] | null;
+}
+export interface CredentialPoolResponse {
+  providers?: CredentialPoolProvider[] | null;
+}
+export interface CheckpointSession {
+  session?: string | null;
+  files?: number | null;
+  bytes?: number | null;
+}
+export interface CheckpointsResponse {
+  sessions?: CheckpointSession[] | null;
+  total_bytes?: number | null;
+}
+export interface HookEntry {
+  event?: string | null;
+  matcher?: string | null;
+  command?: string | null;
+  timeout?: number | null;
+  allowed?: boolean | null;
+  approved_at?: string | null;
+  executable?: boolean | null;
+}
+export interface HookResponse {
+  hooks?: HookEntry[] | null;
+  valid_events?: string[] | null;
+}

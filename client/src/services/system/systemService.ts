@@ -1,5 +1,5 @@
 import { HermesHttpClient, type HermesHttpClientOptions, type RestAuthentication } from "../http/httpClient";
-import type { ActionStatusResponse, CuratorResponse, PortalResponse, SystemActionResponse, SystemStatsResponse, SystemStatusResponse } from "@hermes-web/shared/types";
+import type { ActionStatusResponse, CheckpointsResponse, CredentialPoolResponse, CuratorResponse, HookResponse, PortalResponse, SystemActionResponse, SystemStatsResponse, SystemStatusResponse } from "@hermes-web/shared/types";
 
 export interface HermesSystemServiceOptions {
   endpoint: HermesHttpClientOptions["endpoint"];
@@ -14,6 +14,46 @@ export class HermesSystemService {
 
   constructor(options: HermesSystemServiceOptions) {
     this.client = new HermesHttpClient(options);
+  }
+
+  getCredentials(): Promise<CredentialPoolResponse> {
+    return this.client.request("api/credentials/pool");
+  }
+
+  addCredential(provider: string, apiKey: string, label?: string): Promise<SystemActionResponse> {
+    return this.client.request("api/credentials/pool", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider, api_key: apiKey, ...(label ? { label } : {}) })
+    });
+  }
+
+  removeCredential(provider: string, index: number): Promise<SystemActionResponse> {
+    return this.client.request(`api/credentials/pool/${encodeURIComponent(provider)}/${index}`, { method: "DELETE" });
+  }
+
+  getCheckpoints(): Promise<CheckpointsResponse> {
+    return this.client.request("api/ops/checkpoints");
+  }
+
+  pruneCheckpoints(): Promise<SystemActionResponse> {
+    return this.client.request("api/ops/checkpoints/prune", { method: "POST" });
+  }
+
+  getHooks(): Promise<HookResponse> {
+    return this.client.request("api/ops/hooks");
+  }
+
+  createHook(body: { event: string; command: string; matcher?: string | null; timeout?: number | null; approve?: boolean | null }): Promise<SystemActionResponse> {
+    return this.client.request("api/ops/hooks", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+    });
+  }
+
+  deleteHook(event: string, command: string): Promise<SystemActionResponse> {
+    return this.client.request("api/ops/hooks", {
+      method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ event, command })
+    });
   }
 
   getHostStats(): Promise<SystemStatsResponse> {
