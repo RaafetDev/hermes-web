@@ -39,6 +39,9 @@ The upstream `ui/chat/` package contains 189 Kotlin source files. The 8,899-line
 - A prompt can be submitted with `queued: true` while the server reports an active turn, matching the upstream queue flag.
 - Basic `message.start`, `message.delta`, `message.token`, `message.interim`, thinking/reasoning, tool start/progress/complete and terminal message events are displayed.
 - The existing `StreamSegmentGate` is used for stamped delta overlap, duplicate and gap handling.
+- `ChatSendStore` has a browser port backed by origin-scoped IndexedDB, with a memory-only fallback where IndexedDB is unavailable.
+- Prompt receipts are persisted before sending, moved to ACCEPTED/REJECTED/UNKNOWN based on the RPC result, and reconciled only by exact `user_row_id` or `display_metadata.submission_id` matches in REST history.
+- On reload, SENDING receipts become UNKNOWN and ACCEPTED receipts require exact reconciliation; no prompt is automatically retried. UNKNOWN/REJECTED receipts remain visible in the chat recovery panel.
 - `client/src/features/chat/streamingBuffer.ts` ports the upstream 33 ms cumulative buffer behavior for token, thinking and reasoning streams, with dedicated deterministic unit tests.
 - On a terminal event, the view refreshes the REST transcript rather than claiming local persistence is equivalent to Android Room.
 
@@ -57,7 +60,12 @@ The upstream `ui/chat/` package contains 189 Kotlin source files. The 8,899-line
 1. Port the remaining `ChatStreamingController` lifecycle and transition behavior around the now-ported `StreamingBuffer`.
 2. Port `ChatWsEventReducer` in bounded event groups, using the upstream reducer tests as behavioral fixtures.
 3. Add replay/sequence reconciliation using `session.events.since` and the existing gateway transport.
-4. Port the pending-send receipt model and reconciliation rules before adding automatic retries or queue promotion.
+4. Add explicit user-driven recovery actions and safe queue draining around the now-persisted pending-send receipt model; never automatically retry UNKNOWN receipts.
 5. Port draft-session model/profile settings and project/CWD staging around the existing session-create path.
 6. Port attachment staging/upload and the remaining composer controls.
 7. Add component/integration tests and verify against a real compatible Hermes Dashboard before advancing feature status.
+
+
+## Outbox storage and privacy
+
+The browser outbox stores pending prompt text and attachment metadata in origin-scoped IndexedDB. It does not store dashboard passwords, access tokens or WebSocket tickets. IndexedDB is not encrypted by this application; same-origin script execution (including an XSS vulnerability) can read it. The UI exposes the outbox as a local receipt/recovery surface, not as a secure vault. Legacy attachment URIs that are not `file:` are quarantined as REJECTED and are never replayed.
