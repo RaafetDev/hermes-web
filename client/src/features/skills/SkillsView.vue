@@ -220,8 +220,10 @@ async function openHubSkill(skill: HubSkill): Promise<void> {
   hubScanGeneration++;
   selectedHubSkill.value = skill;
   hubPreviewContent.value = "";
+  hubPreviewLoading.value = false;
   hubPreviewError.value = "";
   hubScan.value = null;
+  hubScanLoading.value = false;
   hubScanError.value = "";
   if (!skill.identifier) return;
   hubPreviewLoading.value = true;
@@ -287,7 +289,9 @@ function closeHubSkill(): void {
   hubScanGeneration++;
   selectedHubSkill.value = null;
   hubPreviewContent.value = "";
+  hubPreviewLoading.value = false;
   hubScan.value = null;
+  hubScanLoading.value = false;
   hubScanError.value = "";
 }
 
