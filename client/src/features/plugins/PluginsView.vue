@@ -496,7 +496,7 @@ onUnmounted(() => { scopeGeneration++; pluginLoadGeneration++; catalogGeneration
         </div>
       </section>
 
-      <section v-if="memoryOptions.length || contextOptions.length" class="panel plugin-providers">
+      <section v-if="(plugins.length || orphanPlugins.length) && (memoryOptions.length || contextOptions.length)" class="panel plugin-providers">
         <h2>Plugin providers</h2><p class="muted">Choose the provider used by plugin-backed memory and context engines.</p>
         <label v-if="memoryOptions.length" class="plugin-field"><span>Memory provider</span>
           <select class="field" :value="memoryProvider" @change="onMemoryProviderChange">
@@ -511,8 +511,8 @@ onUnmounted(() => { scopeGeneration++; pluginLoadGeneration++; catalogGeneration
         <button class="control" type="button" :disabled="providerBusy" @click="savePluginProviders">{{ providerBusy ? "Saving…" : "Save providers" }}</button>
       </section>
 
-      <input v-model="query" class="field" type="search" placeholder="Search plugins">
-      <div class="plugins-filter-row">
+      <input v-if="plugins.length || orphanPlugins.length" v-model="query" class="field" type="search" placeholder="Search plugins">
+      <div v-if="plugins.length || orphanPlugins.length" class="plugins-filter-row">
         <button v-for="item in statusFilters" :key="item.value" class="filter-chip" :class="{ selected: statusFilter === item.value }" type="button" @click="statusFilter = item.value">{{ item.label }}</button>
       </div>
       <div v-if="isLoading && !plugins.length && !orphanPlugins.length" class="panel plugins-empty">Loading plugins…</div>
