@@ -1,6 +1,6 @@
 # Complete upstream file index
 
-Pinned source: `Hy4ri/hermes-mobile@d6ebc909c5fd7f76fe6224970bf4ac0415594e36`.
+Pinned source: `Hy4ri/hermes-mobile@e08fedf5532fecc3ffda0dad072de21c646caefb`.
 
 The recursive upstream Git tree contains **1540 files** (1773 total tree/blob entries). This index enumerates every blob in that snapshot, including source, tests, resources, build files and documentation.
 
