@@ -60,6 +60,7 @@ export interface CuratorResponse {
 }
 
 export interface SystemActionResponse {
+  archive?: string | null;
   ok?: boolean;
   name?: string | null;
   message?: string | null;

@@ -192,7 +192,7 @@ async function trackBackgroundAction(
   notice.value = "";
   try {
     const started = await start();
-    if (rejectIfNotOk && started.ok === false) throw new Error(started.message || `${label} was rejected by the server.`);
+    if (rejectIfNotOk && started.ok !== true) throw new Error(started.message || `${label} was rejected by the server.`);
     if (!started.name) throw new Error(`${label} started but the server did not return an action name.`);
     notice.value = `${label} started; tracking server progress.`;
     let consecutiveFailures = 0;
