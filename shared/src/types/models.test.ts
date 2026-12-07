@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   mergeModelInfoCapabilities, normalizeAuxiliaryModels, normalizeModelAssignment,
   normalizeModelOptions, normalizeModelInfo, normalizeMoaConfig
-} from "./models";
+} from "./models.js";
 
 describe("model catalog normalization", () => {
   it("normalizes provider usage and capability maps", () => {
