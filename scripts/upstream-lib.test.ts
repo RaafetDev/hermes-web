@@ -30,3 +30,23 @@ test("marks platform-only Android capabilities as blocked", () => {
     /^BLOCKED:/
   );
 });
+
+
+test("maps Cron source models and schedule formatting to their exact web modules", () => {
+  assert.equal(
+    mapUpstreamPath("app/src/main/java/com/m57/hermescontrol/data/model/CronJob.kt"),
+    "shared/src/types/cron.ts"
+  );
+  assert.equal(
+    mapUpstreamPath("app/src/main/java/com/m57/hermescontrol/data/model/CronBlueprint.kt"),
+    "shared/src/types/cron.ts"
+  );
+  assert.equal(
+    mapUpstreamPath("app/src/main/java/com/m57/hermescontrol/ui/cron/CronJobsScreen.kt"),
+    "client/src/features/cron/"
+  );
+  assert.equal(
+    mapUpstreamPath("app/src/main/java/com/m57/hermescontrol/util/CronExpressionFormatter.kt"),
+    "client/src/features/cron/cronExpression.ts"
+  );
+});
