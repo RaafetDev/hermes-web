@@ -250,3 +250,11 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | `ui/system/UpdateReceiptFormatting.kt`, `data/model/UpdateReceiptResponse.kt` | Durable update outcome, version, fleet, follow-up and user-action receipt formatting | `shared/src/types/system.ts`, `client/src/features/system/SystemView.vue` | IMPLEMENTED; formatter behavior covered by tests |
 | `data/model/DebugShareResponse.kt`, debug-share methods in `HermesApiService.kt` | Debug share response links, failures, redaction and expiry | `shared/src/types/system.ts`, `client/src/services/system/systemService.ts`, `client/src/features/system/SystemView.vue` | IMPLEMENTED; redaction preference and response contract tested |
 | `data/model/ActionResponse.kt`, `BackupTriggerRequest`, backup/import methods in `HermesApiService.kt` | Backup trigger, archive path, binary download and multipart restore upload | `shared/src/types/system.ts`, `client/src/services/http/httpClient.ts`, `client/src/services/system/systemService.ts` | PARTIAL; binary download and multipart upload ported; browser upload progress/cancellation pending |
+
+## Local models
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `ui/localmodels/LocalModelsScreen.kt`, `LocalModelsViewModel.kt` | Local runtime/hardware overview, background job list and pause/resume | `client/src/features/localmodels/LocalModelsView.vue` | IMPLEMENTED for the current screen behavior; visual parity pending |
+| `data/model/LocalModels.kt` | Status, hardware, staged model and job DTOs | `shared/src/types/localModels.ts` | IMPLEMENTED; normalization tests included |
+| Local-model REST methods in `data/remote/HermesApiService.kt` | Status/hardware/jobs and job pause/resume | `client/src/services/localmodels/localModelsService.ts` | IMPLEMENTED; exact route/body tests included |
