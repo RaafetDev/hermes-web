@@ -99,3 +99,9 @@ This document records capabilities declared or used by the upstream Android appl
 - The browser uses the standard authenticated REST client for managed-file endpoints; `/api/files` is not in the upstream profile-scoped REST allowlist. The view resets its directory state when the authenticated service changes, preventing paths from the previous connection/profile context from being reused.
 - Upload uses the upstream multipart `upload-stream` contract (`path`, `overwrite`, `file`) and enforces the Android source ceiling of 100 MiB. Fetch does not expose upload progress percentage.
 - File downloads use `/api/files/read` and decode the returned base64 data URL into a browser Blob, matching the Android FilesViewModel read/open path. This is not constant-memory streaming; a future browser streaming download requires the gateway managed-file token/session semantics to be ported rather than guessing at a token.
+
+## Projects and workspaces
+
+- Project mutations and discovery use profile-scoped gateway RPC methods. The shared gateway decorator attaches the active profile to the `projects.*` allowlisted methods.
+- The browser currently accepts a folder path as text instead of porting Android's remote folder picker. Repository suggestions come from `projects.discover_repos`; this is not a filesystem scan.
+- The Projects view refreshes after mutations and guards list loads against a service/profile switch. Android's debounced `change` event refresh and full mutation-generation fencing remain pending.

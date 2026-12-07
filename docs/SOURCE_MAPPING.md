@@ -279,3 +279,11 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `client/src/services/files/filesService.ts` | Managed-file methods in `HermesApiService.kt` | GET `/api/files` and `/api/files/read`, POST `/api/files/mkdir`, multipart POST `/api/files/upload-stream`, DELETE `/api/files` | `filesService.test.ts` verifies encoded paths, folder body, multipart path/overwrite/file, delete body and 100 MiB rejection |
 | `shared/src/types/files.ts` | `ManagedFile.kt` | Managed file entry, list/read/action, mkdir and delete DTOs | TypeScript typecheck |
 | `client/src/features/files/FilesView.vue` | `FilesScreen.kt`, `FilesViewModel.kt` | Breadcrumbs, directory navigation, create folder, upload, download, file delete confirmation and scope-owned state reset when service changes | CI typecheck/build/tests; upload progress and browser streaming download remain platform differences |
+
+## Projects and workspaces
+
+| Web target | Android source | Ported behavior | Verification |
+|---|---|---|---|
+| `client/src/services/projects/projectsService.ts` | `ProjectsRepository.kt`, `ProjectsListParams.kt`, `ProjectsMutationParams.kt` | `projects.list`, `projects.discover_repos`, create/update/archive/delete, add/remove folder and set-primary RPCs | `projectsService.test.ts` asserts method names and exact params; active profile is attached by gateway profile decorator |
+| `shared/src/types/projects.ts` | `ProjectModels.kt` | Project/folder/archive/color and discovered repository DTOs | TypeScript typecheck |
+| `client/src/features/projects/ProjectsView.vue` | `ProjectsScreen.kt`, `ProjectsViewModel.kt` | Active/archived filters, search, create/edit, color selection, folder association and primary folder, archive/restore/delete, repository suggestions | CI typecheck/build/tests; remote folder picker and change-event refresh remain pending |

@@ -372,3 +372,11 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | `data/model/ManagedFile.kt` | Managed file entry/list/read/action/create/delete wire DTOs | `shared/src/types/files.ts` | IMPLEMENTED for the fields consumed by the browser view |
 | `data/remote/HermesApiService.kt` managed files methods | GET list/read, POST mkdir/upload-stream, DELETE file | `client/src/services/files/filesService.ts` | IMPLEMENTED; service tests cover query encoding, multipart fields, delete body and upload ceiling |
 | `data/remote/GatewayFileClient.kt` | Gateway file download/stream endpoints for media and workspace attachments | Not used by the Files screen web download path | REVIEWED; browser file manager uses the same `/api/files/read` data-URL route as `FilesViewModel.downloadFile` |
+
+## Projects and workspaces source review and web port
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `ui/projects/ProjectsScreen.kt`, `ProjectsViewModel.kt` | Search/filter active and archived projects, edit/create, folder mutations, archive/delete and suggestions | `client/src/features/projects/ProjectsView.vue` | IMPLEMENTATION_IN_PROGRESS |
+| `data/model/ProjectModels.kt` | Project, folder and discovered repository DTOs | `shared/src/types/projects.ts` | IMPLEMENTED for fields consumed by the browser view |
+| `data/ws/ProjectsRepository.kt`, `contract/ProjectsListParams.kt`, `ProjectsMutationParams.kt` | Profile-scoped `projects.*` gateway RPC list/create/update/archive/delete/folder/discovery contracts | `client/src/services/projects/projectsService.ts` | IMPLEMENTED; service tests verify RPC method names and payloads |
