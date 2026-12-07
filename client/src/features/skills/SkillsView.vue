@@ -6,6 +6,7 @@ import type { Skill, HubSkill, SkillHubSource, SkillScanResponse } from "@hermes
 const props = defineProps<{ service: HermesSkillsService }>();
 type ViewMode = "installed" | "hub";
 type StatusFilter = "all" | "enabled" | "disabled";
+const statusFilters = [{ value: "all", label: "All" }, { value: "enabled", label: "Enabled" }, { value: "disabled", label: "Disabled" }] as const;
 const viewMode = ref<ViewMode>("installed");
 const skills = ref<Skill[]>([]);
 const loading = ref(false);
