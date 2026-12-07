@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ServerEndpoint } from "../network/serverEndpoint";
 import { HermesSystemService } from "./systemService";
-import { normalizeSystemStats, normalizeSystemStatus, normalizeSystemPortal, normalizeSystemCurator, normalizeGatewayMigrationPlan, normalizeCredentialPool, normalizeSystemActionStatus, normalizeCheckpoints, normalizeHooks, normalizeDebugShare } from "@hermes-web/shared/types";
+import { normalizeSystemStats, normalizeSystemStatus, normalizeSystemPortal, normalizeSystemCurator, normalizeGatewayMigrationPlan, normalizeCredentialPool, normalizeSystemActionStatus, normalizeCheckpoints, normalizeHooks, normalizeDebugShare, normalizeUpdateReceipt, formatUpdateReceiptLines } from "@hermes-web/shared/types";
 
 const endpoint = ServerEndpoint.parse("https://dashboard.test/prefix/");
 const json = (value: unknown) => new Response(JSON.stringify(value), { status: 200, headers: { "content-type": "application/json" } });
@@ -39,6 +39,8 @@ describe("HermesSystemService", () => {
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
       .mockResolvedValueOnce(json({ ok: true, name: "curator-run" }))
       .mockResolvedValueOnce(json({ running: false, exit_code: 0, lines: ["finished"] }))
+      .mockResolvedValueOnce(json({ ok: true, name: "hermes-update" }))
+      .mockResolvedValueOnce(json({ summary: { outcome: "success", postVersion: "4.5.2" } }))
       .mockResolvedValueOnce(json({ update_available: false }));
     const service = new HermesSystemService({ endpoint, authentication: { mode: "cookie" }, profile: "work", fetcher });
     await service.getSystemStats();
@@ -72,6 +74,8 @@ describe("HermesSystemService", () => {
     await service.setCuratorPaused(true);
     await service.runCurator();
     await service.getActionStatus("curator-run");
+    await service.updateHermes();
+    await service.getUpdateReceipt();
     await service.checkForUpdate(false);
     expect(fetcher.mock.calls.map(([input, init]) => {
       const url = new URL(String(input));
@@ -108,6 +112,8 @@ describe("HermesSystemService", () => {
       ["/prefix/api/curator/paused", "?profile=work", "PUT", { paused: true }],
       ["/prefix/api/curator/run", "?profile=work", "POST", null],
       ["/prefix/api/actions/curator-run/status", "?lines=200", "GET", null],
+      ["/prefix/api/hermes/update", "", "POST", null],
+      ["/prefix/api/hermes/update/receipt", "", "GET", null],
       ["/prefix/api/hermes/update/check", "?force=false", "GET", null]
     ]);
   });
@@ -128,6 +134,13 @@ describe("System DTO normalizers", () => {
       psutil: null, load_avg: [0.2, 0.4], uptime_seconds: null,
       memory: { total: 1024, available: null, used: 512, percent: null }, disk: null, process: null
     });
+  });
+
+  it("formats durable update receipts using the source summary rules", () => {
+    const receipt = normalizeUpdateReceipt({ summary: { outcome: "success", postVersion: "4.5.2", followups: [{ step: "restart", reason: "manual" }] } });
+    expect(formatUpdateReceiptLines(receipt)).toEqual([
+      "Update receipt", "Outcome: success", "Version: → 4.5.2", "Follow-up owed: restart — manual"
+    ]);
   });
 
   it("normalizes debug-share URLs, redaction state and expiry", () => {
