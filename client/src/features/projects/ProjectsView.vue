@@ -11,7 +11,7 @@ const isArchived=(p:ProjectInfo)=>p.archived===true||p.archived===1;
 const isPrimary=(f:{is_primary?:boolean|number|null})=>f.is_primary===true||f.is_primary===1;
 const visible=computed(()=>projects.value.filter(p=>isArchived(p)===(filter.value==="archived")&&(!query.value.trim()||p.name.toLowerCase().includes(query.value.trim().toLowerCase())||p.folders.some(f=>f.path.toLowerCase().includes(query.value.trim().toLowerCase())))));
 const archivedCount=computed(()=>projects.value.filter(isArchived).length);
-async function load(){loading.value=true;error.value="";try{const [p,s]=await Promise.all([props.service.list(),props.service.discoveredRepos()]);projects.value=p;suggestions.value=s.filter(r=>!p.some(x=>x.folders.some(f=>f.path===r.root)));}catch(e){error.value=e instanceof Error?e.message:"Could not load projects";}finally{loading.value=false;}}
+async function load(){const id=++loadGeneration;const service=props.service;loading.value=true;error.value="";try{const [p,s]=await Promise.all([service.list(),service.discoveredRepos()]);if(id!==loadGeneration)return;projects.value=p;suggestions.value=s.filter(r=>!p.some(x=>x.folders.some(f=>f.path===r.root)));}catch(e){if(id===loadGeneration)error.value=e instanceof Error?e.message:"Could not load projects";}finally{if(id===loadGeneration)loading.value=false;}}
 function create(r?:DiscoveredRepo){editor.value={id:null,name:r?.label??"",description:"",color:null,folder:r?.root??""};}
 function edit(p:ProjectInfo){editor.value={id:p.id,name:p.name,description:p.description??"",color:p.color??null,folder:""};}
 async function save(){const d=editor.value;if(!d||saving.value)return;if(!d.name.trim()){error.value="Project name is required";return;}saving.value=true;try{if(d.id)await props.service.update(d.id,d.name.trim(),d.description.trim(),d.color);else await props.service.create(d.name.trim(),d.folder.trim()||null,d.color);editor.value=null;notice.value=d.id?"Project updated":"Project created";await load();}catch(e){error.value=e instanceof Error?e.message:"Could not save project";}finally{saving.value=false;}}
@@ -21,7 +21,7 @@ async function removeFolder(p:ProjectInfo,path:string){if(!window.confirm("Remov
 async function primaryFolder(p:ProjectInfo,path:string){await mutate(p,()=>props.service.setPrimaryFolder(p.id,path),"Primary folder updated");}
 async function archive(p:ProjectInfo){const next=!isArchived(p);await mutate(p,()=>props.service.setArchived(p.id,next),next?"Project archived":"Project restored");}
 async function remove(){const p=deleteProject.value;if(!p)return;deleteProject.value=null;await mutate(p,()=>props.service.delete(p.id),"Project deleted");}
-watch(()=>props.service,()=>{projects.value=[];suggestions.value=[];editor.value=null;void load();});
+watch(()=>props.service,()=>{loadGeneration++;projects.value=[];suggestions.value=[];editor.value=null;void load();});
 onMounted(()=>void load());
 </script>
 <template>

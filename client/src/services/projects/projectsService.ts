@@ -1,5 +1,5 @@
 import {mobileGatewayMethods,type MobileGatewayMethod} from "../gateway/methods";
-import type {DiscoveredRepo,DiscoveredReposResponse,ProjectFolder,ProjectInfo,ProjectsListResponse} from "@hermes-web/shared/types";
+import type {DiscoveredRepo,DiscoveredReposResponse,ProjectInfo,ProjectsListResponse} from "@hermes-web/shared/types";
 export interface ProjectsGateway {sendRpc<T=unknown>(method:MobileGatewayMethod,params?:Record<string,unknown>):Promise<T>; }
 export interface HermesProjectsServiceOptions {gateway:()=>ProjectsGateway|null;}
 export class HermesProjectsService {
