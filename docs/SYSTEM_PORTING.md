@@ -2,46 +2,75 @@
 
 **Pinned source:** `Hy4ri/hermes-mobile@d6ebc909c5fd7f76fe6224970bf4ac0415594e36`
 
-## Implemented slice
+## Implemented in the current web slice
 
-The current web slice covers the upstream Host and Gateway sections plus Portal and the Curator pause/resume workflow. The first three are read-only; curator pause/resume is a source-backed mutation:
+- Host statistics and gateway status.
+- Gateway start, stop and restart.
+- Gateway migration preflight, blocker/notice display, confirmation, trigger and action-status polling.
+- Portal login/provider/feature-routing information and a validated HTTP(S) subscription link.
+- Curator status, configuration, pause/resume and run-now.
+- Credential-pool listing, add and confirmed remove. Only the server-provided masked token preview is displayed; newly entered API keys use a password field and are cleared after a successful add.
+- Update availability checks (non-forced initial check and forced manual check).
+
+### Source-backed REST routes
 
 - `GET /api/system/stats`
 - `GET /api/status`
-- `GET /api/hermes/update/check?force={boolean}`\n- `GET /api/credentials/pool`, `POST /api/credentials/pool`, and `DELETE /api/credentials/pool/{provider}/{index}`\n- `GET /api/portal`\n- `GET /api/curator`\n- `PUT /api/curator/paused` with `{paused}`\n- `POST /api/gateway/start`, `POST /api/gateway/stop`, and `POST /api/gateway/restart`\n- `GET /api/gateway/migrate/plan` and `POST /api/gateway/migrate`\n- `POST /api/curator/run` and `GET /api/actions/{name}/status?lines=200`
+- `GET /api/hermes/update/check?force={boolean}`
+- `POST /api/gateway/start`, `POST /api/gateway/stop`, `POST /api/gateway/restart`
+- `GET /api/gateway/migrate/plan`, `POST /api/gateway/migrate`
+- `GET /api/portal`
+- `GET /api/curator`, `PUT /api/curator/paused` with `{paused}`, `POST /api/curator/run`
+- `GET /api/credentials/pool`, `POST /api/credentials/pool`, `DELETE /api/credentials/pool/{provider}/{index}`
+- `GET /api/actions/{name}/status?lines=200`
 
-The web implementation preserves nullable DTO fields and unknown gateway/pressure strings. In particular, a pressure value of `unknown` is displayed as unknown rather than being interpreted as healthy. The source DTOs and endpoint declarations are in:
+### Profile scope
 
-- `app/src/main/java/com/m57/hermescontrol/data/model/SystemStatsResponse.kt`
-- `app/src/main/java/com/m57/hermescontrol/data/model/StatusResponse.kt`
-- `app/src/main/java/com/m57/hermescontrol/data/model/UpdateCheckResponse.kt`\n- `app/src/main/java/com/m57/hermescontrol/data/model/PortalResponse.kt`\n- `app/src/main/java/com/m57/hermescontrol/data/model/CuratorResponse.kt`
-- `app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt`
+The implementation uses the existing source-derived `profileScope.ts` allowlist rather than applying a blanket profile query:
 
-Web targets:
+- Profile-scoped: `/api/status`, `/api/gateway/*`, `/api/portal`, `/api/curator`, `/api/credentials/pool`.
+- Not profile-scoped: `/api/system/stats`, `/api/hermes/update/check`, `/api/actions/{name}/status`.
+
+### Upstream source anchors
+
+- `ui/system/SystemScreen.kt`
+- `ui/system/SystemViewModel.kt`
+- `ui/system/components/HostSection.kt`
+- `ui/system/components/GatewaySection.kt`
+- `ui/system/components/PortalSection.kt`
+- `ui/system/components/CuratorSection.kt`
+- `ui/system/components/CredentialsSection.kt`
+- `ui/system/components/CredentialEntryRow.kt`
+- `ui/common/ActionProgressController.kt`
+- `data/model/SystemStatsResponse.kt`
+- `data/model/StatusResponse.kt`
+- `data/model/UpdateCheckResponse.kt`
+- `data/model/PortalResponse.kt`
+- `data/model/CuratorResponse.kt`
+- `data/model/CredentialPoolResponse.kt`
+- `data/model/CredentialPoolAddRequest.kt`
+- `data/model/GatewayMigration.kt`
+- `data/model/ActionStatusResponse.kt`
+- `data/remote/HermesApiService.kt`
+
+### Web targets
 
 - `shared/src/types/system.ts`
 - `client/src/services/system/systemService.ts`
-- `client/src/features/system/SystemView.vue`\n\nGateway lifecycle and migration routes are profile-scoped by the upstream allowlist. Migration preflight/start and shared action polling are present; durable update-receipt handling remains pending. Credential pool DTOs and routes preserve masked previews and do not expose raw secrets in the web UI. Portal and curator mappings are source-backed by `ui/system/components/PortalSection.kt`, `CuratorSection.kt`, and `SystemViewModel.kt`. `/api/status`, `/api/portal`, and `/api/curator` receive the active profile through the existing exact REST allowlist; `/api/system/stats` and update checks do not.
+- `client/src/features/system/SystemView.vue`
+- `client/src/services/http/profileScope.ts`
 
-## Not yet ported
+## Remaining work
 
-The Android System screen is substantially larger than the first web slice. The following behaviors remain in scope and must be source-reviewed before implementation:
-
-- Live gateway migration action-progress polling and completion recovery
-- Portal subscription state and links
-
-- Credential pool list/add/remove
-- Operations: doctor, security audit, prompt-size, dump, config migration and Skills Hub update
-- Backup trigger, asynchronous archive download retry, import upload and progress/cancellation
-- Debug-share generation and redaction preference
-- Checkpoint listing and prune confirmation
-- Shell-hook list/create/delete and approval semantics
-- Action log polling and update/migration completion handling
-- Durable update receipt display
-- Full Android progressive loading, DataScope fencing, cancellation and stale-result protection
-
-Relevant Android owners include `SystemScreen.kt`, `SystemViewModel.kt`, the `ui/system/components/*Section.kt` files, the imported data models and the exact Retrofit declarations in `HermesApiService.kt`. The Android implementation must remain the behavioral authority; do not infer endpoint payloads from UI labels.
+- Apply Hermes updates and fetch/display the durable update receipt.
+- Port the remaining operations: doctor, security audit, prompt-size, dump, config migration and Skills Hub update.
+- Backup creation, asynchronous archive download/retry, restore upload streaming, progress and cancellation.
+- Debug-share generation, consent/redaction preferences and result handling.
+- Checkpoint listing, prune confirmation and results.
+- Shell-hook list/create/delete, valid-event handling and approval semantics.
+- Complete Android DataScope fencing, stale-result handling, cancellation and progressive section loading across every operation.
+- Verify Android-to-web visual parity, responsive behavior, RTL and accessibility with screenshots/manual tests.
 
 ## Verification boundary
 
-The new Vitest cases verify the three read endpoint paths, the explicit `force` query, nullable host normalization, invalid load-average sample filtering, gateway platform wire values and unknown pressure preservation. They do not verify a live Hermes dashboard, visual parity, RTL screenshots or the remaining administrative workflows. The feature remains `IMPLEMENTATION_IN_PROGRESS`.
+Vitest covers the exact REST paths, methods, bodies, profile query behavior, DTO normalization, fractional `min_idle_hours`, migration preflight, credential-pool contracts, action-status responses and unknown pressure preservation. GitHub Actions is responsible for typecheck, production build, Docker smoke test and the full suite. These tests do not prove compatibility with a live Hermes dashboard, visual parity or full System feature parity. The overall feature remains `IMPLEMENTATION_IN_PROGRESS`.
