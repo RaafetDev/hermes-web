@@ -28,6 +28,8 @@ import AchievementsView from "./features/achievements/AchievementsView.vue";
 import { HermesAchievementsService } from "./services/achievements/achievementsService";
 import LogsView from "./features/logs/LogsView.vue";
 import { HermesLogsService } from "./services/logs/logsService";
+import PairingView from "./features/pairing/PairingView.vue";
+import { HermesPairingService } from "./services/pairing/pairingService";
 
 const storedTheme = localStorage.getItem("hermes-theme");
 const storedMode = localStorage.getItem("hermes-mode");
@@ -61,7 +63,9 @@ const profileService = shallowRef<HermesProfileService | null>(null);
 const analyticsService = shallowRef<HermesAnalyticsService | null>(null);
 const achievementsService = shallowRef<HermesAchievementsService | null>(null);
 const logsService = shallowRef<HermesLogsService | null>(null);
-const activeView = ref<"overview" | "sessions" | "cron" | "webhooks" | "profiles" | "analytics" | "achievements" | "logs">("overview");
+const pairingService = shallowRef<HermesPairingService | null>(null);
+const pairingRefreshKey = ref(0);
+const activeView = ref<"overview" | "sessions" | "cron" | "webhooks" | "profiles" | "analytics" | "achievements" | "logs" | "pairing">("overview");
 const gatewayStatus = ref<GatewayConnectionStatus>("disconnected");
 const gatewayEventCount = ref(0);
 const serverRequestCount = ref(0);
@@ -106,6 +110,7 @@ function closeGatewaySocket(): void {
   if (previous) {
     previous.onStatus = undefined;
     previous.onFrame = undefined;
+    previous.onEvent = undefined;
     previous.disconnect();
   }
   gatewayStatus.value = "disconnected";
@@ -122,6 +127,7 @@ watch(serverUrl, () => {
   analyticsService.value = null;
   achievementsService.value = null;
   logsService.value = null;
+  pairingService.value = null;
   activeProfileId.value = "default";
   localStorage.setItem("hermes-active-profile", "default");
   activeView.value = "overview";
@@ -146,6 +152,7 @@ async function probeServer(): Promise<void> {
   analyticsService.value = null;
   achievementsService.value = null;
   logsService.value = null;
+  pairingService.value = null;
   activeView.value = "overview";
   authMessage.value = "";
   authError.value = "";
@@ -188,6 +195,9 @@ async function attachGateway(refreshTicket: boolean): Promise<void> {
   gatewaySocket = socket;
   gatewayStatus.value = "connecting";
   socket.onStatus = (status) => { gatewayStatus.value = status; };
+  socket.onEvent = (event) => {
+    if (event.type === "pairing.changed") pairingRefreshKey.value += 1;
+  };
   socket.onFrame = (frame: IncomingGatewayFrame) => {
     if (frame.kind === "notification") {
       gatewayEventCount.value += 1;
@@ -228,6 +238,7 @@ function createAuthenticatedServices(endpoint: ServerEndpoint, credential: Authe
   analyticsService.value = new HermesAnalyticsService({ endpoint, authentication, profile: activeProfileId.value });
   achievementsService.value = new HermesAchievementsService({ endpoint, authentication, profile: activeProfileId.value });
   logsService.value = new HermesLogsService({ endpoint, authentication, profile: activeProfileId.value });
+  pairingService.value = new HermesPairingService({ endpoint, authentication, profile: activeProfileId.value });
 }
 
 async function switchActiveProfile(name: string): Promise<void> {
@@ -317,6 +328,7 @@ async function validateCredentials(): Promise<void> {
     analyticsService.value = null;
     achievementsService.value = null;
     logsService.value = null;
+    pairingService.value = null;
     authState.value = "ready";
     authError.value = error instanceof Error ? error.message : "Authentication failed.";
   }
@@ -342,6 +354,7 @@ onUnmounted(() => {
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'analytics' }" type="button" :disabled="!analyticsService" @click="activeView = 'analytics'">Analytics</button>
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'achievements' }" type="button" :disabled="!achievementsService" @click="activeView = 'achievements'">Achievements</button>
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'logs' }" type="button" :disabled="!logsService" @click="activeView = 'logs'">Logs</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'pairing' }" type="button" :disabled="!pairingService" @click="activeView = 'pairing'">Pairing</button>
       </nav>
       <div class="sidebar-caption">Project</div>
       <p class="muted sidebar-copy">Full web port of the Hermes Mobile client.</p>
@@ -351,7 +364,7 @@ onUnmounted(() => {
 
     <main class="main-area">
       <header class="topbar">
-        <div class="topbar-title">{{ activeView === "overview" ? "Overview" : activeView === "sessions" ? "Session history" : activeView === "cron" ? "Cron jobs" : activeView === "webhooks" ? "Webhooks" : activeView === "profiles" ? "Profiles" : activeView === "analytics" ? "Analytics" : activeView === "achievements" ? "Achievements" : "Logs" }}</div>
+        <div class="topbar-title">{{ activeView === "overview" ? "Overview" : activeView === "sessions" ? "Session history" : activeView === "cron" ? "Cron jobs" : activeView === "webhooks" ? "Webhooks" : activeView === "profiles" ? "Profiles" : activeView === "analytics" ? "Analytics" : activeView === "achievements" ? "Achievements" : activeView === "logs" ? "Logs" : "Pairing" }}</div>
         <div class="control-row">
           <span v-if="profileService" class="muted">Profile: {{ activeProfileId }}</span>
           <span class="muted"><span class="status-dot" :class="{ 'status-success': gatewayStatus === 'ready' }"></span>{{ connectionLabel }}</span>
@@ -366,6 +379,11 @@ onUnmounted(() => {
         <AnalyticsView v-else-if="activeView === 'analytics' && analyticsService" :service="analyticsService" />
         <AchievementsView v-else-if="activeView === 'achievements' && achievementsService" :service="achievementsService" />
         <LogsView v-else-if="activeView === 'logs' && logsService" :service="logsService" />
+        <PairingView v-else-if="activeView === 'pairing' && pairingService" :service="pairingService" :refresh-key="pairingRefreshKey" />
+        <section v-else-if="activeView === 'pairing' && !pairingService" class="panel">
+          <h2>Connect to Hermes first</h2>
+          <p class="muted">Authenticate with a dashboard to manage pairing requests.</p>
+        </section>
         <section v-else-if="activeView === 'logs' && !logsService" class="panel">
           <h2>Connect to Hermes first</h2>
           <p class="muted">Authenticate with a dashboard to view server logs.</p>
