@@ -16,7 +16,6 @@ import { createSubmissionId, interruptSession, submitPrompt } from "./chatServic
 import { StreamingBuffer } from "./streamingBuffer";
 import {
   ChatSendStore,
-  MemoryPendingSendPersistence,
   createBrowserChatSendStore,
   pendingSendIdsConfirmedByRowIds,
   pendingSendIdsConfirmedBySubmissionIds,
@@ -379,31 +378,32 @@ async function submitDraft(mode: BusySendMode): Promise<void> {
   if (mode === "QUEUE" ? !canQueue.value : !canSend.value) return;
   const text = draft.value;
   const storedSessionId = selectedSessionId.value;
-  const submissionId = props.gateway.capabilities.sessionAuthority ? createSubmissionId() : undefined;
-  const receiptId = submissionId ?? createSubmissionId();
-  const receipt: PendingSend = {
-    id: receiptId,
-    scope: props.scope,
-    sessionId: storedSessionId,
-    text,
-    attachments: [],
-    mode,
-    state: "SENDING",
-    createdAt: Date.now(),
-    attempts: 1,
-    requiresAttachmentRecovery: false,
-    userRowId: null,
-    requiresExactReconciliation: false,
-    userOrderingReleased: false,
-    refusalReason: null
-  };
+  let receiptId = "";
+  let receiptStored = false;
 
   sending.value = true;
   error.value = "";
   notice.value = "";
 
-  let receiptStored = false;
   try {
+    const submissionId = props.gateway.capabilities.sessionAuthority ? createSubmissionId() : undefined;
+    receiptId = submissionId ?? createSubmissionId();
+    const receipt: PendingSend = {
+      id: receiptId,
+      scope: props.scope,
+      sessionId: storedSessionId,
+      text,
+      attachments: [],
+      mode,
+      state: "SENDING",
+      createdAt: Date.now(),
+      attempts: 1,
+      requiresAttachmentRecovery: false,
+      userRowId: null,
+      requiresExactReconciliation: false,
+      userOrderingReleased: false,
+      refusalReason: null
+    };
     await sendStore.put(receipt);
     receiptStored = true;
     refreshPendingSends();
@@ -450,7 +450,9 @@ async function submitDraft(mode: BusySendMode): Promise<void> {
           ...current,
           state: "UNKNOWN",
           requiresExactReconciliation: true,
-          refusalReason: refusalReasonOf(cause as { data?: unknown })
+          refusalReason: typeof cause === "object" && cause !== null
+            ? refusalReasonOf(cause as { data?: unknown })
+            : null
         }));
         refreshPendingSends();
       } catch {
