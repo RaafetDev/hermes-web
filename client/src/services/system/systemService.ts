@@ -21,6 +21,19 @@ export class HermesSystemService {
   async getStatus(): Promise<SystemStatusResponse> {
     return normalizeSystemStatus(await this.client.request<unknown>("api/status"));
   }
+  async getPortal(): Promise<SystemPortalResponse> {
+    return normalizeSystemPortal(await this.client.request<unknown>("api/portal"));
+  }
+  async getCurator(): Promise<SystemCuratorResponse> {
+    return normalizeSystemCurator(await this.client.request<unknown>("api/curator"));
+  }
+  async setCuratorPaused(paused: boolean): Promise<void> {
+    await this.client.request("api/curator/paused", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ paused })
+    });
+  }
   async checkForUpdate(force = false): Promise<SystemUpdateCheckResponse> {
     const query = new URLSearchParams({ force: String(force) });
     return normalizeSystemUpdateCheck(await this.client.request<unknown>(`api/hermes/update/check?${query.toString()}`));
