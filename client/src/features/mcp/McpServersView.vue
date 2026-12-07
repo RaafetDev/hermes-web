@@ -353,6 +353,7 @@ async function installEntry(entry: McpCatalogEntry): Promise<void> {
       <div class="control-row">
         <button class="control" type="button" :disabled="loading" @click="loadServers">Refresh</button>
         <button class="primary-button" type="button" v-if="tab === 'installed'" @click="showAddForm = !showAddForm">{{ showAddForm ? "Close form" : "Add server" }}</button>
+        <button class="control" type="button" v-if="tab === 'installed'" @click="showImportDialog = true">Import JSON</button>
       </div>
     </header>
     <div class="mcp-tabs" role="tablist" aria-label="MCP server sections">
@@ -398,6 +399,14 @@ async function installEntry(entry: McpCatalogEntry): Promise<void> {
           <code v-else-if="server.command" class="mcp-code">{{ server.command }} {{ (server.args ?? []).join(" ") }}</code>
           <p v-if="server.plugin" class="muted">Owned by plugin: {{ server.plugin }}</p>
           <p v-if="server.error" class="mcp-error">{{ server.error }}</p>
+          <div v-if="editingEnvFor === server.name" class="mcp-env-form">
+            <strong>Environment variables</strong>
+            <p class="muted">Values are not displayed. Editing preserves other saved server fields.</p>
+            <div v-for="key in Object.keys(server.env ?? {})" :key="key" class="mcp-env-row"><code>{{ key }}</code><button class="control danger" type="button" :disabled="envBusy" @click="removeEnvVar(server.name, key)">Remove</button></div>
+            <label class="mcp-field"><span>Key</span><input v-model="envKeyInput" class="field-input" autocomplete="off" /></label>
+            <label class="mcp-field"><span>Value</span><input v-model="envValueInput" class="field-input" type="password" autocomplete="new-password" /></label>
+            <button class="control" type="button" :disabled="envBusy || !envKeyInput.trim()" @click="saveEnvVar(server.name)">{{ envBusy ? "Saving…" : "Save variable" }}</button>
+          </div>
           <div v-if="testResults[server.name]" class="mcp-test-result">
             <strong>{{ testResults[server.name]?.ok ? "Connection test passed" : "Connection test failed" }}</strong>
             <span v-if="testResults[server.name]?.error" class="mcp-error">{{ testResults[server.name]?.error }}</span>
@@ -405,6 +414,8 @@ async function installEntry(entry: McpCatalogEntry): Promise<void> {
           </div>
           <div class="control-row mcp-actions">
             <button class="control" type="button" :disabled="testing.has(server.name)" @click="testServer(server.name)">{{ testing.has(server.name) ? "Testing…" : "Test connection" }}</button>
+            <button v-if="server.auth === 'oauth' || serverState(server) === 'Needs auth'" class="control" type="button" :disabled="oauthStarting || !!oauthFlow || isPluginOwned(server)" @click="startOAuth(server)">{{ oauthStarting ? "Starting OAuth…" : "Authorize" }}</button>
+            <button class="control" type="button" @click="editingEnvFor = editingEnvFor === server.name ? null : server.name" :disabled="isPluginOwned(server)">Environment</button>
             <button class="control" type="button" @click="details = server">Details</button>
             <button v-if="!isPluginOwned(server)" class="control danger" type="button" @click="pendingDelete = server.name">Delete</button>
           </div>
@@ -433,6 +444,26 @@ async function installEntry(entry: McpCatalogEntry): Promise<void> {
         </div>
       </article>
     </template>
+
+
+    <div v-if="showImportDialog" class="mcp-overlay" role="presentation" @click.self="showImportDialog = false">
+      <section class="panel mcp-detail" role="dialog" aria-modal="true" aria-label="Import MCP servers from JSON">
+        <div class="system-card-heading"><h2>Import MCP JSON</h2><button class="control" type="button" @click="showImportDialog = false">Close</button></div>
+        <p class="muted">Paste a Claude Desktop or Cursor MCP server map, a single server definition, or a name-to-server dictionary.</p>
+        <textarea v-model="importJson" class="field-input mcp-json-input" rows="12" spellcheck="false" placeholder='{"mcpServers":{"files":{"command":"npx","args":["-y","@mcp/server-filesystem"]}}}'></textarea>
+        <div class="control-row"><button class="primary-button" type="button" :disabled="importing || !importJson.trim()" @click="submitImportJson">{{ importing ? "Importing…" : "Import servers" }}</button><button class="control" type="button" @click="showImportDialog = false">Cancel</button></div>
+      </section>
+    </div>
+    <div v-if="oauthFlow" class="mcp-overlay" role="presentation">
+      <section class="panel mcp-detail" role="dialog" aria-modal="true" aria-label="MCP OAuth authorization">
+        <div class="system-card-heading"><h2>Authorize {{ oauthFlow.serverName }}</h2><button class="control" type="button" @click="cancelOAuth">Cancel</button></div>
+        <p>OAuth status: <strong>{{ oauthFlow.status }}</strong></p>
+        <p v-if="oauthFlow.error" class="mcp-error">{{ oauthFlow.error }}</p>
+        <a v-if="safeOAuthUrl(oauthFlow.authorizationUrl)" :href="safeOAuthUrl(oauthFlow.authorizationUrl)!" target="_blank" rel="noopener noreferrer">Open authorization page ↗</a>
+        <p class="muted">This dialog updates automatically while the server completes authorization.</p>
+      </section>
+    </div>
+    <div v-if="oauthError" class="mcp-confirm" role="alert"><p class="mcp-error">{{ oauthError }}</p><button class="control" type="button" @click="oauthError = ''">Dismiss</button></div>
 
     <div v-if="details" class="mcp-overlay" role="presentation" @click.self="details = null">
       <section class="panel mcp-detail" role="dialog" aria-modal="true" :aria-label="details.name + ' details'">
@@ -484,5 +515,7 @@ async function installEntry(entry: McpCatalogEntry): Promise<void> {
 .mcp-detail dd { margin: 0; overflow-wrap: anywhere; }
 .mcp-detail p { overflow-wrap: anywhere; }
 .mcp-detail code { overflow-wrap: anywhere; }
+.mcp-env-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.mcp-json-input { width: 100%; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 @media (max-width: 620px) { .mcp-heading { align-items: flex-start; flex-direction: column; } .mcp-filter-row { grid-template-columns: 1fr 1fr; } .mcp-filter-row > :first-child { grid-column: 1 / -1; } }
 </style>
