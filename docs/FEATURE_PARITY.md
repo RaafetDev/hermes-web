@@ -1,6 +1,6 @@
 # Feature parity matrix
 
-**Baseline:** Hermes Mobile 4.5.1, commit `d6ebc909c5fd7f76fe6224970bf4ac0415594e36`.
+**Baseline:** Hermes Mobile 4.5.1, commit `e08fedf5532fecc3ffda0dad072de21c646caefb`.
 
 Statuses: `NOT_ANALYZED`, `ANALYZED`, `IMPLEMENTATION_IN_PROGRESS`, `IMPLEMENTED`, `TESTED`, `VERIFIED`, `BLOCKED`.
 
