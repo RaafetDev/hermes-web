@@ -51,6 +51,7 @@ const tokenBuffer = new StreamingBuffer(33, (content) => { streamingText.value =
 const thinkingBuffer = new StreamingBuffer(33, (content) => { thinkingText.value = content; });
 const reasoningBuffer = new StreamingBuffer(33, (content) => { reasoningText.value = content; });
 let liveRowCounter = 0;
+let transcriptRequestGeneration = 0;
 let previousGatewayEventHandler: ((event: ParsedGatewayEvent) => void) | undefined;
 
 const gatewayEventListener = (event: ParsedGatewayEvent) => {
@@ -138,6 +139,7 @@ async function loadSessions(): Promise<void> {
 async function refreshTranscript(clearLive = false): Promise<void> {
   const sessionId = selectedSessionId.value;
   if (!sessionId) return;
+  const requestGeneration = ++transcriptRequestGeneration;
   transcriptLoading.value = true;
   try {
     const page = await props.service.getSessionMessages(sessionId, {
@@ -146,7 +148,7 @@ async function refreshTranscript(clearLive = false): Promise<void> {
       order: "latest",
       includeCompacted: true
     });
-    if (selectedSessionId.value === sessionId) {
+    if (requestGeneration === transcriptRequestGeneration && selectedSessionId.value === sessionId) {
       transcript.value = page.messages ?? [];
       // The REST transcript is authoritative after a terminal gateway event.
       if (clearLive) {
@@ -157,7 +159,7 @@ async function refreshTranscript(clearLive = false): Promise<void> {
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : "Could not refresh the transcript.";
   } finally {
-    transcriptLoading.value = false;
+    if (requestGeneration === transcriptRequestGeneration) transcriptLoading.value = false;
   }
 }
 
@@ -167,6 +169,10 @@ async function createNewSession(): Promise<void> {
     return;
   }
 
+  transcriptRequestGeneration += 1;
+  transcriptLoading.value = false;
+  transcriptRequestGeneration += 1;
+  transcriptLoading.value = false;
   resuming.value = true;
   error.value = "";
   notice.value = "";
@@ -470,6 +476,10 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  transcriptRequestGeneration += 1;
+  tokenBuffer.clear();
+  thinkingBuffer.clear();
+  reasoningBuffer.clear();
   if (props.gateway.onEvent === gatewayEventListener) {
     props.gateway.onEvent = previousGatewayEventHandler;
   }
