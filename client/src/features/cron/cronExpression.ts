@@ -4,6 +4,12 @@ const monthNames = [
   "July", "August", "September", "October", "November", "December"
 ] as const;
 
+function toIntOrNull(value: string): number | null {
+  if (!/^[+-]?\\d+$/.test(value)) return null;
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= -2147483648 && parsed <= 2147483647 ? parsed : null;
+}
+
 function parseField(field: string, min: number, max: number): number[] {
   if (field === "*") return Array.from({ length: max - min + 1 }, (_, index) => min + index);
   if (field.includes(",")) {
@@ -12,14 +18,14 @@ function parseField(field: string, min: number, max: number): number[] {
   if (field.includes("-")) {
     const parts = field.split("-");
     if (parts.length === 2) {
-      const start = Number.parseInt(parts[0]!, 10);
-      const end = Number.parseInt(parts[1]!, 10);
-      if (!Number.isFinite(start) || !Number.isFinite(end)) return [];
+      const start = toIntOrNull(parts[0]!);
+      const end = toIntOrNull(parts[1]!);
+      if (start === null || end === null) return [];
       return Array.from({ length: Math.max(0, end - start + 1) }, (_, index) => start + index);
     }
   }
-  const single = Number.parseInt(field, 10);
-  return Number.isFinite(single) && String(single) === field ? [single] : [];
+  const single = toIntOrNull(field);
+  return single === null ? [] : [single];
 }
 
 function formatTime(hour: number, minute: number): string {
@@ -45,12 +51,12 @@ function parseSimpleShortcuts(
   minutePart: string, hourPart: string, domPart: string, monthPart: string, dowPart: string
 ): string | null {
   if (minutePart.startsWith("*/") && hourPart === "*" && domPart === "*" && monthPart === "*" && dowPart === "*") {
-    const step = Number.parseInt(minutePart.slice(2), 10);
-    if (Number.isInteger(step) && step >= 1 && step <= 59 && 60 % step === 0) return `Every ${step} minutes`;
+    const step = toIntOrNull(minutePart.slice(2));
+    if (step !== null && step >= 1 && step <= 59 && 60 % step === 0) return `Every ${step} minutes`;
   }
   if (minutePart === "0" && hourPart.startsWith("*/") && domPart === "*" && monthPart === "*" && dowPart === "*") {
-    const step = Number.parseInt(hourPart.slice(2), 10);
-    if (Number.isInteger(step) && step >= 1 && step <= 23 && 24 % step === 0) return `Every ${step} hours`;
+    const step = toIntOrNull(hourPart.slice(2));
+    if (step !== null && step >= 1 && step <= 23 && 24 % step === 0) return `Every ${step} hours`;
   }
   if (minutePart === "0" && hourPart === "0" && domPart === "*" && monthPart === "*" && dowPart === "*") {
     return "Every day at midnight";
@@ -89,9 +95,9 @@ function parseDaysOfWeek(
   if (dowPart.includes("-")) {
     const bounds = dowPart.split("-");
     if (bounds.length === 2) {
-      const start = Number.parseInt(bounds[0]!, 10);
-      const end = Number.parseInt(bounds[1]!, 10);
-      if (start >= 0 && start <= 7 && end >= 0 && end <= 7) {
+      const start = toIntOrNull(bounds[0]!);
+      const end = toIntOrNull(bounds[1]!);
+      if (start !== null && end !== null && start >= 0 && start <= 7 && end >= 0 && end <= 7) {
         return `At ${time} ${requiredIndex(dowNames, start)} through ${requiredIndex(dowNames, end)}`;
       }
     }
