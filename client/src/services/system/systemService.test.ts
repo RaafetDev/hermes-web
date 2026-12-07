@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ServerEndpoint } from "../network/serverEndpoint";
 import { HermesSystemService } from "./systemService";
-import { normalizeSystemStats, normalizeSystemStatus, normalizeSystemPortal, normalizeSystemCurator } from "@hermes-web/shared/types";
+import { normalizeSystemStats, normalizeSystemStatus, normalizeSystemPortal, normalizeSystemCurator, normalizeGatewayMigrationPlan } from "@hermes-web/shared/types";
 
 const endpoint = ServerEndpoint.parse("https://dashboard.test/prefix/");
 const json = (value: unknown) => new Response(JSON.stringify(value), { status: 200, headers: { "content-type": "application/json" } });
@@ -11,6 +11,8 @@ describe("HermesSystemService", () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(json({ os: "Linux", cpu_percent: 12.5 }))
       .mockResolvedValueOnce(json({ gateway_running: true }))
+      .mockResolvedValueOnce(json({ eligible: true, blockers: [] }))
+      .mockResolvedValueOnce(json({ ok: true, name: "gateway-migrate" }))
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
@@ -21,6 +23,8 @@ describe("HermesSystemService", () => {
     const service = new HermesSystemService({ endpoint, authentication: { mode: "cookie" }, profile: "work", fetcher });
     await service.getSystemStats();
     await service.getStatus();
+    await service.getGatewayMigrationPlan();
+    await service.startGatewayMigration();
     await service.startGateway();
     await service.restartGateway();
     await service.stopGateway();
@@ -34,6 +38,8 @@ describe("HermesSystemService", () => {
     })).toEqual([
       ["/prefix/api/system/stats", "", "GET", null],
       ["/prefix/api/status", "?profile=work", "GET", null],
+      ["/prefix/api/gateway/migrate/plan", "?profile=work", "GET", null],
+      ["/prefix/api/gateway/migrate", "?profile=work", "POST", null],
       ["/prefix/api/gateway/start", "?profile=work", "POST", null],
       ["/prefix/api/gateway/restart", "?profile=work", "POST", null],
       ["/prefix/api/gateway/stop", "?profile=work", "POST", null],
@@ -68,6 +74,16 @@ describe("System DTO normalizers", () => {
     });
     expect(normalizeSystemCurator({ enabled: true, paused: false, min_idle_hours: 2.5 })).toMatchObject({
       enabled: true, paused: false, min_idle_hours: 2.5
+    });
+  });
+
+  it("normalizes gateway migration preflight profiles and blockers", () => {
+    expect(normalizeGatewayMigrationPlan({
+      eligible: true, profiles: [{ profile: "work", pid: 42, services: [{ kind: "systemd", system: true }] }],
+      blockers: ["service conflict"], notices: ["review config"], already_multiplexed: false
+    })).toMatchObject({
+      eligible: true, profiles: [{ profile: "work", pid: 42, services: [{ kind: "systemd", system: true }] }],
+      blockers: ["service conflict"], notices: ["review config"], already_multiplexed: false
     });
   });
 
