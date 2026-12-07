@@ -178,3 +178,17 @@ export function normalizeHooks(value: unknown): SystemHooksResponse {
     valid_events:Array.isArray(r.valid_events)?r.valid_events.filter((x):x is string=>typeof x==="string"):null
   };
 }
+
+export interface SystemDebugShareRequest { redact: boolean | null }
+export interface SystemDebugShareResponse {
+  ok: boolean | null; urls: Record<string, string> | null; failures: string[] | null;
+  redacted: boolean | null; auto_delete_seconds: number | null;
+}
+export function normalizeDebugShare(value: unknown): SystemDebugShareResponse {
+  const r=rec(value), urls=r.urls==null?null:rec(r.urls);
+  return {
+    ok:bool(r.ok),urls:urls?Object.fromEntries(Object.entries(urls).filter((entry):entry is [string,string]=>typeof entry[1]==="string")):null,
+    failures:Array.isArray(r.failures)?r.failures.filter((x):x is string=>typeof x==="string"):null,
+    redacted:bool(r.redacted),auto_delete_seconds:num(r.auto_delete_seconds)
+  };
+}
