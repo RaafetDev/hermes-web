@@ -214,6 +214,7 @@ onMounted(() => void load());
         <p v-if="migrationMessage" class="system-update-message" role="status">{{ migrationMessage }}</p>
       </section>
 
+      <p v-else-if="migrationSupported === false" class="system-footnote">This Hermes backend does not advertise gateway migration preflight support.</p>
       <section v-if="portal" class="panel system-card">
         <div class="system-card-title"><h2>Portal</h2><span class="system-status" :class="portal.logged_in === true ? 'is-running' : ''">{{ portal.logged_in === true ? "Logged in" : portal.logged_in === false ? "Not logged in" : "Unknown" }}</span></div>
         <dl class="system-details">
@@ -250,7 +251,7 @@ onMounted(() => void load());
         </div>
       </section>
     </div>
-    <p class="system-footnote">Gateway migration, curator run-now, credentials, backup/restore, doctor/operations, debug share, checkpoints, shell hooks and action progress remain in the parity backlog.</p>
+    <p class="system-footnote">Migration action progress, curator run-now, credentials, backup/restore, doctor/operations, debug share, checkpoints, shell hooks and action progress remain in the parity backlog.</p>
   </section>
 </template>
 
