@@ -258,3 +258,12 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | `ui/localmodels/LocalModelsScreen.kt`, `LocalModelsViewModel.kt` | Local runtime/hardware overview, background job list and pause/resume | `client/src/features/localmodels/LocalModelsView.vue` | IMPLEMENTED for the current screen behavior; visual parity pending |
 | `data/model/LocalModels.kt` | Status, hardware, staged model and job DTOs | `shared/src/types/localModels.ts` | IMPLEMENTED; normalization tests included |
 | Local-model REST methods in `data/remote/HermesApiService.kt` | Status/hardware/jobs and job pause/resume | `client/src/services/localmodels/localModelsService.ts` | IMPLEMENTED; exact route/body tests included |
+
+## Model catalog
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `ui/model/ModelScreen.kt`, `ModelViewModel.kt` | Provider/model browsing, profile/main model selection, auxiliary task routing, pinned models and MOA configuration | `client/src/features/models/ModelsView.vue` | PARTIAL; workflows ported, MOA JSON editor differs from Android form |
+| `data/ws/ModelOptionsRepository.kt`, `ModelCatalogStore.kt` | WebSocket model.options RPC, REST fallback, scope-partitioned cache, TTL and in-flight deduplication | `client/src/services/models/modelsService.ts` | PARTIAL; RPC/REST/cache implemented in per-service cache, not shared cross-screen store |
+| `data/model/ModelOption.kt`, `ModelInfoResponse.kt`, `ModelAssignment.kt` | Provider catalog, capabilities, model info, auxiliary and MOA DTOs | `shared/src/types/models.ts` | IMPLEMENTED; normalization and capability merge tests |
+| Model-related routes in `data/remote/HermesApiService.kt` and profile update route | Model options/info/assignment/MOA and profile model update | `client/src/services/models/modelsService.ts`, `client/src/services/profiles/profileService.ts` | IMPLEMENTED; exact route and profile-scope tests |
