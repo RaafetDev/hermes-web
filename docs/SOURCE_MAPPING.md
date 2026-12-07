@@ -163,3 +163,12 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `client/src/services/localModels/localModelsService.ts` | `data/remote/HermesApiService.kt` local-model methods | Exact status/hardware/jobs GET routes and pause/resume POST routes with `{ jobId }` payload | `localModelsService.test.ts` covers paths, methods, payloads and HTTP 404 |
 | `shared/src/types/localModels.ts` | `data/model/LocalModels.kt` | Runtime, hardware, staged-model, job and action response DTOs | TypeScript typecheck |
 | `client/src/features/localModels/LocalModelsView.vue` | `ui/localmodels/LocalModelsScreen.kt`, `LocalModelsViewModel.kt` | Runtime/hardware display, staged model status, active/recent jobs, pause/resume, 3-second visible-page polling and 404 unavailable state | CI build and unit tests; live host verification pending |
+
+
+## Memory management
+
+| Web target | Android source | Ported behavior | Verification |
+|---|---|---|---|
+| `client/src/services/memory/memoryService.ts` | `data/remote/HermesApiService.kt` memory methods | GET `api/memory`, profile-scoped GET `api/learning/graph`, provider config GET/PUT, setup POST and reset POST | `memoryService.test.ts` verifies routes, methods, payloads, profile scope and omitted defaults |
+| `shared/src/types/memory.ts` | `data/model/MemoryResponse.kt`, `MemoryProvider.kt`, `LearningGraphModels.kt` | Memory/provider/setup/reset/learning graph DTOs | TypeScript typecheck and service normalizer tests |
+| `client/src/features/memory/MemoryView.vue` | `ui/memory/MemoryScreen.kt`, `MemoryViewModel.kt`, `ui/plugins/MemoryProviderDetailScreen.kt`, `MemoryProviderDetailViewModel.kt` | Active provider, built-in file sizes, provider detail/edit/setup, reset confirmation and learning graph events | CI build and unit tests; live provider setup remains unverified |
