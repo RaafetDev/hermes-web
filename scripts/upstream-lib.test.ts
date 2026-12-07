@@ -146,3 +146,14 @@ test("maps pairing models and UI to their web counterparts", () => {
     "client/src/features/pairing/"
   );
 });
+
+test("maps environment-key source models and UI to their web counterparts", () => {
+  assert.equal(
+    mapUpstreamPath("app/src/main/java/com/m57/hermescontrol/data/model/EnvVarConfig.kt"),
+    "shared/src/types/envVars.ts"
+  );
+  assert.equal(
+    mapUpstreamPath("app/src/main/java/com/m57/hermescontrol/ui/keys/KeysScreen.kt"),
+    "client/src/features/keys/"
+  );
+});
