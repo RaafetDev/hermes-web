@@ -453,6 +453,33 @@ function nextLiveId(): string {
   return `live-${liveRowCounter}`;
 }
 
+function addSelectedFiles(event: Event): void {
+  const input = event.currentTarget as HTMLInputElement | null;
+  if (!input?.files?.length) return;
+  pendingAttachments.value = [...pendingAttachments.value, ...Array.from(input.files)];
+  input.value = "";
+}
+
+function removePendingFile(index: number): void {
+  pendingAttachments.value = pendingAttachments.value.filter((_, itemIndex) => itemIndex !== index);
+}
+
+function formatFileSize(size: number): string {
+  if (!Number.isFinite(size) || size < 0) return "Unknown size";
+  if (size < 1024) return `${size} B`;
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+async function fileToDataUrl(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  }
+  return `data:${file.type || "application/octet-stream"};base64,${btoa(binary)}`;
+}
+
 function addAssistantSegment(content: string, reasoning = ""): void {
   if (!content.trim() && !reasoning.trim()) return;
   liveRows.value.push({
