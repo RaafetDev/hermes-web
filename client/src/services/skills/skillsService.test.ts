@@ -39,6 +39,11 @@ describe("HermesSkillsService", () => {
       const url = new URL(String(input));
       return [url.pathname, url.searchParams.get("profile"), init?.method ?? "GET", init?.body ? JSON.parse(String(init.body)) : null];
     });
+    const urls = fetcher.mock.calls.map(([input]) => new URL(String(input)));
+    expect(urls[1].searchParams.get("q")).toBe("calendar");
+    expect(urls[3].searchParams.get("identifier")).toBe("repo/calendar");
+    expect(urls[4].searchParams.get("identifier")).toBe("repo/calendar");
+    expect(urls[9].searchParams.get("name")).toBe("weather");
     expect(calls).toEqual([
       ["/base/api/skills", "work", "GET", null],
       ["/base/api/skills/hub/search", "work", "GET", null],
