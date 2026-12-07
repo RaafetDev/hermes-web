@@ -226,6 +226,10 @@ async function sendQueuedNow(id: string): Promise<void> {
     snapshot.requiresAttachmentRecovery ||
     snapshot.attachments.length > 0
   ) return;
+  if (!snapshot.text.trim()) {
+    error.value = "This receipt has no text payload; attachment-only recovery is not implemented yet.";
+    return;
+  }
 
   if (
     (snapshot.state === "UNKNOWN" || snapshot.state === "ACCEPTED") &&
