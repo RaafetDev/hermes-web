@@ -150,8 +150,11 @@ export class IndexedDbPendingSendPersistence implements PendingSendPersistence {
   }
 
   close(): void {
-    void this.database?.then((database) => database.close());
+    const pendingDatabase = this.database;
     this.database = null;
+    if (pendingDatabase) {
+      void pendingDatabase.then((database) => database.close()).catch(() => undefined);
+    }
   }
 
   private openDatabase(): Promise<IDBDatabase> {
