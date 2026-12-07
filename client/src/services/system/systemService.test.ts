@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ServerEndpoint } from "../network/serverEndpoint";
 import { HermesSystemService } from "./systemService";
-import { normalizeSystemStats, normalizeSystemStatus, normalizeSystemPortal, normalizeSystemCurator, normalizeGatewayMigrationPlan, normalizeCredentialPool, normalizeSystemActionStatus, normalizeCheckpoints, normalizeHooks } from "@hermes-web/shared/types";
+import { normalizeSystemStats, normalizeSystemStatus, normalizeSystemPortal, normalizeSystemCurator, normalizeGatewayMigrationPlan, normalizeCredentialPool, normalizeSystemActionStatus, normalizeCheckpoints, normalizeHooks, normalizeDebugShare } from "@hermes-web/shared/types";
 
 const endpoint = ServerEndpoint.parse("https://dashboard.test/prefix/");
 const json = (value: unknown) => new Response(JSON.stringify(value), { status: 200, headers: { "content-type": "application/json" } });
@@ -11,6 +11,7 @@ describe("HermesSystemService", () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(json({ os: "Linux", cpu_percent: 12.5 }))
       .mockResolvedValueOnce(json({ gateway_running: true }))
+      .mockResolvedValueOnce(json({ ok: true, urls: { paste: "https://paste.example/share" }, redacted: true, auto_delete_seconds: 3600 }))
       .mockResolvedValueOnce(json({ sessions: [{ session: "s1", files: 3, bytes: 1024 }], total_bytes: 1024 }))
       .mockResolvedValueOnce(json({ ok: true, name: "checkpoint-prune" }))
       .mockResolvedValueOnce(json({ hooks: [], valid_events: ["pre_tool_call", "post_tool_call"] }))
@@ -39,6 +40,7 @@ describe("HermesSystemService", () => {
     const service = new HermesSystemService({ endpoint, authentication: { mode: "cookie" }, profile: "work", fetcher });
     await service.getSystemStats();
     await service.getStatus();
+    await service.runDebugShare(true);
     await service.getCheckpoints();
     await service.pruneCheckpoints();
     await service.getHooks();
@@ -70,6 +72,7 @@ describe("HermesSystemService", () => {
     })).toEqual([
       ["/prefix/api/system/stats", "", "GET", null],
       ["/prefix/api/status", "?profile=work", "GET", null],
+      ["/prefix/api/ops/debug-share", "?profile=work", "POST", { redact: true }],
       ["/prefix/api/ops/checkpoints", "?profile=work", "GET", null],
       ["/prefix/api/ops/checkpoints/prune", "?profile=work", "POST", null],
       ["/prefix/api/ops/hooks", "?profile=work", "GET", null],
@@ -113,6 +116,12 @@ describe("System DTO normalizers", () => {
       python_version: null, python_impl: null, hermes_version: null, cpu_count: null, cpu_percent: 4.5,
       psutil: null, load_avg: [0.2, 0.4], uptime_seconds: null,
       memory: { total: 1024, available: null, used: 512, percent: null }, disk: null, process: null
+    });
+  });
+
+  it("normalizes debug-share URLs, redaction state and expiry", () => {
+    expect(normalizeDebugShare({ ok: true, urls: { paste: "https://paste.example/share" }, redacted: true, auto_delete_seconds: 3600 })).toMatchObject({
+      ok: true, urls: { paste: "https://paste.example/share" }, redacted: true, auto_delete_seconds: 3600
     });
   });
 
