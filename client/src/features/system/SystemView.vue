@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import type { HermesSystemService } from "../../services/system/systemService";
 import { HermesApiError } from "../../services/http/httpClient";
-import type { SystemStatsResponse, SystemStatusResponse, SystemUpdateCheckResponse, SystemPortalResponse, SystemCuratorResponse, SystemGatewayMigrationPlan, SystemCredentialPoolProvider, SystemCredentialPoolEntry } from "@hermes-web/shared/types";
+import type { SystemStatsResponse, SystemStatusResponse, SystemUpdateCheckResponse, SystemPortalResponse, SystemCuratorResponse, SystemGatewayMigrationPlan, SystemCredentialPoolProvider, SystemCredentialPoolEntry, SystemCheckpointsResponse, SystemHooksResponse, SystemHookEntry } from "@hermes-web/shared/types";
 
 const props = defineProps<{ service: HermesSystemService }>();
 const stats = ref<SystemStatsResponse | null>(null);
@@ -12,6 +12,17 @@ const portal = ref<SystemPortalResponse | null>(null);
 const curator = ref<SystemCuratorResponse | null>(null);
 const migrationPlan = ref<SystemGatewayMigrationPlan | null>(null);
 const credentials = ref<SystemCredentialPoolProvider[]>([]);
+const checkpoints = ref<SystemCheckpointsResponse | null>(null);
+const hooks = ref<SystemHooksResponse | null>(null);
+const hookEvent = ref("pre_tool_call");
+const hookCommand = ref("");
+const hookMatcher = ref("");
+const hookTimeout = ref("");
+const hookApprove = ref(true);
+const hookBusy = ref(false);
+const hookRemoveTarget = ref<{ event: string; command: string } | null>(null);
+const pruneConfirmOpen = ref(false);
+const pruneBusy = ref(false);
 const credentialProvider = ref("openrouter");
 const credentialKey = ref("");
 const credentialLabel = ref("");
@@ -57,8 +68,8 @@ async function load(): Promise<void> {
   const current = ++generation;
   loading.value = true;
   error.value = "";
-  const [host, gateway, portalResult, curatorResult, migrationResult, credentialResult, updateCheck] = await Promise.allSettled([
-    props.service.getSystemStats(), props.service.getStatus(), props.service.getPortal(), props.service.getCurator(), props.service.getGatewayMigrationPlan(), props.service.getCredentialPool(), props.service.checkForUpdate(false)
+  const [host, gateway, portalResult, curatorResult, migrationResult, credentialResult, checkpointsResult, hooksResult, updateCheck] = await Promise.allSettled([
+    props.service.getSystemStats(), props.service.getStatus(), props.service.getPortal(), props.service.getCurator(), props.service.getGatewayMigrationPlan(), props.service.getCredentialPool(), props.service.getCheckpoints(), props.service.getHooks(), props.service.checkForUpdate(false)
   ]);
   if (current !== generation) return;
   if (host.status === "fulfilled") stats.value = host.value;
@@ -75,6 +86,8 @@ async function load(): Promise<void> {
     migrationSupported.value = null;
   }
   if (credentialResult.status === "fulfilled") credentials.value = credentialResult.value.providers ?? [];
+  if (checkpointsResult.status === "fulfilled") checkpoints.value = checkpointsResult.value;
+  if (hooksResult.status === "fulfilled") hooks.value = hooksResult.value;
   if (updateCheck.status === "fulfilled") update.value = updateCheck.value;
   const failures = [host, gateway].filter((result) => result.status === "rejected");
   if (failures.length === 2 && !stats.value && !status.value) {
@@ -250,7 +263,7 @@ function safeHttpUrl(value: string | null | undefined): string | null {
   try { const url = new URL(value); return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : null; }
   catch { return null; }
 }
-watch(() => props.service, () => { dismissActionProgress(); stats.value = null; status.value = null; portal.value = null; curator.value = null; migrationPlan.value = null; migrationSupported.value = null; credentials.value = []; update.value = null; void load(); });
+watch(() => props.service, () => { dismissActionProgress(); stats.value = null; status.value = null; portal.value = null; curator.value = null; migrationPlan.value = null; migrationSupported.value = null; credentials.value = []; checkpoints.value = null; hooks.value = null; update.value = null; void load(); });
 onMounted(() => void load());
 onUnmounted(() => { generation++; dismissActionProgress(); });
 </script>
