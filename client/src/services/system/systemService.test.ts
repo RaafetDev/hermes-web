@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ServerEndpoint } from "../network/serverEndpoint";
 import { HermesSystemService } from "./systemService";
-import { normalizeSystemStats, normalizeSystemStatus, normalizeSystemPortal, normalizeSystemCurator, normalizeGatewayMigrationPlan } from "@hermes-web/shared/types";
+import { normalizeSystemStats, normalizeSystemStatus, normalizeSystemPortal, normalizeSystemCurator, normalizeGatewayMigrationPlan, normalizeCredentialPool } from "@hermes-web/shared/types";
 
 const endpoint = ServerEndpoint.parse("https://dashboard.test/prefix/");
 const json = (value: unknown) => new Response(JSON.stringify(value), { status: 200, headers: { "content-type": "application/json" } });
@@ -11,6 +11,9 @@ describe("HermesSystemService", () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(json({ os: "Linux", cpu_percent: 12.5 }))
       .mockResolvedValueOnce(json({ gateway_running: true }))
+      .mockResolvedValueOnce(json({ providers: [{ provider: "openrouter", entries: [{ index: 1, label: "Primary", token_preview: "sk-…", last_status: "ok" }] }] }))
+      .mockResolvedValueOnce(json({ ok: true, name: "credential-add" }))
+      .mockResolvedValueOnce(json({ ok: true, name: "credential-remove" }))
       .mockResolvedValueOnce(json({ eligible: true, blockers: [] }))
       .mockResolvedValueOnce(json({ ok: true, name: "gateway-migrate" }))
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
@@ -23,6 +26,9 @@ describe("HermesSystemService", () => {
     const service = new HermesSystemService({ endpoint, authentication: { mode: "cookie" }, profile: "work", fetcher });
     await service.getSystemStats();
     await service.getStatus();
+    await service.getCredentialPool();
+    await service.addCredentialPoolEntry({ provider: "openrouter", api_key: "secret", label: "Primary" });
+    await service.removeCredentialPoolEntry("openrouter", 1);
     await service.getGatewayMigrationPlan();
     await service.startGatewayMigration();
     await service.startGateway();
@@ -38,6 +44,9 @@ describe("HermesSystemService", () => {
     })).toEqual([
       ["/prefix/api/system/stats", "", "GET", null],
       ["/prefix/api/status", "?profile=work", "GET", null],
+      ["/prefix/api/credentials/pool", "?profile=work", "GET", null],
+      ["/prefix/api/credentials/pool", "?profile=work", "POST", { provider: "openrouter", api_key: "secret", label: "Primary" }],
+      ["/prefix/api/credentials/pool/openrouter/1", "?profile=work", "DELETE", null],
       ["/prefix/api/gateway/migrate/plan", "?profile=work", "GET", null],
       ["/prefix/api/gateway/migrate", "?profile=work", "POST", null],
       ["/prefix/api/gateway/start", "?profile=work", "POST", null],
@@ -65,6 +74,12 @@ describe("System DTO normalizers", () => {
       python_version: null, python_impl: null, hermes_version: null, cpu_count: null, cpu_percent: 4.5,
       psutil: null, load_avg: [0.2, 0.4], uptime_seconds: null,
       memory: { total: 1024, available: null, used: 512, percent: null }, disk: null, process: null
+    });
+  });
+
+  it("normalizes credential pool entries without inventing secret values", () => {
+    expect(normalizeCredentialPool({ providers: [{ provider: "openrouter", entries: [{ index: 1, token_preview: "sk-…" }] }] })).toMatchObject({
+      providers: [{ provider: "openrouter", entries: [{ index: 1, token_preview: "sk-…" }] }]
     });
   });
 
