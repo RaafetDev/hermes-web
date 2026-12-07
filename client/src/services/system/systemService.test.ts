@@ -52,7 +52,7 @@ describe("System DTO normalizers", () => {
       gateway_running: false,
       gateway_platforms: { telegram: { state: "future-state", error_code: null } },
       memory: { pressure: "unknown", gateway_rss_mb: null },
-      gatewaySharedWith: ["user-1"]
+      gateway_shared_with: ["user-1"]
     });
   });
 });
