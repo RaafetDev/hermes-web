@@ -197,6 +197,150 @@ async function discardPendingSend(id: string): Promise<void> {
   }
 }
 
+/**
+ * Explicitly retry one persisted receipt while the runtime session is idle.
+ * UNKNOWN/ACCEPTED retries require confirmation because the earlier request may have arrived.
+ * This intentionally dispatches only one text-only item; attachment recovery and busy-turn
+ * interruption remain separate upstream behaviors and are not approximated here.
+ */
+async function sendQueuedNow(id: string): Promise<void> {
+  if (
+    !outboxReady.value ||
+    !runtimeSessionId.value ||
+    !selectedSessionId.value ||
+    props.gateway.status !== "ready" ||
+    serverRunning.value ||
+    sending.value ||
+    hasPendingSubmission.value
+  ) return;
+
+  const snapshot = sendStore.all().find((row) => row.id === id);
+  const retryableStates = new Set<PendingSend["state"]>([
+    "QUEUED", "PARKED", "REJECTED", "UNKNOWN", "ACCEPTED"
+  ]);
+  if (
+    !snapshot ||
+    !retryableStates.has(snapshot.state) ||
+    snapshot.scope !== props.scope ||
+    snapshot.sessionId !== selectedSessionId.value ||
+    snapshot.requiresAttachmentRecovery ||
+    snapshot.attachments.length > 0
+  ) return;
+
+  if (
+    (snapshot.state === "UNKNOWN" || snapshot.state === "ACCEPTED") &&
+    !window.confirm(
+      "This prompt may already have reached Hermes. Sending it again can duplicate work. Continue with an explicit retry?"
+    )
+  ) return;
+
+  try {
+    await sendStore.promote(id);
+    refreshPendingSends();
+    await drainPendingQueue();
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not prepare the pending send for retry.";
+  }
+}
+
+/** One-at-a-time, user-initiated dispatch of the head QUEUED text receipt. */
+async function drainPendingQueue(): Promise<void> {
+  if (
+    !runtimeSessionId.value ||
+    !selectedSessionId.value ||
+    props.gateway.status !== "ready" ||
+    serverRunning.value ||
+    sending.value
+  ) return;
+
+  const rows = sendStore.all().filter((row) =>
+    row.scope === props.scope && row.sessionId === selectedSessionId.value
+  );
+  if (rows.some((row) => row.state === "SENDING")) return;
+  const next = rows.find((row) => row.state === "QUEUED");
+  if (!next) return;
+
+  sending.value = true;
+  error.value = "";
+  notice.value = "";
+  let rpcStarted = false;
+
+  try {
+    await sendStore.update(next.id, (row) => ({
+      ...row,
+      state: "SENDING",
+      mode: "QUEUE",
+      attempts: row.attempts + 1,
+      userOrderingReleased: false
+    }));
+    refreshPendingSends();
+
+    rpcStarted = true;
+    const result = await submitPrompt(props.gateway, {
+      sessionId: runtimeSessionId.value,
+      text: next.text,
+      queued: true,
+      submissionId: props.gateway.capabilities.sessionAuthority ? next.id : undefined
+    });
+    const accepted = new Set(["streaming", "queued", "redirected", "steered"]);
+    const state: PendingSend["state"] = result.status && accepted.has(result.status)
+      ? "ACCEPTED"
+      : result.status === "rejected" ? "REJECTED" : "UNKNOWN";
+    const userRowId = typeof result.user_row_id === "number" &&
+      Number.isSafeInteger(result.user_row_id) && result.user_row_id > 0
+      ? result.user_row_id
+      : null;
+
+    await sendStore.update(next.id, (row) => ({
+      ...row,
+      state,
+      userRowId,
+      requiresExactReconciliation: state !== "REJECTED",
+      refusalReason: null
+    }));
+    refreshPendingSends();
+
+    if (state === "ACCEPTED") {
+      notice.value = "Hermes accepted the manually retried queued prompt. Waiting for exact transcript reconciliation.";
+      await Promise.all([refreshTranscript(), loadSessions()]);
+    } else if (state === "REJECTED") {
+      notice.value = "Hermes rejected the retry. The receipt remains available for recovery.";
+    } else {
+      notice.value = "The retry result is uncertain. No further retry will happen automatically.";
+    }
+  } catch (cause) {
+    if (rpcStarted) {
+      try {
+        await sendStore.update(next.id, (row) => ({
+          ...row,
+          state: "UNKNOWN",
+          requiresExactReconciliation: true,
+          refusalReason: typeof cause === "object" && cause !== null
+            ? refusalReasonOf(cause as { data?: unknown })
+            : null
+        }));
+        refreshPendingSends();
+      } catch {
+        error.value = "The retry may have reached Hermes, but its local receipt could not be updated. Do not assume it was not sent.";
+      }
+    } else {
+      // No RPC was started: restore the captured known-unsent state.
+      try {
+        await sendStore.update(next.id, () => next);
+        refreshPendingSends();
+      } catch {
+        error.value = "The retry was not sent, but the local receipt could not be restored.";
+      }
+    }
+    if (!error.value) {
+      error.value = cause instanceof Error ? cause.message : "The manual retry failed; delivery may be uncertain.";
+    }
+  } finally {
+    sending.value = false;
+    refreshPendingSends();
+  }
+}
+
 async function initializeOutbox(): Promise<boolean> {
   if (outboxReady.value) return true;
   if (outboxInitPromise) return outboxInitPromise;
@@ -813,6 +957,9 @@ onUnmounted(() => {
         <small v-else-if="receipt.state === 'REJECTED'">
           The gateway rejected this prompt or its previous attachment requires recovery.
         </small>
+        <small v-if="receipt.requiresAttachmentRecovery || receipt.attachments.length > 0">
+          This receipt contains attachments that this web build cannot restore yet; manual retry is disabled.
+        </small>
         <small v-else-if="receipt.state === 'SENDING'">
           Submission is in progress. A reload will conservatively recover it as UNKNOWN.
         </small>
@@ -820,6 +967,15 @@ onUnmounted(() => {
           This send is waiting for an explicit queue/recovery workflow. It will not be sent automatically by this web port.
         </small>
         <div class="chat-outbox-actions">
+          <button
+            v-if="receipt.state !== 'SENDING' && !receipt.requiresAttachmentRecovery && receipt.attachments.length === 0"
+            class="primary-button"
+            type="button"
+            :disabled="!runtimeSessionId || gateway.status !== 'ready' || serverRunning || sending || hasPendingSubmission"
+            @click="sendQueuedNow(receipt.id)"
+          >
+            {{ receipt.state === 'QUEUED' || receipt.state === 'PARKED' ? "Send now" : "Send again" }}
+          </button>
           <button
             v-if="receipt.state === 'UNKNOWN' && !receipt.userOrderingReleased"
             class="control"
