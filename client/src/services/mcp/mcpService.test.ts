@@ -41,6 +41,35 @@ describe("HermesMcpService", () => {
     });
   });
 
+  it("starts, polls and cancels OAuth flows with exact routes", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ flowId: "flow-1", serverName: "remote", status: "authorization_required", authorizationUrl: "https://auth.test/" }))
+      .mockResolvedValueOnce(json({ flowId: "flow-1", serverName: "remote", status: "approved" }))
+      .mockResolvedValueOnce(json({ ok: true, status: "cancelled" }));
+    const service = new HermesMcpService({ endpoint, authentication: { mode: "cookie" }, profile: "work", fetcher });
+    await service.startOAuthFlow("remote");
+    await service.getOAuthFlowStatus("flow-1");
+    await service.cancelOAuthFlow("flow-1");
+    expect(fetcher.mock.calls.map(call => [new URL(String(call[0])).pathname, call[1]?.method ?? "GET"])).toEqual([
+      ["/proxy/api/mcp/servers/remote/auth", "POST"],
+      ["/proxy/api/mcp/oauth/flows/flow-1", "GET"],
+      ["/proxy/api/mcp/oauth/flows/flow-1", "DELETE"]
+    ]);
+  });
+
+  it("updates one environment variable without discarding other saved server config", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ mcp_servers: { remote: { url: "https://mcp.test", headers: { Authorization: "Bearer hidden" }, env: { OLD: "value" }, extra: true } } }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const service = new HermesMcpService({ endpoint, authentication: { mode: "cookie" }, profile: "work", fetcher });
+    await service.updateServerEnv("remote", "NEW", "secret");
+    expect(new URL(String(fetcher.mock.calls[0]![0])).searchParams.get("profile")).toBe("work");
+    expect(new URL(String(fetcher.mock.calls[1]![0])).searchParams.get("profile")).toBe("work");
+    const body = JSON.parse(String(fetcher.mock.calls[1]![1]?.body));
+    expect(body.profile).toBe("work");
+    expect(body.servers.remote).toMatchObject({ url: "https://mcp.test", headers: { Authorization: "Bearer hidden" }, env: { OLD: "value", NEW: "secret" }, extra: true });
+  });
+
   it("installs catalog entries with optional environment values", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(json({ ok: true }));
     const service = new HermesMcpService({ endpoint, authentication: { mode: "cookie" }, fetcher });

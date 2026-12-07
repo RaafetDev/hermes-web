@@ -59,3 +59,15 @@ export interface McpCatalogInstallRequest {
   name: string;
   env?: Record<string, string> | null;
 }
+
+export interface McpOAuthFlowResponse {
+  flowId: string;
+  serverName: string;
+  status: string;
+  authorizationUrl?: string | null;
+  error?: string | null;
+}
+export interface McpOAuthCancelResponse {
+  ok: boolean;
+  status: string;
+}
