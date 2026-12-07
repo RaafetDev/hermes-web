@@ -62,3 +62,29 @@ export function normalizeSystemStatus(value: unknown): SystemStatusResponse {
 export function normalizeSystemUpdateCheck(value: unknown): SystemUpdateCheckResponse {
   const r=rec(value); return {install_method:str(r.install_method),current_version:str(r.current_version),behind:num(r.behind),update_available:bool(r.update_available),can_apply:bool(r.can_apply),update_command:str(r.update_command),message:str(r.message)};
 }
+
+export interface SystemPortalFeature { label: string | null; state: string | null }
+export interface SystemPortalResponse {
+  logged_in: boolean | null; portal_url: string | null; inference_url: string | null;
+  provider: string | null; subscription_url: string | null; features: SystemPortalFeature[] | null;
+}
+export interface SystemCuratorResponse {
+  enabled: boolean | null; paused: boolean | null; interval_hours: number | null; last_run_at: string | null;
+  min_idle_hours: number | null; stale_after_days: number | null; archive_after_days: number | null;
+}
+export function normalizeSystemPortal(value: unknown): SystemPortalResponse {
+  const r=rec(value);
+  return {
+    logged_in:bool(r.logged_in), portal_url:str(r.portal_url), inference_url:str(r.inference_url),
+    provider:str(r.provider), subscription_url:str(r.subscription_url),
+    features:Array.isArray(r.features)?r.features.map(item=>{const f=rec(item);return {label:str(f.label),state:str(f.state)}}):null
+  };
+}
+export function normalizeSystemCurator(value: unknown): SystemCuratorResponse {
+  const r=rec(value);
+  return {
+    enabled:bool(r.enabled), paused:bool(r.paused), interval_hours:num(r.interval_hours),
+    last_run_at:str(r.last_run_at), min_idle_hours:num(r.min_idle_hours),
+    stale_after_days:num(r.stale_after_days), archive_after_days:num(r.archive_after_days)
+  };
+}
