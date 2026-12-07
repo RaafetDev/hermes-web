@@ -1,4 +1,5 @@
 import { ServerEndpoint } from "../network/serverEndpoint";
+import { applyProfileScope } from "./profileScope";
 
 export type RestAuthentication =
   | { mode: "token"; accessToken: string }
@@ -29,6 +30,7 @@ export interface HermesHttpClientOptions {
   endpoint: ServerEndpoint;
   authentication: RestAuthentication;
   customHeaders?: Readonly<Record<string, string>>;
+  profile?: string | null;
   fetcher?: typeof fetch;
 }
 
@@ -62,7 +64,11 @@ export class HermesHttpClient {
     path: string,
     init: RequestInit = {}
   ): Promise<T> {
-    const url = this.options.endpoint.resolve(path);
+    const url = applyProfileScope(
+      this.options.endpoint.resolve(path),
+      this.options.endpoint,
+      this.options.profile
+    );
     const headers = new Headers(init.headers);
     headers.set("Accept", "application/json");
 
@@ -79,7 +85,7 @@ export class HermesHttpClient {
       headers.set(name, value);
     }
 
-    const response = await this.fetcher(url, {
+    const response = await this.fetcher(url.toString(), {
       ...init,
       headers,
       credentials: "include"
