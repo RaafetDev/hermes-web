@@ -263,3 +263,11 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `client/src/services/toolsets/toolsetsService.ts` | `HermesApiService.kt`, `Toolset.kt`, `ToolsetConfig.kt`, `EnvVarConfig.kt` | GET list/config; PUT enabled/provider/env; POST post-setup and env reveal; DELETE env key; GET action status | `toolsetsService.test.ts` verifies endpoint encoding, verbs, bodies and profile query |
 | `shared/src/types/toolsets.ts` | `Toolset.kt`, `ToolsetConfig.kt`, `EnvVarConfig.kt`, `ActionStatusResponse.kt` | Toolset, provider, env var, setup result and action status DTOs | TypeScript typecheck |
 | `client/src/features/toolsets/ToolsetsView.vue` | `ToolsetsScreen.kt`, `ToolsetDetailScreen.kt`, both ViewModels | Search/status filtering, optimistic toggle, provider choice, key save/reveal/hide/clear, Nous auth notice and post-setup log polling | CI typecheck/build/tests; detailed Material 3 parity and scope-generation fencing remain |
+
+## Plugin management
+
+| Web target | Android source | Ported behavior | Verification |
+|---|---|---|---|
+| `client/src/services/plugins/pluginsService.ts` | `HermesApiService.kt`, `PluginManageRepository.kt`, `PluginRemovalRepository.kt` | REST installed/catalog reads, install, update with capability consent, enable/disable, visibility, rescan, provider save and env secret update; `plugins.manage` RPC list/remove/settings/update-all/auto-update | `pluginsService.test.ts` verifies REST routes and profile scope plus RPC action params |
+| `shared/src/types/plugins.ts` | `PluginInfo.kt`, `PluginManageModels.kt` | Installed/catalog plugin DTOs, settings schema, server rows, update results, auto-update and update-all summaries | TypeScript typecheck |
+| `client/src/features/plugins/PluginsView.vue` | `PluginsScreen.kt`, `CatalogPluginsView.kt`, `PluginDetailDialog.kt` | Installed/catalog tabs, search/tier/status filters, install, toggle, update consent, uninstall, visibility, update-all review, provider choices and schema-driven settings | CI typecheck/build/tests; exact Android visual parity and complete orphan plugin handling remain |
