@@ -7,3 +7,5 @@ export * from "./sessionBranchTree.js";
 export * from "./profiles.js";
 
 export * from "./analytics.js";
+
+export * from "./achievements.js";
