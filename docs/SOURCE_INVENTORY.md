@@ -242,3 +242,7 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 
 | `ui/system/components/OperationsSection.kt` | Diagnostics/maintenance action controls, backup/restore and import UI | `client/src/features/system/SystemView.vue` | PARTIAL; six operations ported with action tracking; backup/restore/debug share pending |
 | Operations endpoints in `data/remote/HermesApiService.kt`, `data/model/DoctorResponse.kt`, `ActionResponse.kt` | Doctor, security audit, prompt-size, dump, config migration and Skills Hub update contracts | `client/src/services/system/systemService.ts`, `shared/src/types/system.ts` | IMPLEMENTED for the six current operations; exact endpoint/profile contract tests |
+
+| `ui/system/components/CheckpointsSection.kt` | Checkpoint store summary and prune confirmation | `client/src/features/system/SystemView.vue` | PARTIAL; summary and confirmed prune action ported |
+| `ui/system/components/ShellHooksSection.kt` and hook card/form components | Shell-hook event/command management and approval state | `client/src/features/system/SystemView.vue` | PARTIAL; list/create/delete and approval semantics ported |
+| `data/model/CheckpointsResponse.kt`, `HookResponse.kt`, and related API methods | Checkpoint and shell-hook response/request contracts | `shared/src/types/system.ts`, `client/src/services/system/systemService.ts` | IMPLEMENTED; REST contract tests cover DELETE body and profile scope |
