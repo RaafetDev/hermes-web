@@ -205,3 +205,13 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `ui/localmodels/LocalModelsScreen.kt`, `ui/localmodels/LocalModelsViewModel.kt` | `client/src/features/localmodels/LocalModelsView.vue` | PARTIAL | Engine, hardware, staged models, active/recent jobs, pause/resume, 3-second visible-page polling and 404 unsupported-state handling. |
 | `data/model/LocalModels.kt` | `shared/src/types/localModels.ts` | IMPLEMENTED; normalized | Preserves camelCase wire fields, nullable hardware/job values and Android's running/paused active-job classification. |
 | `data/remote/HermesApiService.kt` (`getLocalModelsStatus`, `getLocalModelsHardware`, `getLocalModelJobs`, `pauseLocalModelDownload`, `resumeLocalModelDownload`) | `client/src/services/localmodels/localModelsService.ts` | IMPLEMENTED; REST contract tests | GET status/hardware/jobs; POST pause/resume with JSON `{jobId}`; routes are gateway-global and not profile-scoped. |
+
+## Model catalog and assignments
+
+| Upstream source | Web equivalent | Port status | Notes |
+|---|---|---|---|
+| `ui/model/ModelScreen.kt`, `ui/model/ModelViewModel.kt` | `client/src/features/models/ModelsView.vue` | PARTIAL | Main model, profile model, auxiliary tasks, pinned models, provider cards/search, usage/capabilities, expensive-model confirmation and MOA JSON editor. |
+| `data/ws/ModelOptionsRepository.kt`, `data/ws/ModelCatalogStore.kt`, `data/ws/contract/ModelOptionsParams.kt` | `client/src/services/models/modelsService.ts` | PARTIAL | Profile-scoped `model.options` WebSocket RPC, REST fallback, 60-second in-memory cache and request deduplication; cache is service-local rather than shared across all screens. |
+| `data/model/ModelOption.kt`, `ModelInfoResponse.kt`, `ModelAssignment.kt` | `shared/src/types/models.ts` | IMPLEMENTED; normalization tests | Provider catalog, capability map, usage/limits, model-info enrichment, auxiliary assignments, MOA config and expensive-model confirmation DTOs. |
+| Model endpoints in `data/remote/HermesApiService.kt` | `client/src/services/models/modelsService.ts`, `client/src/services/profiles/profileService.ts` | IMPLEMENTED; REST/RPC contract tests | GET options/info/auxiliary/MOA; POST model assignment; PUT MOA; profile default model uses existing profile service PUT route. |
+| `data/model/PinnedModel.kt`, `AuthManager.getPinnedModels/savePinnedModels` | `client/src/features/models/ModelsView.vue` | PARTIAL | Max 15 pins; localStorage namespace includes dashboard URL and active profile rather than Android encrypted preferences. |
