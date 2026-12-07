@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ServerEndpoint } from "../network/serverEndpoint";
 import { HermesSystemService } from "./systemService";
-import { normalizeSystemStats, normalizeSystemStatus, normalizeSystemPortal, normalizeSystemCurator, normalizeGatewayMigrationPlan, normalizeCredentialPool, normalizeSystemActionStatus } from "@hermes-web/shared/types";
+import { normalizeSystemStats, normalizeSystemStatus, normalizeSystemPortal, normalizeSystemCurator, normalizeGatewayMigrationPlan, normalizeCredentialPool, normalizeSystemActionStatus, normalizeCheckpoints, normalizeHooks } from "@hermes-web/shared/types";
 
 const endpoint = ServerEndpoint.parse("https://dashboard.test/prefix/");
 const json = (value: unknown) => new Response(JSON.stringify(value), { status: 200, headers: { "content-type": "application/json" } });
@@ -11,6 +11,11 @@ describe("HermesSystemService", () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(json({ os: "Linux", cpu_percent: 12.5 }))
       .mockResolvedValueOnce(json({ gateway_running: true }))
+      .mockResolvedValueOnce(json({ sessions: [{ session: "s1", files: 3, bytes: 1024 }], total_bytes: 1024 }))
+      .mockResolvedValueOnce(json({ ok: true, name: "checkpoint-prune" }))
+      .mockResolvedValueOnce(json({ hooks: [], valid_events: ["pre_tool_call", "post_tool_call"] }))
+      .mockResolvedValueOnce(json({ ok: true, name: "hook-create" }))
+      .mockResolvedValueOnce(json({ ok: true, name: "hook-delete" }))
       .mockResolvedValueOnce(json({ ok: true, name: "hermes-doctor", pid: 100 }))
       .mockResolvedValueOnce(json({ ok: true, name: "security-audit" }))
       .mockResolvedValueOnce(json({ ok: true, name: "prompt-size" }))
@@ -34,6 +39,11 @@ describe("HermesSystemService", () => {
     const service = new HermesSystemService({ endpoint, authentication: { mode: "cookie" }, profile: "work", fetcher });
     await service.getSystemStats();
     await service.getStatus();
+    await service.getCheckpoints();
+    await service.pruneCheckpoints();
+    await service.getHooks();
+    await service.createHook({ event: "pre_tool_call", command: "echo hi", matcher: null, timeout: 30, approve: true });
+    await service.deleteHook({ event: "pre_tool_call", command: "echo hi" });
     await service.runDoctor();
     await service.runSecurityAudit();
     await service.runPromptSize();
@@ -60,6 +70,11 @@ describe("HermesSystemService", () => {
     })).toEqual([
       ["/prefix/api/system/stats", "", "GET", null],
       ["/prefix/api/status", "?profile=work", "GET", null],
+      ["/prefix/api/ops/checkpoints", "?profile=work", "GET", null],
+      ["/prefix/api/ops/checkpoints/prune", "?profile=work", "POST", null],
+      ["/prefix/api/ops/hooks", "?profile=work", "GET", null],
+      ["/prefix/api/ops/hooks", "?profile=work", "POST", { event: "pre_tool_call", command: "echo hi", matcher: null, timeout: 30, approve: true }],
+      ["/prefix/api/ops/hooks", "?profile=work", "DELETE", { event: "pre_tool_call", command: "echo hi" }],
       ["/prefix/api/ops/doctor", "?profile=work", "POST", null],
       ["/prefix/api/ops/security-audit", "?profile=work", "POST", null],
       ["/prefix/api/ops/prompt-size", "?profile=work", "POST", null],
@@ -98,6 +113,15 @@ describe("System DTO normalizers", () => {
       python_version: null, python_impl: null, hermes_version: null, cpu_count: null, cpu_percent: 4.5,
       psutil: null, load_avg: [0.2, 0.4], uptime_seconds: null,
       memory: { total: 1024, available: null, used: 512, percent: null }, disk: null, process: null
+    });
+  });
+
+  it("normalizes checkpoints and shell-hook payloads", () => {
+    expect(normalizeCheckpoints({ sessions: [{ session: "s1", files: 2, bytes: 512 }], total_bytes: 512 })).toMatchObject({
+      sessions: [{ session: "s1", files: 2, bytes: 512 }], total_bytes: 512
+    });
+    expect(normalizeHooks({ hooks: [{ event: "pre_tool_call", command: "echo hi", allowed: true }], valid_events: ["pre_tool_call"] })).toMatchObject({
+      hooks: [{ event: "pre_tool_call", command: "echo hi", allowed: true }], valid_events: ["pre_tool_call"]
     });
   });
 
