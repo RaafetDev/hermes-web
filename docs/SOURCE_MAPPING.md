@@ -42,3 +42,14 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `ui/sessions/SessionsViewModel.kt`, `SessionsScreen.kt`, paging and branch helpers | Session history, search, paging and lineage behavior | `client/src/features/sessions/SessionHistoryView.vue`, `shared/src/types/sessionBranchTree.ts` | Partial source review; list/search/transcript foundations implemented; advanced live/project/grouping/undo behaviors pending |
 | `data/model/SessionListResponse.kt`, `SessionMessagesResponse.kt`, session DTOs | Session list/message/timeline/search and mutation wire models | `shared/src/types/sessions.ts`, `shared/src/types/serialization.ts` | Typed wire models and serializer helpers implemented; remaining model files not yet reviewed |
 | `data/session/SessionMutationFence.kt` | Snapshot revision/generation fence | `client/src/services/sessions/sessionService.ts` | Revision required; generation optional; writes fail closed if revision is missing |
+
+
+## Cron jobs module mapping
+
+| Upstream source | Web equivalent | Port status | Notes |
+|---|---|---|---|
+| `ui/cron/CronJobsScreen.kt` | `client/src/features/cron/CronJobsView.vue` | IMPLEMENTATION_IN_PROGRESS | List, empty/loading/error states, status badges, details and implemented actions; source editor dialog not yet ported |
+| `ui/cron/CronJobsViewModel.kt` | `client/src/features/cron/CronJobsView.vue`, `client/src/services/cron/cronService.ts` | PARTIAL | Load, pause, resume, trigger, stop/cancel and delete; SWR cache, scope-fencing, cron.changed listener and editor workflows remain |
+| `ui/cron/CronJobDisplayState.kt` | `shared/src/types/cron.ts` | IMPLEMENTED; unit-tested | Exact active/completed/error mapping and unknown-state fallback to paused |
+| `data/model/CronJob.kt`, `CronJobRequests.kt`, `CronBlueprint.kt` | `shared/src/types/cron.ts` | IMPLEMENTED; contract tests | DTO fields and request envelopes mapped from kotlinx.serialization source |
+| `data/remote/HermesApiService.kt` cron declarations | `client/src/services/cron/cronService.ts` | IMPLEMENTED; endpoint tests | Exact REST paths, verbs, profile query and JSON request envelope |
