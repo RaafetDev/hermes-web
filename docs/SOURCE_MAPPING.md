@@ -182,3 +182,12 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `shared/src/types/skills.ts` | `data/model/Skill.kt`, content/toggle/lock request DTOs | Installed skill metadata, linked files, lock state and content/mutation types | TypeScript typecheck |
 | `client/src/features/skills/skillFilters.ts` | `ui/skills/SkillListFilter.kt` | Case-insensitive query, enabled state, category and source filtering | `skillFilters.test.ts` |
 | `client/src/features/skills/SkillsView.vue` | `ui/skills/SkillsScreen.kt`, installed-skill components | Installed list, detail/lock, optimistic toggle, editor, discard and uninstall confirmation | CI build and unit tests; Hub view not yet ported |
+
+
+## Model management
+
+| Web target | Android source | Ported behavior | Verification |
+|---|---|---|---|
+| `client/src/services/models/modelService.ts` | `data/remote/HermesApiService.kt`, `data/ws/ModelOptionsRepository.kt` | Profile-scoped REST catalog fallback, model info, auxiliary assignments, MOA config and model assignment POST | `modelService.test.ts` covers routes, profile query and request bodies |
+| `shared/src/types/models.ts` | `data/model/ModelOption.kt`, `ModelInfoResponse.kt`, `ModelAssignment.kt` | Provider/capability/usage, current model, auxiliary task and MOA wire types | TypeScript typecheck |
+| `client/src/features/models/ModelsView.vue` | `ui/model/ModelScreen.kt`, `ModelViewModel.kt` | Provider search, main model picker with expensive confirmation, auxiliary overrides/reset and read-only MOA summary | CI build and unit tests; MOA editor and pinned persistence pending |
