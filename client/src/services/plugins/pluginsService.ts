@@ -3,7 +3,7 @@ import type { HermesGatewaySocket } from "../gateway/gatewaySocket";
 import { mobileGatewayMethods } from "../gateway/methods";
 import {
   normalizePluginsHub, normalizePluginCatalog, normalizeAgentPluginRow, normalizePluginManageSettingsResult,
-  normalizePluginUpdateAll, normalizePluginAutoUpdate, normalizePluginRemoval,
+  normalizePluginUpdateAll, normalizePluginAutoUpdate, normalizePluginRemoval, normalizePluginUpdate,
   type PluginsHubResponse, type PluginCatalogResponse, type AgentPluginRow,
   type PluginsManageSettingsResult, type PluginUpdateAllResult, type PluginAutoUpdateState,
   type PluginRemovalResult, type AgentPluginInstallBody, type PluginProvidersPutRequest
@@ -71,7 +71,6 @@ export class HermesPluginsService {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ accept_capabilities: acceptCapabilities })
     });
-    const { normalizePluginUpdate } = await import("@hermes-web/shared/types");
     return normalizePluginUpdate(result);
   }
   async enablePlugin(name: string): Promise<void> {
