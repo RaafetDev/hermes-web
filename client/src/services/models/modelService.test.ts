@@ -1,0 +1,46 @@
+import { describe, expect, it, vi } from "vitest";
+import { ServerEndpoint } from "../network/serverEndpoint";
+import { HermesModelService } from "./modelService";
+
+const endpoint = ServerEndpoint.parse("https://dashboard.test/proxy/");
+const json = (value: unknown) => new Response(JSON.stringify(value), {
+  status: 200, headers: { "content-type": "application/json" }
+});
+
+describe("HermesModelService", () => {
+  it("loads catalog and profile model data from the Android REST fallback routes", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ providers: [{ slug: "openai", name: "OpenAI", models: ["gpt-x"] }] }))
+      .mockResolvedValueOnce(json({ model: "gpt-x", provider: "openai", effective_context_length: 128000 }))
+      .mockResolvedValueOnce(json({ main: { provider: "openai", model: "gpt-x" }, tasks: [] }))
+      .mockResolvedValueOnce(json({ default_preset: "", presets: {} }));
+    const service = new HermesModelService({ endpoint, authentication: { mode: "cookie" }, profile: "work", fetcher });
+    await expect(service.getModelOptions()).resolves.toMatchObject({ providers: [{ slug: "openai", models: ["gpt-x"] }] });
+    await expect(service.getModelInfo()).resolves.toMatchObject({ model: "gpt-x", effective_context_length: 128000 });
+    await expect(service.getAuxiliaryModels()).resolves.toMatchObject({ main: { provider: "openai", model: "gpt-x" }, tasks: [] });
+    await expect(service.getMoaConfig()).resolves.toMatchObject({ presets: {}, max_tokens: 4096 });
+    expect(fetcher.mock.calls.map(call => new URL(String(call[0])).pathname)).toEqual([
+      "/proxy/api/model/options", "/proxy/api/model/info", "/proxy/api/model/auxiliary", "/proxy/api/model/moa"
+    ]);
+    expect(fetcher.mock.calls.every(call => new URL(String(call[0])).searchParams.get("profile") === "work")).toBe(true);
+  });
+
+  it("submits exact main, auxiliary, reset and expensive-confirm assignment bodies", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ confirm_required: true, confirm_message: "Expensive model" }))
+      .mockResolvedValueOnce(json({ ok: true }))
+      .mockResolvedValueOnce(json({ ok: true }))
+      .mockResolvedValueOnce(json({ ok: true }));
+    const service = new HermesModelService({ endpoint, authentication: { mode: "cookie" }, fetcher });
+    await service.setModelAssignment({ scope: "main", provider: "openai", model: "gpt-x" });
+    await service.setModelAssignment({ scope: "main", provider: "openai", model: "gpt-x", confirm_expensive_model: true });
+    await service.setModelAssignment({ scope: "auxiliary", task: "vision", provider: "openai", model: "gpt-v" });
+    await service.setModelAssignment({ scope: "auxiliary", task: "__reset__", provider: "", model: "" });
+    expect(fetcher.mock.calls.map(call => JSON.parse(String(call[1]?.body)))).toEqual([
+      { scope: "main", provider: "openai", model: "gpt-x" },
+      { scope: "main", provider: "openai", model: "gpt-x", confirm_expensive_model: true },
+      { scope: "auxiliary", task: "vision", provider: "openai", model: "gpt-v" },
+      { scope: "auxiliary", task: "__reset__", provider: "", model: "" }
+    ]);
+  });
+});
