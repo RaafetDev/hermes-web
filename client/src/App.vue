@@ -116,6 +116,7 @@ async function probeServer(): Promise<void> {
   authInfo.value = null;
   gatewayCredential.value = null;
   sessionService.value = null;
+  cronService.value = null;
   activeView.value = "overview";
   authMessage.value = "";
   authError.value = "";
@@ -191,6 +192,7 @@ async function validateCredentials(): Promise<void> {
   if (!authInfo.value || !authMode.value) return;
   closeGatewaySocket();
   sessionService.value = null;
+  cronService.value = null;
   activeView.value = "overview";
   authState.value = "connecting";
   authError.value = "";
@@ -230,6 +232,7 @@ async function validateCredentials(): Promise<void> {
     }
   } catch (error) {
     sessionService.value = null;
+    cronService.value = null;
     authState.value = "ready";
     authError.value = error instanceof Error ? error.message : "Authentication failed.";
   }
