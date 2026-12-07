@@ -242,7 +242,8 @@ async function resumeSession(): Promise<void> {
       running?: boolean;
     }>(mobileGatewayMethods.SESSION_RESUME, {
       session_id: sessionId,
-      source: DESKTOP_SESSION_SOURCE
+      source: DESKTOP_SESSION_SOURCE,
+      omit_messages: true
     });
 
     const runtimeId = typeof result.session_id === "string" ? result.session_id.trim() : "";
