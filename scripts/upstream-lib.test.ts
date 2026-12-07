@@ -66,3 +66,27 @@ test("maps webhook source models and management UI to their exact web modules", 
     "client/src/features/webhooks/"
   );
 });
+
+
+test("maps profile management and scope source files to their web counterparts", () => {
+  assert.equal(
+    mapUpstreamPath("app/src/main/java/com/m57/hermescontrol/data/model/Profile.kt"),
+    "shared/src/types/profiles.ts"
+  );
+  assert.equal(
+    mapUpstreamPath("app/src/main/java/com/m57/hermescontrol/ui/profiles/ProfilesScreen.kt"),
+    "client/src/features/profiles/"
+  );
+  assert.equal(
+    mapUpstreamPath("app/src/main/java/com/m57/hermescontrol/data/session/ProfileSwitchCoordinator.kt"),
+    "client/src/App.vue"
+  );
+  assert.equal(
+    mapUpstreamPath("app/src/main/java/com/m57/hermescontrol/data/remote/ProfileScopeInterceptor.kt"),
+    "client/src/services/http/profileScope.ts"
+  );
+  assert.equal(
+    mapUpstreamPath("app/src/main/java/com/m57/hermescontrol/data/ws/WsProfileParams.kt"),
+    "shared/src/gateway/profileScope.ts"
+  );
+});
