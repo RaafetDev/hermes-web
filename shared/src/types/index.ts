@@ -13,3 +13,4 @@ export * from "./achievements.js";
 export * from "./logs.js";
 
 export * from "./pairing.js";
+export * from "./envVars.js";
