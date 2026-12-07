@@ -1,5 +1,5 @@
 import { HermesHttpClient, type HermesHttpClientOptions } from "../http/httpClient";
-import { normalizeSystemStats, normalizeSystemStatus, normalizeSystemUpdateCheck, normalizeSystemPortal, normalizeSystemCurator, normalizeGatewayMigrationPlan, normalizeGatewayMigrationStart, type SystemStatsResponse, type SystemStatusResponse, type SystemUpdateCheckResponse, type SystemPortalResponse, type SystemCuratorResponse, type SystemGatewayMigrationPlan, type SystemGatewayMigrationStartResponse } from "@hermes-web/shared/types";
+import { normalizeSystemStats, normalizeSystemStatus, normalizeSystemUpdateCheck, normalizeSystemPortal, normalizeSystemCurator, normalizeGatewayMigrationPlan, normalizeGatewayMigrationStart, normalizeCredentialPool, normalizeSystemAction, type SystemCredentialPoolResponse, type SystemCredentialPoolAddRequest, type SystemActionResponse, type SystemStatsResponse, type SystemStatusResponse, type SystemUpdateCheckResponse, type SystemPortalResponse, type SystemCuratorResponse, type SystemGatewayMigrationPlan, type SystemGatewayMigrationStartResponse } from "@hermes-web/shared/types";
 
 export interface HermesSystemServiceOptions {
   endpoint: HermesHttpClientOptions["endpoint"];
@@ -29,6 +29,22 @@ export class HermesSystemService {
   }
   restartGateway(): Promise<void> {
     return this.client.request("api/gateway/restart", { method: "POST" });
+  }
+  async getCredentialPool(): Promise<SystemCredentialPoolResponse> {
+    return normalizeCredentialPool(await this.client.request<unknown>("api/credentials/pool"));
+  }
+  async addCredentialPoolEntry(body: SystemCredentialPoolAddRequest): Promise<SystemActionResponse> {
+    return normalizeSystemAction(await this.client.request<unknown>("api/credentials/pool", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    }));
+  }
+  async removeCredentialPoolEntry(provider: string, index: number): Promise<SystemActionResponse> {
+    if (!provider.trim()) throw new TypeError("Credential provider is required");
+    if (!Number.isInteger(index) || index < 0) throw new TypeError("Credential index must be a non-negative integer");
+    const path = `api/credentials/pool/${encodeURIComponent(provider)}/${index}`;
+    return normalizeSystemAction(await this.client.request<unknown>(path, { method: "DELETE" }));
   }
   async getGatewayMigrationPlan(): Promise<SystemGatewayMigrationPlan> {
     return normalizeGatewayMigrationPlan(await this.client.request<unknown>("api/gateway/migrate/plan"));
