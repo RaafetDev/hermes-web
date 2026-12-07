@@ -95,7 +95,6 @@ function closeGatewaySocket(): void {
 }
 
 watch(serverUrl, () => {
-  outboxScope.value = "";
   closeGatewaySocket();
   authInfo.value = null;
   gatewayCredential.value = null;
@@ -116,6 +115,7 @@ async function probeServer(): Promise<void> {
   authState.value = "probing";
   authInfo.value = null;
   gatewayCredential.value = null;
+  outboxScope.value = "";
   sessionService.value = null;
   activeView.value = "overview";
   authMessage.value = "";
