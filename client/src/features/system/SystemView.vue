@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, watch } from "vue";
 import type { HermesSystemService } from "../../services/system/systemService";
 import { HermesApiError } from "../../services/http/httpClient";
-import type { SystemStatsResponse, SystemStatusResponse, SystemUpdateCheckResponse, SystemPortalResponse, SystemCuratorResponse, SystemGatewayMigrationPlan, SystemCredentialPoolProvider } from "@hermes-web/shared/types";
+import type { SystemStatsResponse, SystemStatusResponse, SystemUpdateCheckResponse, SystemPortalResponse, SystemCuratorResponse, SystemGatewayMigrationPlan, SystemCredentialPoolProvider, SystemCredentialPoolEntry } from "@hermes-web/shared/types";
 
 const props = defineProps<{ service: HermesSystemService }>();
 const stats = ref<SystemStatsResponse | null>(null);
@@ -112,6 +112,14 @@ async function addCredential(): Promise<void> {
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : "Could not add credential.";
   } finally { credentialBusy.value = false; }
+}
+function requestCredentialRemoval(provider: SystemCredentialPoolProvider, entry: SystemCredentialPoolEntry): void {
+  if (!provider.provider || entry.index == null) return;
+  credentialRemoveTarget.value = {
+    provider: provider.provider,
+    index: entry.index,
+    label: entry.label ?? `API key ${entry.index}`
+  };
 }
 async function removeCredential(): Promise<void> {
   const target = credentialRemoveTarget.value;
@@ -266,7 +274,7 @@ onMounted(() => void load());
           <div v-for="entry in provider.entries ?? []" :key="entry.index ?? entry.label ?? 'entry'" class="system-credential-row">
             <div><strong>{{ entry.label ?? `API key ${entry.index ?? 0}` }}</strong><p class="muted">{{ entry.token_preview ?? "Value hidden" }}<span v-if="entry.auth_type"> · {{ entry.auth_type }}</span></p></div>
             <span class="system-credential-status">{{ entry.last_status ?? "Status unknown" }}</span>
-            <button v-if="entry.index != null && provider.provider" class="icon-control danger-control" type="button" :disabled="credentialBusy" :aria-label="`Remove ${entry.label ?? 'credential'}`" @click="credentialRemoveTarget = { provider: provider.provider!, index: entry.index!, label: entry.label ?? `API key ${entry.index}` }">Remove</button>
+            <button v-if="entry.index != null && provider.provider" class="icon-control danger-control" type="button" :disabled="credentialBusy" :aria-label="`Remove ${entry.label ?? 'credential'}`" @click="requestCredentialRemoval(provider, entry)">Remove</button>
           </div>
         </div>
       </section>
