@@ -4,6 +4,8 @@ import {
   analyticsSummary,
   formatAnalyticsCost,
   formatAnalyticsTokens,
+  normalizeAnalyticsResponse,
+  normalizeModelsAnalyticsResponse,
   recordedActualCost,
   recordedEstimate,
   type AnalyticsResponse
@@ -71,5 +73,29 @@ describe("AnalyticsSummary source parity", () => {
     expect(formatAnalyticsTokens(1_250_000)).toBe("1.3M");
     expect(formatAnalyticsCost(0.0004)).toBe("<$0.01");
     expect(formatAnalyticsCost(12.345)).toBe("$12.35");
+  });
+});
+
+
+describe("Kotlin default-value compatibility", () => {
+  it("normalizes omitted usage collections and nested defaults", () => {
+    const usage = normalizeAnalyticsResponse({
+      by_model: [{ model: "m", aux_tasks: [{}] }],
+      skills: {},
+      totals: {}
+    });
+    expect(usage.daily).toEqual([]);
+    expect(usage.totals.total_sessions).toBe(0);
+    expect(usage.totals.total_api_calls).toBe(0);
+    expect(usage.skills.summary.distinct_skills_used).toBe(0);
+    expect(usage.by_model[0]?.aux_tasks[0]?.models).toEqual([]);
+    expect(usage.tools).toEqual([]);
+  });
+
+  it("normalizes omitted per-model totals and provider fields", () => {
+    const result = normalizeModelsAnalyticsResponse({ models: [{ model: "m" }], totals: {} });
+    expect(result.models[0]).toMatchObject({ model: "m", provider: "", sessions: 0, api_calls: 0 });
+    expect(result.totals.distinct_models).toBe(0);
+    expect(result.totals.total_sessions).toBe(0);
   });
 });
