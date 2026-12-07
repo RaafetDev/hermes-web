@@ -43,6 +43,11 @@ function progressOf(job: LocalModelJob): number | null {
   return null;
 }
 
+function progressLabel(job: LocalModelJob): string {
+  const progress = progressOf(job);
+  return progress === null ? formatBytes(job.doneBytes) : `${Math.round(progress)}%`;
+}
+
 function isNotFound(cause: unknown): boolean {
   return typeof cause === "object" && cause !== null && "status" in cause && (cause as { status?: unknown }).status === 404;
 }
@@ -182,9 +187,9 @@ onUnmounted(() => {
             <div><strong>{{ job.target || job.modelId || job.kind || job.jobId }}</strong><p class="muted">{{ job.phase || job.kind }}<span v-if="job.detail"> · {{ job.detail }}</span></p></div>
             <span class="local-models-badge" :data-state="job.status === 'running' ? 'info' : 'warning'">{{ job.status }}</span>
           </div>
-          <div class="local-models-progress" v-if="progressOf(job) !== null"><span :style="{ width: progressOf(job) + '%' }"></span></div>
+          <div class="local-models-progress" v-if="progressOf(job) !== null"><span :style="{ width: (progressOf(job) ?? 0) + '%' }"></span></div>
           <div class="local-models-job-meta">
-            <span>{{ progressOf(job) === null ? formatBytes(job.doneBytes) : Math.round(progressOf(job)!) + "%" }}</span>
+            <span>{{ progressLabel(job) }}</span>
             <span v-if="job.totalBytes">{{ formatBytes(job.doneBytes) }} / {{ formatBytes(job.totalBytes) }}</span>
             <span v-if="job.bytesPerSec">{{ formatBytes(job.bytesPerSec) }}/s</span>
             <span v-if="job.etaSeconds != null">ETA {{ formatDuration(job.etaSeconds) }}</span>
@@ -233,9 +238,9 @@ onUnmounted(() => {
 .local-models-card dt { color: var(--md-sys-color-on-surface-variant); }
 .local-models-card dd { margin: 0; text-align: end; overflow-wrap: anywhere; }
 .local-models-badge { display: inline-flex; flex: 0 0 auto; padding: 4px 9px; border-radius: 999px; background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface-variant); font-size: 11px; text-transform: capitalize; }
-.local-models-badge[data-state="success"] { background: var(--hermes-status-success-container); color: var(--hermes-status-success); }
-.local-models-badge[data-state="warning"] { background: var(--hermes-status-warning-container); color: var(--hermes-status-warning); }
-.local-models-badge[data-state="error"] { background: var(--hermes-status-error-container); color: var(--hermes-status-error); }
+.local-models-badge[data-state="success"] { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.local-models-badge[data-state="warning"] { background: var(--md-sys-color-surface-container-high); color: var(--hermes-status-warning); }
+.local-models-badge[data-state="error"] { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
 .local-models-badge[data-state="info"] { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
 .local-models-section { display: grid; gap: 12px; }
 .local-models-empty { padding: 8px 0; }
