@@ -35,13 +35,17 @@ describe("HermesSystemService", () => {
 });
 
 describe("System DTO normalizers", () => {
-  it("preserves nullable host metrics and filters invalid load samples", () => {
-    expect(normalizeSystemStats({ os: "Linux", cpu_percent: 4.5, load_avg: [0.2, "bad", 0.4], memory: { total: 1024, used: 512 } })).toEqual({
+  it("preserves nullable host metrics and typed load-average samples", () => {
+    expect(normalizeSystemStats({ os: "Linux", cpu_percent: 4.5, load_avg: [0.2, 0.4], memory: { total: 1024, used: 512 } })).toEqual({
       os: "Linux", os_release: null, os_version: null, platform: null, arch: null, hostname: null,
       python_version: null, python_impl: null, hermes_version: null, cpu_count: null, cpu_percent: 4.5,
       psutil: null, load_avg: [0.2, 0.4], uptime_seconds: null,
       memory: { total: 1024, available: null, used: 512, percent: null }, disk: null, process: null
     });
+  });
+
+  it("rejects malformed numeric arrays rather than silently dropping wire values", () => {
+    expect(() => normalizeSystemStats({ load_avg: [0.1, "bad"] })).toThrow(TypeError);
   });
 
   it("keeps unknown pressure states unknown and preserves platform state strings", () => {
