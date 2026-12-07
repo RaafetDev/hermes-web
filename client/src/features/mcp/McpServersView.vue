@@ -177,6 +177,7 @@ async function startOAuth(server: McpServer): Promise<void> {
     const authUrl = safeOAuthUrl(flow.authorizationUrl);
     if (!flow.flowId || !authUrl) {
       popup?.close();
+      if (flow.flowId) void props.service.cancelOAuthFlow(flow.flowId).catch(() => undefined);
       oauthError.value = "The server did not return a valid OAuth authorization URL.";
       return;
     }

@@ -7,7 +7,7 @@ describe("parseMcpJson", () => {
       files: { command: "npx", args: ["-y", "@mcp/files"], env: { ROOT: "/data" } },
       remote: { url: "https://mcp.example/sse", headers: { Authorization: "Bearer abc" } }
     } }))).toEqual([
-      { name: "files", command: "npx", args: ["-y", "@mcp/files"], env: { ROOT: "/data" } },
+      { name: "files", command: "npx", args: ["-y", "@mcp/files"], env: { ROOT: "/data" }, auth: "none" },
       { name: "remote", url: "https://mcp.example/sse", auth: "header", bearerToken: "abc" }
     ]);
   });

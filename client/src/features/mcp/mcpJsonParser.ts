@@ -42,7 +42,8 @@ function parseServer(name: string, obj: JsonObject): AddMcpServerRequest | null 
   const url = stringValue(obj.url);
   const command = stringValue(obj.command);
   if (!url && !command) return null;
-  const args = Array.isArray(obj.args) ? obj.args.filter((item): item is string => typeof item === "string") : undefined;
+  const hasArgs = Array.isArray(obj.args);
+  const args = hasArgs ? (obj.args as unknown[]).filter((item): item is string => typeof item === "string") : undefined;
   const env = stringMap(obj.env);
   let auth = stringValue(obj.auth)?.toLowerCase() ?? "none";
   let bearerToken = stringValue(obj.bearerToken) ?? undefined;
@@ -57,9 +58,9 @@ function parseServer(name: string, obj: JsonObject): AddMcpServerRequest | null 
   return {
     name: cleanName,
     ...(command ? { command } : { url: url ?? undefined }),
-    ...(args?.length ? { args } : {}),
+    ...(hasArgs ? { args: args ?? [] } : {}),
     ...(env ? { env } : {}),
-    ...(finalAuth !== "none" ? { auth: finalAuth } : {}),
+    auth: finalAuth,
     ...(finalAuth === "header" && bearerToken ? { bearerToken } : {})
   };
 }
