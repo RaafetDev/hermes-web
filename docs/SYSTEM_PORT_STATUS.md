@@ -41,4 +41,4 @@ The full Android System screen still includes update check/apply and receipt, ga
 
 ## Verification
 
-The service contract tests cover host/status/portal/curator reads, gateway lifecycle, curator pause/run/action status, credential pool, checkpoints, shell-hook routes/bodies, update check/apply/receipt, migration plan/start, and diagnostic/maintenance operations. Full feature parity remains `IMPLEMENTATION_IN_PROGRESS` pending integration, browser-level interaction coverage, and visual/RTL comparison with Android.
+The service contract tests cover host/status/portal/curator reads, gateway lifecycle, curator pause/run/action status, credential pool, checkpoints, shell-hook routes/bodies, update check/apply/receipt, migration plan/start, diagnostic/maintenance operations, backup streaming/multipart restore, and debug-share redaction. Full feature parity remains `IMPLEMENTATION_IN_PROGRESS` pending integration, browser-level interaction coverage, and visual/RTL comparison with Android.

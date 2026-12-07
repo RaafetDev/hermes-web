@@ -37,6 +37,38 @@ describe("HermesSystemService", () => {
     expect(new URL(String(fetcher.mock.calls[0]![0])).pathname).toBe("/proxy/api/curator/paused");
   });
 
+  it("creates backups, streams archive downloads and uploads multipart restores", async () => {
+    const downloadBody = new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(new Uint8Array([1, 2, 3])); controller.close(); } });
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ ok: true, archive: "backups/latest.zip" }))
+      .mockResolvedValueOnce(new Response(downloadBody, { status: 200, headers: { "content-type": "application/zip" } }))
+      .mockResolvedValueOnce(json({ ok: true, name: "restore" }));
+    const service = new HermesSystemService({ endpoint, authentication: { mode: "cookie" }, profile: "work", fetcher });
+    await service.triggerBackup();
+    const download = await service.downloadBackup("backups/latest.zip");
+    expect(download.body).not.toBeNull();
+    const file = new File(["archive"], "backup.zip", { type: "application/zip" });
+    await service.importBackup(file, false);
+    expect(new URL(String(fetcher.mock.calls[0]![0])).searchParams.get("profile")).toBe("work");
+    expect(fetcher.mock.calls[0]![1]).toMatchObject({ method: "POST", body: "{}" });
+    expect(new URL(String(fetcher.mock.calls[1]![0])).pathname).toBe("/proxy/api/ops/backup/download");
+    expect(new URL(String(fetcher.mock.calls[1]![0])).searchParams.get("archive")).toBe("backups/latest.zip");
+    expect(new URL(String(fetcher.mock.calls[1]![0])).searchParams.get("profile")).toBe("work");
+    const upload = fetcher.mock.calls[2]![1]?.body as FormData;
+    expect(fetcher.mock.calls[2]![1]?.method).toBe("POST");
+    expect(new URL(String(fetcher.mock.calls[2]![0])).searchParams.get("profile")).toBe("work");
+    expect(upload.get("force")).toBe("false");
+    expect((upload.get("file") as File).name).toBe("backup.zip");
+  });
+
+  it("posts debug-share redaction preference", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(json({ ok: true, redacted: true, urls: { logs: "https://share.test/x" } }));
+    const service = new HermesSystemService({ endpoint, authentication: { mode: "cookie" }, fetcher });
+    await service.runDebugShare(true);
+    expect(new URL(String(fetcher.mock.calls[0]![0])).pathname).toBe("/proxy/api/ops/debug-share");
+    expect(JSON.parse(String(fetcher.mock.calls[0]![1]?.body))).toEqual({ redact: true });
+  });
+
   it("runs System diagnostics and maintenance operations with source-defined routes", async () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(json({ ok: true, name: "doctor", pid: 12 }))

@@ -60,6 +60,7 @@ export interface CuratorResponse {
 }
 
 export interface SystemActionResponse {
+  archive?: string | null;
   ok?: boolean;
   name?: string | null;
   message?: string | null;
@@ -198,4 +199,12 @@ export interface DoctorResponse {
   ok: boolean;
   pid?: number | null;
   name?: string | null;
+}
+
+export interface DebugShareResponse {
+  ok?: boolean | null;
+  urls?: Record<string, string> | null;
+  failures?: string[] | null;
+  redacted?: boolean | null;
+  auto_delete_seconds?: number | null;
 }

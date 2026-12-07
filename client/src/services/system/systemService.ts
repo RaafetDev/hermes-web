@@ -1,11 +1,12 @@
 import { HermesHttpClient, type HermesHttpClientOptions, type RestAuthentication } from "../http/httpClient";
-import type { ActionStatusResponse, CheckpointsResponse, CredentialPoolResponse, CuratorResponse, DoctorResponse, GatewayMigrationPlan, GatewayMigrationStartResponse, HookResponse, PortalResponse, SystemActionResponse, SystemStatsResponse, SystemStatusResponse, UpdateCheckResponse, UpdateReceiptResponse } from "@hermes-web/shared/types";
+import type { ActionStatusResponse, CheckpointsResponse, CredentialPoolResponse, CuratorResponse, DebugShareResponse, DoctorResponse, GatewayMigrationPlan, GatewayMigrationStartResponse, HookResponse, PortalResponse, SystemActionResponse, SystemStatsResponse, SystemStatusResponse, UpdateCheckResponse, UpdateReceiptResponse } from "@hermes-web/shared/types";
 
 export interface HermesSystemServiceOptions {
   endpoint: HermesHttpClientOptions["endpoint"];
   authentication: RestAuthentication;
   customHeaders?: Readonly<Record<string, string>>;
   fetcher?: typeof fetch;
+  profile?: string | null;
 }
 
 /** Source-backed REST operations exposed by Android's System screen. */
@@ -73,6 +74,31 @@ export class HermesSystemService {
 
   startGatewayMigration(): Promise<GatewayMigrationStartResponse> {
     return this.client.request("api/gateway/migrate", { method: "POST" });
+  }
+
+  triggerBackup(): Promise<SystemActionResponse> {
+    return this.client.request("api/ops/backup", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({})
+    });
+  }
+
+  downloadBackup(archive: string): Promise<Response> {
+    const query = new URLSearchParams({ archive });
+    return this.client.requestStream(`api/ops/backup/download?${query.toString()}`);
+  }
+
+  importBackup(file: File, force = false): Promise<SystemActionResponse> {
+    if (file.size > 100 * 1024 * 1024) throw new RangeError("Selected backup exceeds the 100 MiB upload limit");
+    const body = new FormData();
+    body.append("force", String(force));
+    body.append("file", file, file.name);
+    return this.client.request("api/ops/import-upload", { method: "POST", body });
+  }
+
+  runDebugShare(redact: boolean): Promise<DebugShareResponse> {
+    return this.client.request("api/ops/debug-share", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ redact })
+    });
   }
 
   getCredentials(): Promise<CredentialPoolResponse> {

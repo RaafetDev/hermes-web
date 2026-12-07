@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import type { ActionStatusResponse, CheckpointsResponse, CredentialPoolProvider, CuratorResponse, GatewayMigrationPlan, HookEntry, HookResponse, PortalResponse, SystemStatsResponse, SystemStatusResponse, UpdateCheckResponse, UpdateReceiptResponse } from "@hermes-web/shared/types";
+import type { ActionStatusResponse, CheckpointsResponse, CredentialPoolProvider, CuratorResponse, DebugShareResponse, GatewayMigrationPlan, HookEntry, HookResponse, PortalResponse, SystemStatsResponse, SystemStatusResponse, UpdateCheckResponse, UpdateReceiptResponse } from "@hermes-web/shared/types";
 import { HermesSystemService } from "../../services/system/systemService";
+import { HermesApiError } from "../../services/http/httpClient";
 
 const props = defineProps<{ service: HermesSystemService }>();
 const stats = ref<SystemStatsResponse | null>(null);
@@ -9,6 +10,14 @@ const status = ref<SystemStatusResponse | null>(null);
 const portal = ref<PortalResponse | null>(null);
 const curator = ref<CuratorResponse | null>(null);
 const credentials = ref<CredentialPoolProvider[]>([]);
+const backupArchive = ref<string | null>(null);
+const creatingBackup = ref(false);
+const downloadingBackup = ref(false);
+const selectedRestoreFile = ref<File | null>(null);
+const restoreConfirmation = ref(false);
+const debugShare = ref<DebugShareResponse | null>(null);
+const shareRedact = ref(true);
+const sharing = ref(false);
 const credentialsLoaded = ref(false);
 const checkpoints = ref<CheckpointsResponse | null>(null);
 const hooks = ref<HookResponse | null>(null);
@@ -175,7 +184,8 @@ async function trackBackgroundAction(
   label: string,
   start: () => Promise<{ ok?: boolean | null; name?: string | null; message?: string | null }>,
   afterFinish?: () => Promise<void>,
-  rejectIfNotOk = false
+  rejectIfNotOk = false,
+  onAccepted?: () => void
 ): Promise<void> {
   if (action.value) return;
   action.value = label;
@@ -184,7 +194,8 @@ async function trackBackgroundAction(
   notice.value = "";
   try {
     const started = await start();
-    if (rejectIfNotOk && started.ok === false) throw new Error(started.message || `${label} was rejected by the server.`);
+    if (rejectIfNotOk && started.ok !== true) throw new Error(started.message || `${label} was rejected by the server.`);
+    onAccepted?.();
     if (!started.name) throw new Error(`${label} started but the server did not return an action name.`);
     notice.value = `${label} started; tracking server progress.`;
     let consecutiveFailures = 0;
@@ -226,6 +237,121 @@ function startMigration(): void {
     migrationPlan.value = await props.service.getGatewayMigrationPlan();
     status.value = await props.service.getStatus();
   }, true);
+}
+
+
+async function createBackup(): Promise<void> {
+  if (creatingBackup.value) return;
+  creatingBackup.value = true;
+  error.value = "";
+  try {
+    const result = await props.service.triggerBackup();
+    backupArchive.value = result.archive ?? null;
+    notice.value = result.archive ? "Backup creation started. Download will become available when the archive is ready." : "Backup request accepted, but the server did not return an archive path.";
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not start backup.";
+  } finally { creatingBackup.value = false; }
+}
+
+type StreamSaveHandle = {
+  createWritable(): Promise<{
+    write(data: Uint8Array): Promise<void>;
+    close(): Promise<void>;
+    abort?(): Promise<void>;
+  }>;
+};
+type WindowWithSavePicker = Window & {
+  showSaveFilePicker?: (options: { suggestedName: string; types?: Array<{ description: string; accept: Record<string, string[]> }> }) => Promise<StreamSaveHandle>;
+};
+
+async function downloadBackup(): Promise<void> {
+  const archive = backupArchive.value;
+  if (!archive || downloadingBackup.value) return;
+  const picker = (window as WindowWithSavePicker).showSaveFilePicker;
+  if (!picker) {
+    error.value = "This browser does not support streaming file downloads. Use a Chromium-based desktop browser to save large backup archives safely.";
+    return;
+  }
+  const fileName = archive.split(/[\\/]/).pop() || "hermes-backup.zip";
+  let handle: StreamSaveHandle;
+  try {
+    handle = await picker.call(window, {
+      suggestedName: fileName,
+      types: [{ description: "Hermes backup archive", accept: { "application/zip": [".zip"] } }]
+    });
+  } catch (cause) {
+    if (cause instanceof DOMException && cause.name === "AbortError") return;
+    error.value = cause instanceof Error ? cause.message : "Could not open the save dialog.";
+    return;
+  }
+  downloadingBackup.value = true;
+  error.value = "";
+  try {
+    let response: Response | null = null;
+    for (let attempt = 0; attempt < 36; attempt++) {
+      try {
+        response = await props.service.downloadBackup(archive);
+        break;
+      } catch (cause) {
+        if (!(cause instanceof HermesApiError) || cause.status !== 404) throw cause;
+        notice.value = `Waiting for backup archive… ${attempt * 5}s`;
+        if (attempt < 35) await new Promise(resolve => setTimeout(resolve, 5000));
+      }
+    }
+    if (!response?.body) throw new Error("Backup is still being created. Try downloading again shortly.");
+    const writable = await handle.createWritable();
+    const reader = response.body.getReader();
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) await writable.write(value);
+      }
+      await writable.close();
+    } catch (cause) {
+      await writable.abort?.();
+      throw cause;
+    }
+    notice.value = "Backup archive saved successfully.";
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Backup download failed.";
+  } finally { downloadingBackup.value = false; }
+}
+
+function selectRestoreFile(event: Event): void {
+  const target = event.target as HTMLInputElement;
+  selectedRestoreFile.value = target.files?.[0] ?? null;
+}
+
+function startRestore(): void {
+  const file = selectedRestoreFile.value;
+  if (!file) return;
+  restoreConfirmation.value = false;
+  void trackBackgroundAction("Backup restore", () => props.service.importBackup(file, false), async () => {
+    await load();
+  }, true, () => { selectedRestoreFile.value = null; });
+}
+
+async function createDebugShare(): Promise<void> {
+  if (sharing.value) return;
+  sharing.value = true;
+  error.value = "";
+  try {
+    debugShare.value = await props.service.runDebugShare(shareRedact.value);
+    if (debugShare.value.ok) notice.value = "Debug share created.";
+    else error.value = (debugShare.value.failures ?? []).join("; ") || "Debug share could not be created.";
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Debug share failed.";
+  } finally { sharing.value = false; }
+}
+
+async function copyShareUrl(value: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(value);
+    notice.value = "Share URL copied.";
+  } catch {
+    error.value = "Clipboard access is unavailable in this browser.";
+  }
 }
 
 async function addCredential(): Promise<void> {
@@ -450,6 +576,46 @@ onUnmounted(() => { disposed = true; requestGeneration++; });
 
 
 
+
+      <section class="system-section">
+        <h2>Backup and restore</h2>
+        <div class="panel">
+          <div class="control-row">
+            <button class="primary-button" type="button" :disabled="creatingBackup || !!action" @click="createBackup">{{ creatingBackup ? "Starting backup…" : "Create backup" }}</button>
+            <button v-if="backupArchive" class="control" type="button" :disabled="downloadingBackup" @click="downloadBackup">{{ downloadingBackup ? "Downloading…" : "Download archive" }}</button>
+          </div>
+          <p v-if="backupArchive" class="muted">Archive: {{ backupArchive }}</p>
+          <p class="muted">Large archives are streamed directly to a file. The download retries while the server is still preparing the archive.</p>
+          <div class="system-divider"></div>
+          <label class="system-field"><span>Restore from backup archive (maximum 100 MiB)</span><input type="file" accept=".zip,application/zip" @change="selectRestoreFile" /></label>
+          <p v-if="selectedRestoreFile" class="muted">{{ selectedRestoreFile.name }} · {{ formatBytes(selectedRestoreFile.size) }}</p>
+          <button class="control" type="button" :disabled="!selectedRestoreFile || !!action" @click="restoreConfirmation = true">Restore backup</button>
+          <div v-if="restoreConfirmation" class="system-confirm" role="alertdialog" aria-label="Confirm backup restore">
+            <p>This uploads the selected archive to the active profile with force=false. Restore may modify existing server data.</p>
+            <div class="control-row"><button class="primary-button" type="button" :disabled="!!action" @click="startRestore">Confirm restore</button><button class="control" type="button" @click="restoreConfirmation = false">Cancel</button></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="system-section">
+        <h2>Debug share</h2>
+        <div class="panel">
+          <p class="muted">Generate a temporary diagnostic share. Redaction is enabled by default.</p>
+          <label class="system-check"><input v-model="shareRedact" type="checkbox" /> Redact sensitive information</label>
+          <button class="primary-button system-actions" type="button" :disabled="sharing" @click="createDebugShare">{{ sharing ? "Generating…" : "Generate debug share" }}</button>
+          <div v-if="debugShare" class="system-debug-result">
+            <span class="system-status" :data-state="debugShare.ok ? 'success' : 'error'">{{ debugShare.ok ? "Uploaded" : "Failed" }}</span>
+            <span v-if="debugShare.redacted != null" class="muted">{{ debugShare.redacted ? "Redacted" : "Not redacted" }}</span>
+            <span v-if="debugShare.auto_delete_seconds != null" class="muted">Auto-delete in {{ Math.floor(debugShare.auto_delete_seconds / 3600) }} hour(s)</span>
+            <div v-for="(url, name) in debugShare.urls ?? {}" :key="name" class="system-list-row">
+              <div><strong>{{ name }}</strong><a v-if="safeExternalUrl(url)" :href="safeExternalUrl(url)!" target="_blank" rel="noopener noreferrer">{{ url }}</a><span v-else>{{ url }}</span></div>
+              <button class="control" type="button" @click="copyShareUrl(url)">Copy</button>
+            </div>
+            <p v-for="failure in debugShare.failures ?? []" :key="failure" class="system-error">{{ failure }}</p>
+          </div>
+        </div>
+      </section>
+
       <section class="system-section">
         <h2>Operations</h2>
         <div class="panel">
@@ -629,7 +795,10 @@ onUnmounted(() => { disposed = true; requestGeneration++; });
 .system-plan-list p { margin: 6px 0; }
 .system-receipt { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--md-sys-color-outline-variant); }
 .system-receipt p { margin: 6px 0; color: var(--md-sys-color-on-surface-variant); }
-.system-operation-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 14px; }\n.system-command { display: block; margin-top: 12px; padding: 10px; border-radius: var(--hermes-shape-small); background: var(--md-sys-color-surface-container-low); overflow-wrap: anywhere; }\n.system-plan-list { margin-top: 14px; }\n.system-plan-list p { margin: 6px 0; }\n.system-receipt { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--md-sys-color-outline-variant); }\n.system-receipt p { margin: 6px 0; color: var(--md-sys-color-on-surface-variant); }
+.system-operation-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 14px; }
+.system-divider { height: 1px; margin: 16px 0; background: var(--md-sys-color-outline-variant); }
+.system-debug-result { display: grid; gap: 10px; margin-top: 14px; }
+.system-debug-result a { color: var(--md-sys-color-primary); overflow-wrap: anywhere; }\n.system-command { display: block; margin-top: 12px; padding: 10px; border-radius: var(--hermes-shape-small); background: var(--md-sys-color-surface-container-low); overflow-wrap: anywhere; }\n.system-plan-list { margin-top: 14px; }\n.system-plan-list p { margin: 6px 0; }\n.system-receipt { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--md-sys-color-outline-variant); }\n.system-receipt p { margin: 6px 0; color: var(--md-sys-color-on-surface-variant); }
 .system-action-log pre { max-height: 260px; overflow: auto; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--md-sys-color-on-surface-variant); font: inherit; }
 @media (max-width: 520px) { .system-heading { align-items: flex-start; } }
 </style>

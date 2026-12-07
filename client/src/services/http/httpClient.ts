@@ -60,6 +60,38 @@ export class HermesHttpClient {
     this.fetcher = options.fetcher ?? fetch;
   }
 
+
+  /** Return a successful response without buffering its body (large backup archives). */
+  async requestStream(path: string, init: RequestInit = {}): Promise<Response> {
+    const url = applyProfileScope(
+      this.options.endpoint.resolve(path),
+      this.options.endpoint,
+      this.options.profile
+    );
+    const headers = new Headers(init.headers);
+    headers.set("Accept", "application/octet-stream, application/json");
+    if (this.options.authentication.mode === "token") {
+      const token = this.options.authentication.accessToken;
+      if (!token) throw new TypeError("Bearer token is required in token authentication mode");
+      headers.set("Authorization", `Bearer ${token}`);
+    } else {
+      headers.delete("Authorization");
+    }
+    for (const [name, value] of Object.entries(this.options.customHeaders ?? {})) headers.set(name, value);
+    const response = await this.fetcher(url.toString(), { ...init, headers, credentials: "include" });
+    if (!response.ok) {
+      const body = await response.text().catch(() => "");
+      throw new HermesApiError(
+        `Hermes dashboard request failed with HTTP ${response.status}`,
+        response.status,
+        response.statusText,
+        body
+      );
+    }
+    if (!response.body) throw new HermesApiError("Streaming response body is unavailable", response.status, response.statusText, null);
+    return response;
+  }
+
   async request<T>(
     path: string,
     init: RequestInit = {}

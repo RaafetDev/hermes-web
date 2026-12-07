@@ -288,7 +288,7 @@ function createAuthenticatedServices(endpoint: ServerEndpoint, credential: Authe
   memoryService.value = new HermesMemoryService({ endpoint, authentication, profile: activeProfileId.value });
   skillsService.value = new HermesSkillsService({ endpoint, authentication, profile: activeProfileId.value });
   modelService.value = new HermesModelService({ endpoint, authentication, profile: activeProfileId.value });
-  systemService.value = new HermesSystemService({ endpoint, authentication });
+  systemService.value = new HermesSystemService({ endpoint, authentication, profile: activeProfileId.value });
 }
 
 async function switchActiveProfile(name: string): Promise<void> {
