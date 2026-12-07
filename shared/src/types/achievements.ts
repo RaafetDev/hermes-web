@@ -74,7 +74,7 @@ export function normalizeAchievementsResponse(value: unknown): AchievementsRespo
     is_stale: raw.is_stale === true,
     generated_at: typeof raw.generated_at === "number" ? raw.generated_at : null,
     scan_meta: raw.scan_meta == null ? null : {
-      status: raw.scan_meta == null ? null : {
+      status: scanMeta.status == null ? null : {
         state: typeof status.state === "string" ? status.state : "idle",
         started_at: typeof status.started_at === "number" ? status.started_at : null,
         finished_at: typeof status.finished_at === "number" ? status.finished_at : null,
