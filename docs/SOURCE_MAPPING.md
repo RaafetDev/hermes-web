@@ -131,3 +131,12 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `ui/keys/KeysViewModel.kt` | `client/src/features/keys/KeysView.vue`, `client/src/services/keys/keysService.ts` | PARTIAL | SWR snapshot, category order, mutations and restart flow ported; full Android DataScope fencing pending |
 | `data/model/EnvVarConfig.kt` | `shared/src/types/envVars.ts` | IMPLEMENTED; normalization tests | is_set, redacted_value, description, url, category and is_password wire fields |
 | Environment-key methods in `data/remote/HermesApiService.kt` | `client/src/services/keys/keysService.ts` | IMPLEMENTED; endpoint tests | GET/PUT/DELETE `/api/env`, POST `/api/env/reveal`, POST `/api/gateway/restart`; active profile is injected only by the upstream route allowlist |
+## Billing and subscription module mapping
+
+| Upstream source | Web equivalent | Port status | Notes |
+|---|---|---|---|
+| `ui/billing/BillingScreen.kt` | `client/src/features/billing/BillingView.vue` | IMPLEMENTATION_IN_PROGRESS | Current plan, logged-out/free state, paid-plan cancellation, plan/top-up usage bars and unknown-method state; visual regression pending |
+| `ui/billing/BillingViewModel.kt` | `client/src/features/billing/BillingView.vue`, `client/src/services/billing/billingService.ts` | PARTIAL | Concurrent state/usage loading and cancellation workflow; preview/resume/upgrade RPC methods available but not shown by the pinned screen UI |
+| `ui/billing/BillingPlanFormat.kt` | `shared/src/types/billing.ts` | IMPLEMENTED; helper tests | Opaque tier ID paid-plan detection, catalog price fallback and localized ISO cycle-end date |
+| `data/model/BillingModels.kt` | `shared/src/types/billing.ts` | IMPLEMENTED; DTO normalization tests | Subscription state, current plan, tiers, usage bars and mutation result shapes |
+| `data/ws/BillingRepository.kt`, `data/ws/contract/BillingVault.kt`, `data/ws/WsMethods.kt` | `client/src/services/billing/billingService.ts`, `shared/src/gateway/methods.ts` | IMPLEMENTED; RPC contract tests | Exact `subscription.state`, `usage.bars`, `subscription.preview`, `subscription.change`, `subscription.resume`, `subscription.upgrade`; legacy `credits.view` is excluded |
