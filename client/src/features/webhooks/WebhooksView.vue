@@ -96,6 +96,9 @@ function resetScope(): void {
   notice.value = "";
   noticeIsError.value = false;
   isActionRunning.value = false;
+  isDeleting.value = false;
+  showCreateDialog.value = false;
+  createFormError.value = null;
   togglingNames.value = new Set();
   deleteTarget.value = null;
   selected.value = null;
