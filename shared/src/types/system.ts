@@ -199,3 +199,11 @@ export interface DoctorResponse {
   pid?: number | null;
   name?: string | null;
 }
+
+export interface DebugShareResponse {
+  ok?: boolean | null;
+  urls?: Record<string, string> | null;
+  failures?: string[] | null;
+  redacted?: boolean | null;
+  auto_delete_seconds?: number | null;
+}
