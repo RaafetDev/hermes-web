@@ -22,7 +22,7 @@
 - `GET /api/portal`
 - `GET /api/curator`, `PUT /api/curator/paused` with `{paused}`, `POST /api/curator/run`
 - `GET /api/credentials/pool`, `POST /api/credentials/pool`, `DELETE /api/credentials/pool/{provider}/{index}`
-- `GET /api/actions/{name}/status?lines=200`
+- `GET /api/actions/{name}/status?lines=200`\n- `POST /api/ops/doctor`, `/api/ops/security-audit`, `/api/ops/prompt-size`, `/api/ops/dump`, `/api/ops/config-migrate`, and `/api/skills/hub/update`
 
 ### Profile scope
 
@@ -39,7 +39,7 @@ The implementation uses the existing source-derived `profileScope.ts` allowlist 
 - `ui/system/components/GatewaySection.kt`
 - `ui/system/components/PortalSection.kt`
 - `ui/system/components/CuratorSection.kt`
-- `ui/system/components/CredentialsSection.kt`
+- `ui/system/components/CredentialsSection.kt`\n- `ui/system/components/OperationsSection.kt`\n- `data/model/DoctorResponse.kt`\n- `data/model/ActionResponse.kt`
 - `ui/system/components/CredentialEntryRow.kt`
 - `ui/common/ActionProgressController.kt`
 - `data/model/SystemStatsResponse.kt`
