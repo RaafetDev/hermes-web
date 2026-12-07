@@ -228,15 +228,14 @@ export function normalizeAnalyticsResponse(value: unknown): AnalyticsResponse {
       model: "",
       sessions: 0,
       api_calls: 0,
-      aux_tasks: [],
       ...analyticsRecord(entry),
       aux_tasks: analyticsArray(analyticsRecord(entry).aux_tasks).map(task => ({
-        task: "", api_calls: 0, models: [], ...analyticsRecord(task),
+        task: "", api_calls: 0, ...analyticsRecord(task),
         models: analyticsArray(analyticsRecord(task).models)
       }))
     }) as AnalyticsModelEntry),
     by_task: analyticsArray(raw.by_task).map(task => ({
-      task: "", api_calls: 0, models: [], ...analyticsRecord(task),
+      task: "", api_calls: 0, ...analyticsRecord(task),
       models: analyticsArray(analyticsRecord(task).models)
     }) as AnalyticsAuxiliaryTask),
     totals: {
