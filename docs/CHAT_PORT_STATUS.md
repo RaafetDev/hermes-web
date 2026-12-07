@@ -31,7 +31,7 @@ The upstream `ui/chat/` package contains 189 Kotlin source files. The 8,899-line
 - `queued=false` and blank submission IDs are omitted, matching the Android serializer path.
 - `client/src/features/chat/ChatView.vue` loads existing sessions and REST transcripts.
 - New chat creation sends `session.create` with `source: "desktop"`; the gateway transport mirrors upstream `RpcChannel` by retrying the same JSON-RPC ID with `source: "gui"` only for a structured 4001 source-field refusal, then caches that host choice.
-- Selecting an existing session sends `session.resume` with `source: "desktop"`, then binds the returned runtime `session_id`.
+- Selecting an existing session sends `session.resume` with `source: "desktop"` and `omit_messages: true`, then binds the returned runtime `session_id` and loads the transcript through REST.
 - Text prompts can be sent after the gateway reaches `ready`.
 - The active turn can be interrupted using `session.interrupt` with the runtime `session_id`; the UI waits for the terminal event rather than assuming the turn has already stopped.
 - A prompt can be submitted with `queued: true` while the server reports an active turn, matching the upstream queue flag.
