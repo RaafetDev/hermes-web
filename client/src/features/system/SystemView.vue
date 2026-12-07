@@ -196,7 +196,7 @@ onMounted(() => void load());
         <button v-if="curator.enabled === true" class="control" type="button" :disabled="curatorBusy || curator.paused == null" @click="toggleCurator">{{ curatorBusy ? "Saving…" : curator.paused ? "Resume curator" : "Pause curator" }}</button>
       </section>
     </div>
-    <p class="system-footnote">Gateway start/stop/restart and migration, curator run-now, credentials, backup/restore, doctor/operations, debug share, checkpoints, shell hooks and action progress remain in the parity backlog.</p>
+    <p class="system-footnote">Gateway migration, curator run-now, credentials, backup/restore, doctor/operations, debug share, checkpoints, shell hooks and action progress remain in the parity backlog.</p>
   </section>
 </template>
 
