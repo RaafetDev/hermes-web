@@ -1,6 +1,7 @@
 import {describe,expect,it,vi} from "vitest";
 import {ServerEndpoint} from "../network/serverEndpoint";
 import {HermesPluginsService,type PluginGateway} from "./pluginsService";
+import type {MobileGatewayMethod} from "../gateway/methods";
 const endpoint=ServerEndpoint.parse("https://dashboard.test/proxy/");
 const json=(v:unknown)=>new Response(JSON.stringify(v),{status:200,headers:{"content-type":"application/json"}});
 describe("HermesPluginsService",()=>{
@@ -15,7 +16,7 @@ describe("HermesPluginsService",()=>{
  });
  it("uses plugins.manage RPC actions and their exact parameters",async()=>{
   const calls:Array<Record<string,unknown>>=[];
-  const gateway:PluginGateway={sendRpc:async <T>(_method,_params={})=>{const p=_params as Record<string,unknown>;calls.push(p);let result:unknown;if(p.action==="list")result={plugins:[{name:"p"}]};else if(p.action==="auto_update")result={auto_apply:true,check_hours:24};else if(p.action==="remove")result={ok:true};else if(p.action==="settings")result={ok:true,written:["x"]};else result={results:[]};return result as T;}};
+  const gateway:PluginGateway={sendRpc:async <T>(_method:MobileGatewayMethod,_params:Record<string,unknown>={})=>{const p=_params as Record<string,unknown>;calls.push(p);let result:unknown;if(p.action==="list")result={plugins:[{name:"p"}]};else if(p.action==="auto_update")result={auto_apply:true,check_hours:24};else if(p.action==="remove")result={ok:true};else if(p.action==="settings")result={ok:true,written:["x"]};else result={results:[]};return result as T;}};
   const s=new HermesPluginsService({endpoint,authentication:{mode:"cookie"},gateway:()=>gateway});
   await expect(s.listManageRows()).resolves.toMatchObject([{name:"p"}]);await s.remove("p");await s.saveSettings("p",{enabled:true});await s.updateAll();await s.getAutoUpdate();await s.setAutoUpdate(false);
   expect(calls).toEqual([{action:"list"},{action:"remove",name:"p"},{action:"settings",key:"p",values:{enabled:true}},{action:"update_all"},{action:"auto_update"},{action:"auto_update",enable:false}]);
