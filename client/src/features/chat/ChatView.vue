@@ -1,0 +1,607 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from "vue";
+import {
+  sessionMessageDisplayReasoningText,
+  sessionMessageTimestampMs,
+  sessionMessageVisibleText,
+  type SessionInfo,
+  type SessionMessage
+} from "@hermes-web/shared";
+import { mobileGatewayMethods } from "../../services/gateway/methods";
+import type { HermesGatewaySocket } from "../../services/gateway/gatewaySocket";
+import type { ParsedGatewayEvent } from "../../services/gateway/eventParser";
+import { StreamSegmentGate } from "../../services/gateway/streamSegmentGate";
+import type { HermesSessionService } from "../../services/sessions/sessionService";
+import { submitPrompt } from "./chatService";
+import { StreamingBuffer } from "./streamingBuffer";
+
+const props = defineProps<{
+  service: HermesSessionService;
+  gateway: HermesGatewaySocket;
+}>();
+
+const DESKTOP_SESSION_SOURCE = "desktop";
+const sessions = ref<SessionInfo[]>([]);
+const selectedSessionId = ref("");
+const runtimeSessionId = ref("");
+const transcript = ref<SessionMessage[]>([]);
+const transcriptLoading = ref(false);
+const sessionsLoading = ref(false);
+const resuming = ref(false);
+const sending = ref(false);
+const serverRunning = ref(false);
+const draft = ref("");
+const error = ref("");
+const notice = ref("");
+const streamingText = ref("");
+const reasoningText = ref("");
+const thinkingText = ref("");
+const liveRows = ref<Array<{
+  id: string;
+  role: "assistant" | "tool";
+  content: string;
+  reasoning?: string;
+  toolName?: string;
+  toolId?: string;
+  status?: "running" | "completed";
+}>>([]);
+const streamGate = new StreamSegmentGate();
+const tokenBuffer = new StreamingBuffer(33, (content) => { streamingText.value = content; });
+const thinkingBuffer = new StreamingBuffer(33, (content) => { thinkingText.value = content; });
+const reasoningBuffer = new StreamingBuffer(33, (content) => { reasoningText.value = content; });
+let liveRowCounter = 0;
+let previousGatewayEventHandler: ((event: ParsedGatewayEvent) => void) | undefined;
+
+const gatewayEventListener = (event: ParsedGatewayEvent) => {
+  previousGatewayEventHandler?.(event);
+  handleGatewayEvent(event);
+};
+
+function findLastToolRowIndex(matches: (row: typeof liveRows.value[number]) => boolean): number {
+  for (let index = liveRows.value.length - 1; index >= 0; index -= 1) {
+    const row = liveRows.value[index];
+    if (row && matches(row)) return index;
+  }
+  return -1;
+}
+
+const selectedSession = computed(() =>
+  sessions.value.find((session) => session.id === selectedSessionId.value) ?? null
+);
+const canSend = computed(() =>
+  Boolean(runtimeSessionId.value) &&
+  props.gateway.status === "ready" &&
+  !sending.value &&
+  !resuming.value &&
+  !serverRunning.value &&
+  draft.value.trim().length > 0
+);
+
+function nextLiveId(): string {
+  liveRowCounter += 1;
+  return `live-${liveRowCounter}`;
+}
+
+function addAssistantSegment(content: string, reasoning = ""): void {
+  if (!content.trim() && !reasoning.trim()) return;
+  liveRows.value.push({
+    id: nextLiveId(),
+    role: "assistant",
+    content,
+    reasoning
+  });
+}
+
+function sealCurrentSegment(fallbackText = ""): void {
+  tokenBuffer.flushPending();
+  reasoningBuffer.flushPending();
+  const text = streamingText.value.trim() ? streamingText.value : fallbackText;
+  addAssistantSegment(text, reasoningText.value);
+  streamingText.value = "";
+  reasoningText.value = "";
+  thinkingText.value = "";
+  tokenBuffer.clear();
+  reasoningBuffer.clear();
+  thinkingBuffer.clear();
+}
+
+function clearLiveTurn(): void {
+  tokenBuffer.clear();
+  reasoningBuffer.clear();
+  thinkingBuffer.clear();
+  streamingText.value = "";
+  reasoningText.value = "";
+  thinkingText.value = "";
+  liveRows.value = [];
+  streamGate.reset();
+}
+
+async function loadSessions(): Promise<void> {
+  sessionsLoading.value = true;
+  error.value = "";
+  try {
+    const page = await props.service.getSessions({
+      limit: 50,
+      offset: 0,
+      order: "recent",
+      archived: "exclude"
+    });
+    sessions.value = page.sessions ?? [];
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not load sessions.";
+  } finally {
+    sessionsLoading.value = false;
+  }
+}
+
+async function refreshTranscript(clearLive = false): Promise<void> {
+  const sessionId = selectedSessionId.value;
+  if (!sessionId) return;
+  transcriptLoading.value = true;
+  try {
+    const page = await props.service.getSessionMessages(sessionId, {
+      limit: 50,
+      offset: 0,
+      order: "latest",
+      includeCompacted: true
+    });
+    if (selectedSessionId.value === sessionId) {
+      transcript.value = page.messages ?? [];
+      // The REST transcript is authoritative after a terminal gateway event.
+      if (clearLive) {
+        liveRows.value = [];
+        clearLiveTurn();
+      }
+    }
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not refresh the transcript.";
+  } finally {
+    transcriptLoading.value = false;
+  }
+}
+
+async function createNewSession(): Promise<void> {
+  if (props.gateway.status !== "ready") {
+    error.value = "Wait until the gateway reports ready before creating a session.";
+    return;
+  }
+
+  resuming.value = true;
+  error.value = "";
+  notice.value = "";
+  runtimeSessionId.value = "";
+  serverRunning.value = false;
+  transcript.value = [];
+  clearLiveTurn();
+
+  try {
+    const result = await props.gateway.sendRpc<{
+      session_id?: string;
+      stored_session_id?: string;
+    }>(mobileGatewayMethods.SESSION_CREATE, {
+      source: DESKTOP_SESSION_SOURCE
+    });
+    const runtimeId = typeof result.session_id === "string" ? result.session_id.trim() : "";
+    if (!runtimeId) throw new Error("The gateway did not return a runtime session ID.");
+
+    const storedId = typeof result.stored_session_id === "string" && result.stored_session_id.trim()
+      ? result.stored_session_id
+      : runtimeId;
+    runtimeSessionId.value = runtimeId;
+    selectedSessionId.value = storedId;
+    sessions.value = [
+      { id: storedId, title: "New chat", source: DESKTOP_SESSION_SOURCE },
+      ...sessions.value.filter((session) => session.id !== storedId)
+    ];
+    notice.value = "New session created. Its stored transcript will appear after the first prompt.";
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not create a new session.";
+  } finally {
+    resuming.value = false;
+  }
+}
+
+async function resumeSession(): Promise<void> {
+  const sessionId = selectedSessionId.value;
+  if (!sessionId) return;
+  if (props.gateway.status !== "ready") {
+    error.value = "Wait until the gateway reports ready before resuming a session.";
+    return;
+  }
+
+  resuming.value = true;
+  error.value = "";
+  notice.value = "";
+  runtimeSessionId.value = "";
+  serverRunning.value = false;
+  transcript.value = [];
+  clearLiveTurn();
+
+  try {
+    const result = await props.gateway.sendRpc<{
+      session_id?: string;
+      resumed?: string;
+      running?: boolean;
+    }>(mobileGatewayMethods.SESSION_RESUME, {
+      session_id: sessionId,
+      source: DESKTOP_SESSION_SOURCE
+    });
+
+    const runtimeId = typeof result.session_id === "string" ? result.session_id.trim() : "";
+    if (!runtimeId) throw new Error("The gateway did not return a runtime session ID.");
+    if (typeof result.resumed === "string" && result.resumed !== sessionId) {
+      throw new Error("The gateway resumed a different stored session; the chat was not attached.");
+    }
+
+    runtimeSessionId.value = runtimeId;
+    serverRunning.value = result.running === true;
+    notice.value = result.running === true
+      ? "Session resumed. The gateway reports an active turn."
+      : "Session resumed. You can send a prompt.";
+    await refreshTranscript();
+  } catch (cause) {
+    runtimeSessionId.value = "";
+    error.value = cause instanceof Error ? cause.message : "Could not resume this session.";
+  } finally {
+    resuming.value = false;
+  }
+}
+
+async function send(): Promise<void> {
+  if (!canSend.value) return;
+  const text = draft.value;
+  sending.value = true;
+  error.value = "";
+  notice.value = "";
+
+  try {
+    const result = await submitPrompt(props.gateway, {
+      sessionId: runtimeSessionId.value,
+      text
+    });
+    const accepted = new Set(["streaming", "queued", "redirected", "steered"]);
+    if (result.status && accepted.has(result.status)) {
+      draft.value = "";
+      notice.value = `Gateway accepted the prompt (${result.status}). Waiting for the live response.`;
+      await Promise.all([refreshTranscript(), loadSessions()]);
+    } else {
+      notice.value = result.status
+        ? `Gateway returned status: ${result.status}`
+        : "The gateway replied without a recognized prompt status. The draft was kept.";
+    }
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Prompt submission failed.";
+  } finally {
+    sending.value = false;
+  }
+}
+
+function handleGatewayEvent(event: ParsedGatewayEvent): void {
+  if (!runtimeSessionId.value || event.sessionId !== runtimeSessionId.value) return;
+
+  switch (event.type) {
+    case "message.start": {
+      const admission = streamGate.evaluate(event);
+      if (admission.kind !== "accept") return;
+      // Upstream seals a non-empty orphan segment before a new turn starts.
+      if (streamingText.value || reasoningText.value) sealCurrentSegment();
+      tokenBuffer.clear();
+      reasoningBuffer.clear();
+      thinkingBuffer.clear();
+      streamingText.value = "";
+      reasoningText.value = "";
+      thinkingText.value = "";
+      serverRunning.value = true;
+      notice.value = "Assistant is responding…";
+      break;
+    }
+
+    case "message.delta":
+    case "message.token": {
+      const admission = streamGate.evaluate(event);
+      if (admission.kind === "gap") {
+        tokenBuffer.flushPending();
+        reasoningBuffer.flushPending();
+        error.value = "A gap was detected in the streamed response. Reloading the authoritative transcript.";
+        void refreshTranscript(true);
+        return;
+      }
+      if (admission.kind === "accept") {
+        tokenBuffer.append(admission.event.token ?? "", false);
+      }
+      break;
+    }
+
+    case "message.interim": {
+      const admission = streamGate.evaluate(event);
+      if (admission.kind !== "accept") return;
+      tokenBuffer.flushPending();
+      reasoningBuffer.flushPending();
+      const fallback = event.text ?? "";
+      const resolved = streamingText.value.trim() ? streamingText.value : fallback;
+      if (resolved.trim()) {
+        const previous = liveRows.value.at(-1);
+        if (previous?.role !== "assistant" || previous.content.trim() !== resolved.trim()) {
+          addAssistantSegment(resolved, reasoningText.value);
+        }
+      }
+      streamingText.value = "";
+      reasoningText.value = "";
+      thinkingText.value = "";
+      tokenBuffer.clear();
+      reasoningBuffer.clear();
+      thinkingBuffer.clear();
+      break;
+    }
+
+    case "thinking.delta":
+      if (!event.token) {
+        thinkingBuffer.clear();
+        thinkingText.value = "";
+      } else {
+        thinkingBuffer.append(event.token, false);
+      }
+      break;
+
+    case "reasoning.delta":
+      reasoningBuffer.append(event.token ?? "", false);
+      break;
+
+    case "reasoning.available":
+      reasoningBuffer.clear();
+      if (event.text) reasoningText.value = event.text;
+      break;
+
+    case "tool.start": {
+      if (streamingText.value || reasoningText.value) sealCurrentSegment();
+      liveRows.value.push({
+        id: nextLiveId(),
+        role: "tool",
+        content: event.payload ? JSON.stringify(event.payload, null, 2) : "",
+        toolName: event.name ?? "Tool",
+        toolId: event.toolId ?? undefined,
+        status: "running"
+      });
+      break;
+    }
+
+    case "tool.complete": {
+      const index = findLastToolRowIndex((row) =>
+        row.role === "tool" &&
+        (event.toolId ? row.toolId === event.toolId : row.toolName === event.name) &&
+        row.status === "running"
+      );
+      if (index >= 0) {
+        const row = liveRows.value[index];
+        if (row) {
+          liveRows.value[index] = {
+            ...row,
+            content: event.payload ? JSON.stringify(event.payload, null, 2) : row.content,
+            status: "completed"
+          };
+        }
+      }
+      break;
+    }
+
+    case "tool.progress": {
+      const index = findLastToolRowIndex((row) =>
+        row.role === "tool" && (event.toolId ? row.toolId === event.toolId : row.toolName === event.name)
+      );
+      if (index >= 0 && liveRows.value[index]) {
+        liveRows.value[index] = {
+          ...liveRows.value[index]!,
+          content: event.preview ?? liveRows.value[index]!.content
+        };
+      }
+      break;
+    }
+
+    case "message.complete": {
+      tokenBuffer.flushPending();
+      reasoningBuffer.flushPending();
+      thinkingBuffer.flushPending();
+      const fullText = event.text ?? "";
+      const sealedPrefix = liveRows.value
+        .filter((row) => row.role === "assistant")
+        .map((row) => row.content)
+        .join("");
+      const finalText = sealedPrefix && fullText.startsWith(sealedPrefix)
+        ? fullText.slice(sealedPrefix.length)
+        : fullText;
+      if (finalText.trim()) addAssistantSegment(finalText, event.reasoning ?? reasoningText.value);
+      if (event.turnId) streamGate.markTurnCompleted(runtimeSessionId.value, event.turnId);
+      streamingText.value = "";
+      reasoningText.value = "";
+      thinkingText.value = "";
+      tokenBuffer.clear();
+      reasoningBuffer.clear();
+      thinkingBuffer.clear();
+      serverRunning.value = false;
+      notice.value = "Response completed. Refreshing the server transcript…";
+      void refreshTranscript(true);
+      break;
+    }
+
+    case "message.done":
+      if (streamingText.value || reasoningText.value) sealCurrentSegment();
+      serverRunning.value = false;
+      notice.value = "Response finished. Refreshing the server transcript…";
+      void refreshTranscript(true);
+      break;
+  }
+}
+
+function formatTimestamp(value: unknown): string {
+  const timestamp = sessionMessageTimestampMs({ timestamp: value });
+  if (timestamp === null) return "";
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "short", timeStyle: "short" }).format(new Date(timestamp));
+}
+
+onMounted(() => {
+  previousGatewayEventHandler = props.gateway.onEvent;
+  props.gateway.onEvent = gatewayEventListener;
+  void loadSessions();
+});
+
+onUnmounted(() => {
+  if (props.gateway.onEvent === gatewayEventListener) {
+    props.gateway.onEvent = previousGatewayEventHandler;
+  }
+});
+</script>
+
+<template>
+  <section class="chat-page">
+    <header class="chat-heading">
+      <div>
+        <h1>Chat</h1>
+        <p class="muted">Resume an existing Hermes session and send prompts through the gateway.</p>
+      </div>
+      <span class="chat-connection" :class="{ 'chat-connected': gateway.status === 'ready' }">
+        {{ gateway.status }}
+      </span>
+    </header>
+
+    <section class="chat-toolbar panel">
+      <label for="chat-session">Session</label>
+      <select id="chat-session" class="field-input" v-model="selectedSessionId" :disabled="sessionsLoading || resuming" @change="resumeSession">
+        <option value="">Choose an existing session…</option>
+        <option v-for="session in sessions" :key="session.id" :value="session.id">
+          {{ session.title?.trim() || session.display_name?.trim() || session.preview?.trim().slice(0, 70) || session.id }}
+        </option>
+      </select>
+      <button class="control" type="button" :disabled="sessionsLoading" @click="loadSessions">
+        {{ sessionsLoading ? "Loading…" : "Refresh sessions" }}
+      </button>
+      <button class="primary-button" type="button" :disabled="resuming || gateway.status !== 'ready'" @click="createNewSession">
+        New chat
+      </button>
+      <button class="control" type="button" :disabled="!selectedSessionId || resuming || gateway.status !== 'ready'" @click="resumeSession">
+        {{ resuming ? "Resuming…" : "Resume" }}
+      </button>
+    </section>
+
+    <p v-if="error" class="chat-error" role="alert">{{ error }}</p>
+    <p v-if="notice" class="chat-notice" aria-live="polite">{{ notice }}</p>
+
+    <section class="panel chat-transcript">
+      <div v-if="!selectedSessionId" class="chat-placeholder">
+        <h2>Select a session</h2>
+        <p class="muted">Choose an existing session above or create a new one. The full Android send-recovery workflow is not ported yet.</p>
+      </div>
+      <div v-else-if="resuming || transcriptLoading" class="chat-placeholder">Loading session…</div>
+      <div v-else-if="!transcript.length && !liveRows.length && !streamingText" class="chat-placeholder">
+        <h2>{{ selectedSession?.title || "Empty session" }}</h2>
+        <p class="muted">No transcript messages are currently available.</p>
+      </div>
+      <div v-else class="chat-message-list">
+        <article
+          v-for="(message, index) in transcript"
+          :key="message.id ?? (message.role + '-' + index)"
+          class="chat-message"
+          :class="'chat-message-' + (message.role || 'unknown')"
+        >
+          <header>
+            <strong>{{ message.role || "Message" }}</strong>
+            <span class="muted">{{ formatTimestamp(message.timestamp) }}</span>
+          </header>
+          <p>{{ sessionMessageVisibleText(message) || message.type || "Non-text content" }}</p>
+          <details v-if="sessionMessageDisplayReasoningText(message)">
+            <summary>Reasoning</summary>
+            <p>{{ sessionMessageDisplayReasoningText(message) }}</p>
+          </details>
+        </article>
+
+        <article
+          v-for="row in liveRows"
+          :key="row.id"
+          class="chat-message"
+          :class="row.role === 'tool' ? 'chat-message-tool' : 'chat-message-assistant'"
+        >
+          <header>
+            <strong>{{ row.role === "tool" ? row.toolName : "Assistant" }}</strong>
+            <span v-if="row.status" class="muted">{{ row.status }}</span>
+            <span v-else class="muted">Live segment</span>
+          </header>
+          <pre v-if="row.role === 'tool'">{{ row.content }}</pre>
+          <p v-else>{{ row.content }}</p>
+          <details v-if="row.reasoning">
+            <summary>Reasoning</summary>
+            <p>{{ row.reasoning }}</p>
+          </details>
+        </article>
+
+        <article v-if="streamingText || reasoningText || thinkingText" class="chat-message chat-message-assistant chat-message-streaming">
+          <header><strong>Assistant</strong><span class="muted">Streaming</span></header>
+          <p v-if="thinkingText" class="chat-thinking">{{ thinkingText }}</p>
+          <p>{{ streamingText }}</p>
+          <details v-if="reasoningText" open>
+            <summary>Reasoning</summary>
+            <p>{{ reasoningText }}</p>
+          </details>
+        </article>
+      </div>
+    </section>
+
+    <form class="panel chat-composer" @submit.prevent="send">
+      <label for="chat-prompt">Message</label>
+      <textarea
+        id="chat-prompt"
+        v-model="draft"
+        class="field-input"
+        rows="3"
+        placeholder="Message Hermes…"
+        :disabled="!runtimeSessionId || gateway.status !== 'ready' || sending"
+      />
+      <div class="chat-composer-footer">
+        <span class="muted">
+          {{ serverRunning ? "Assistant turn is active; wait for completion" : runtimeSessionId ? "Connected to runtime session" : "Resume a session to enable chat" }}
+        </span>
+        <button class="primary-button" type="submit" :disabled="!canSend">
+          {{ sending ? "Sending…" : "Send" }}
+        </button>
+      </div>
+    </form>
+  </section>
+</template>
+
+<style scoped>
+.chat-page { display: grid; gap: 16px; min-width: 0; }
+.chat-heading, .chat-toolbar, .chat-composer-footer { display: flex; align-items: center; gap: 10px; }
+.chat-heading { justify-content: space-between; }
+.chat-heading h1, .chat-heading p { margin: 0; }
+.chat-heading p { margin-top: 5px; }
+.chat-connection { border: 1px solid var(--md-sys-color-outline); border-radius: 999px; padding: 5px 10px; color: var(--md-sys-color-on-surface-variant); font-size: 11px; text-transform: uppercase; }
+.chat-connected { border-color: var(--hermes-status-success); color: var(--hermes-status-success); }
+.chat-toolbar { flex-wrap: wrap; }
+.chat-toolbar label { font-size: 12px; font-weight: 600; }
+.chat-toolbar select { flex: 1; min-width: 180px; }
+.chat-error { color: var(--md-sys-color-error); font-size: 12px; }
+.chat-notice { color: var(--md-sys-color-on-surface-variant); font-size: 12px; }
+.chat-transcript { min-height: 300px; }
+.chat-message-list { display: grid; gap: 10px; max-height: 60vh; overflow: auto; }
+.chat-placeholder { padding: 44px 14px; text-align: center; color: var(--md-sys-color-on-surface-variant); }
+.chat-placeholder h2 { margin: 0 0 8px; }
+.chat-message { min-width: 0; padding: 13px; border-radius: var(--hermes-shape-large); background: var(--md-sys-color-surface-container-low); }
+.chat-message-user { background: var(--md-sys-color-surface-container-high); }
+.chat-message-tool { border-inline-start: 3px solid var(--md-sys-color-tertiary); }
+.chat-message header { display: flex; align-items: center; gap: 8px; font-size: 11px; }
+.chat-message header .muted { margin-inline-start: auto; }
+.chat-message p, .chat-message pre { margin: 9px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 13px; line-height: 1.55; }
+.chat-message pre { font-family: var(--hermes-font-mono); font-size: 11px; }
+.chat-message details { margin-top: 8px; font-size: 11px; color: var(--md-sys-color-on-surface-variant); }
+.chat-message details summary { cursor: pointer; }
+.chat-thinking { color: var(--md-sys-color-on-surface-variant); font-style: italic; }
+.chat-message-streaming { border: 1px dashed var(--md-sys-color-primary); }
+.chat-composer { display: grid; gap: 10px; }
+.chat-composer label { font-size: 12px; font-weight: 600; }
+.chat-composer textarea { width: 100%; resize: vertical; }
+.chat-composer-footer { justify-content: space-between; }
+@media (max-width: 600px) {
+  .chat-toolbar { align-items: stretch; }
+  .chat-toolbar label { flex-basis: 100%; }
+  .chat-toolbar select { flex-basis: 100%; }
+  .chat-heading { align-items: flex-start; }
+}
+</style>

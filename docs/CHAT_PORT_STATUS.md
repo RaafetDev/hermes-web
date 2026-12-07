@@ -1,0 +1,59 @@
+# Chat port status
+
+**Status:** partial vertical slice; the Chat feature is not complete or verified against a live Hermes Dashboard.
+
+## Upstream evidence
+
+Baseline: `Hy4ri/hermes-mobile@e08fedf5532fecc3ffda0dad072de21c646caefb`.
+
+Relevant source files inspected:
+
+- `app/src/main/java/com/m57/hermescontrol/ui/chat/ChatScreen.kt`
+- `app/src/main/java/com/m57/hermescontrol/ui/chat/ChatViewModel.kt`
+- `app/src/main/java/com/m57/hermescontrol/ui/chat/ChatWsEventReducer.kt`
+- `app/src/main/java/com/m57/hermescontrol/ui/chat/ChatStreamingController.kt`
+- `app/src/main/java/com/m57/hermescontrol/ui/chat/StreamingBuffer.kt`
+- `app/src/main/java/com/m57/hermescontrol/ui/chat/StreamingState.kt`
+- `app/src/main/java/com/m57/hermescontrol/ui/chat/ChatSendStore.kt`
+- `app/src/main/java/com/m57/hermescontrol/data/ws/contract/SessionPrompt.kt`
+- `app/src/main/java/com/m57/hermescontrol/data/ws/contract/ChatCommands.kt`
+- `app/src/main/java/com/m57/hermescontrol/data/ws/HermesWsClient.kt`
+- `app/src/main/java/com/m57/hermescontrol/data/ws/WsTransport.kt`
+- `app/src/main/java/com/m57/hermescontrol/data/ws/ReplayTracker.kt`
+- `app/src/main/java/com/m57/hermescontrol/data/ws/StreamSegmentGate.kt`
+
+The upstream `ui/chat/` package contains 189 Kotlin source files. The 8,899-line `ChatViewModel.kt` and 1,801-line `ChatWsEventReducer.kt` show that full parity requires substantially more than prompt submission and basic token display.
+
+## Implemented web slice
+
+- `client/src/features/chat/chatService.ts` sends `prompt.submit` through the existing JSON-RPC socket.
+- Wire fields match `PromptSubmitParams`: `session_id`, `text`, optional `queued`, `attachments`, and `submission_id`.
+- `queued=false` and blank submission IDs are omitted, matching the Android serializer path.
+- `client/src/features/chat/ChatView.vue` loads existing sessions and REST transcripts.
+- New chat creation sends `session.create` with `source: "desktop"`; the gateway transport mirrors upstream `RpcChannel` by retrying the same JSON-RPC ID with `source: "gui"` only for a structured 4001 source-field refusal, then caches that host choice.
+- Selecting an existing session sends `session.resume` with `source: "desktop"`, then binds the returned runtime `session_id`.
+- Text prompts can be sent after the gateway reaches `ready`.
+- Basic `message.start`, `message.delta`, `message.token`, `message.interim`, thinking/reasoning, tool start/progress/complete and terminal message events are displayed.
+- The existing `StreamSegmentGate` is used for stamped delta overlap, duplicate and gap handling.
+- `client/src/features/chat/streamingBuffer.ts` ports the upstream 33 ms cumulative buffer behavior for token, thinking and reasoning streams, with dedicated deterministic unit tests.
+- On a terminal event, the view refreshes the REST transcript rather than claiming local persistence is equivalent to Android Room.
+
+## Known gaps — do not mark Chat VERIFIED
+
+1. Draft-session model/profile settings and project/CWD staging are not implemented; the basic immediate session-create path and GUI-source fallback are implemented.
+2. The full `ChatWsEventReducer` has not been ported. Reply failures, interrupt sentinels, retained failures, sealed reasoning, usage snapshots, tool-risk metadata, clarify/approval flows, subagents, reactions, todos, background completions and many other events are incomplete.
+3. `ReplayTracker` and per-session sequence replay are not wired into the web chat lifecycle. A disconnect can therefore require a manual transcript refresh.
+4. The browser view does not implement the Android `ChatSendStore` durable receipt lifecycle, uncertain-send reconciliation, queue draining, explicit retry, ordering fences or exact row/submission identity matching.
+5. Image/file attachment staging, gateway-visible upload paths, image bytes, voice input and file attachments are not implemented in the composer.
+6. The UI is a basic responsive web surface, not a complete port of the 189-file Compose chat UI, its component hierarchy, interactions, or accessibility behavior.
+7. No live Hermes Dashboard integration test has been performed. CI validates static types/build/tests only; it does not prove gateway interoperability.
+
+## Next engineering steps
+
+1. Port the remaining `ChatStreamingController` lifecycle and transition behavior around the now-ported `StreamingBuffer`.
+2. Port `ChatWsEventReducer` in bounded event groups, using the upstream reducer tests as behavioral fixtures.
+3. Add replay/sequence reconciliation using `session.events.since` and the existing gateway transport.
+4. Port the pending-send receipt model and reconciliation rules before adding automatic retries or queue promotion.
+5. Port draft-session model/profile settings and project/CWD staging around the existing session-create path.
+6. Port attachment staging/upload and the remaining composer controls.
+7. Add component/integration tests and verify against a real compatible Hermes Dashboard before advancing feature status.

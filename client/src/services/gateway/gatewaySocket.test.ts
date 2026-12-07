@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { GatewayRpcError, HermesGatewaySocket } from "./gatewaySocket";
 import { ServerEndpoint } from "../network/serverEndpoint";
+import { mobileGatewayMethods } from "./methods";
 
 class FakeWebSocket {
   static readonly CONNECTING = 0;
@@ -108,6 +109,63 @@ describe("HermesGatewaySocket", () => {
     fake.receive({ id: request.id, error: { code: -32000, message: "not allowed" } });
     await expect(pending).rejects.toBeInstanceOf(GatewayRpcError);
   });
+  it("retries session.create with GUI source on the exact upstream source refusal and reuses that choice", async () => {
+    let fake!: FakeWebSocket;
+    const client = new HermesGatewaySocket((url) => { fake = new FakeWebSocket(url); return fake as unknown as WebSocket; });
+    const opening = client.connect(ServerEndpoint.parse("https://dashboard.test/"), "token", "token-value");
+    fake.open();
+    await opening;
+
+    const created = client.sendRpc<{ session_id: string }>(mobileGatewayMethods.SESSION_CREATE, {
+      source: "desktop",
+      profile: "main"
+    });
+    const first = JSON.parse(fake.sent[0]!);
+    expect(first.params.source).toBe("desktop");
+
+    fake.receive({
+      jsonrpc: "2.0",
+      id: first.id,
+      error: { code: 4001, message: "Invalid source", data: { fields: ["source"] } }
+    });
+
+    expect(fake.sent).toHaveLength(2);
+    const retry = JSON.parse(fake.sent[1]!);
+    expect(retry).toMatchObject({
+      jsonrpc: "2.0",
+      id: first.id,
+      method: mobileGatewayMethods.SESSION_CREATE,
+      params: { source: "gui", profile: "main" }
+    });
+    fake.receive({ jsonrpc: "2.0", id: first.id, result: { session_id: "runtime-1" } });
+    await expect(created).resolves.toEqual({ session_id: "runtime-1" });
+
+    const second = client.sendRpc(mobileGatewayMethods.SESSION_CREATE, { source: "desktop" });
+    const secondRequest = JSON.parse(fake.sent[2]!);
+    expect(secondRequest.params.source).toBe("gui");
+    fake.receive({ jsonrpc: "2.0", id: secondRequest.id, result: { session_id: "runtime-2" } });
+    await expect(second).resolves.toEqual({ session_id: "runtime-2" });
+  });
+
+  it("does not retry session.create for unrelated 4001 validation fields", async () => {
+    let fake!: FakeWebSocket;
+    const client = new HermesGatewaySocket((url) => { fake = new FakeWebSocket(url); return fake as unknown as WebSocket; });
+    const opening = client.connect(ServerEndpoint.parse("https://dashboard.test/"), "token", "token-value");
+    fake.open();
+    await opening;
+
+    const created = client.sendRpc(mobileGatewayMethods.SESSION_CREATE, { source: "desktop" });
+    const request = JSON.parse(fake.sent[0]!);
+    fake.receive({
+      jsonrpc: "2.0",
+      id: request.id,
+      error: { code: 4001, message: "Invalid profile", data: { fields: ["profile"] } }
+    });
+
+    await expect(created).rejects.toBeInstanceOf(GatewayRpcError);
+    expect(fake.sent).toHaveLength(1);
+  });
+
   it("emits typed upstream chat events alongside the raw notification frame", async () => {
     let fake!: FakeWebSocket;
     const client = new HermesGatewaySocket((url) => { fake = new FakeWebSocket(url); return fake as unknown as WebSocket; });

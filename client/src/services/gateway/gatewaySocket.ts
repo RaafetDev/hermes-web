@@ -7,6 +7,8 @@ export type GatewayConnectionStatus = "disconnected" | "connecting" | "open" | "
 export type WebSocketFactory = (url: string) => WebSocket;
 
 interface PendingRequest {
+  method: MobileGatewayMethod;
+  params: Record<string, unknown>;
   resolve: (result: unknown) => void;
   reject: (error: Error) => void;
   timeout: ReturnType<typeof setTimeout>;
@@ -33,6 +35,8 @@ export class HermesGatewaySocket {
   private socket: WebSocket | null = null;
   private readonly pending = new Map<string, PendingRequest>();
   private gatewayReadyAnnounced = false;
+  /** Upstream RpcChannel caches the GUI source fallback for the current gateway host. */
+  private guiCreateSourceRequired = false;
   private readonly socketFactory: WebSocketFactory;
 
   status: GatewayConnectionStatus = "disconnected";
@@ -112,7 +116,11 @@ export class HermesGatewaySocket {
     }
 
     const id = this.createRequestId();
-    const request = createJsonRpcRequest(id, method, params);
+    const wireParams = method === mobileGatewayMethods.SESSION_CREATE &&
+      params.source === "desktop" && this.guiCreateSourceRequired
+      ? { ...params, source: "gui" }
+      : params;
+    const request = createJsonRpcRequest(id, method, wireParams);
 
     return new Promise<T>((resolve, reject) => {
       const timeout = setTimeout(() => {
@@ -121,6 +129,8 @@ export class HermesGatewaySocket {
       }, HermesGatewaySocket.REQUEST_TIMEOUT_MS);
 
       this.pending.set(id, {
+        method,
+        params: wireParams,
         resolve: (result) => resolve(result as T),
         reject,
         timeout
@@ -178,10 +188,14 @@ export class HermesGatewaySocket {
     if (frame.kind === "rpc-result" || frame.kind === "rpc-error") {
       const pending = this.pending.get(frame.id);
       if (pending) {
-        clearTimeout(pending.timeout);
-        this.pending.delete(frame.id);
-        if (frame.kind === "rpc-result") pending.resolve(frame.result);
-        else pending.reject(new GatewayRpcError(frame.error.code, frame.error.message, frame.error.data));
+        if (frame.kind === "rpc-error" && this.retryCreateWithGuiSource(frame.id, frame.error)) {
+          // Keep the original timeout and promise pending while retrying the same JSON-RPC ID.
+        } else {
+          clearTimeout(pending.timeout);
+          this.pending.delete(frame.id);
+          if (frame.kind === "rpc-result") pending.resolve(frame.result);
+          else pending.reject(new GatewayRpcError(frame.error.code, frame.error.message, frame.error.data));
+        }
       }
     }
 
@@ -206,6 +220,41 @@ export class HermesGatewaySocket {
     }
 
     this.onFrame?.(frame);
+  }
+
+  /**
+   * Mirrors RpcChannel.retryCreateWithGuiSource: only a 4001 refusal whose
+   * structured fields include "source" triggers a same-ID retry from desktop to gui.
+   */
+  private retryCreateWithGuiSource(id: string, error: JsonRpcError): boolean {
+    const pending = this.pending.get(id);
+    if (
+      !pending ||
+      pending.method !== mobileGatewayMethods.SESSION_CREATE ||
+      pending.params.source !== "desktop" ||
+      error.code !== 4001 ||
+      typeof error.data !== "object" ||
+      error.data === null ||
+      Array.isArray(error.data)
+    ) return false;
+
+    const fields = (error.data as Record<string, unknown>).fields;
+    if (!Array.isArray(fields) || !fields.includes("source")) return false;
+
+    const socket = this.socket;
+    if (!socket || socket.readyState !== WebSocket.OPEN) return false;
+
+    const retryParams = { ...pending.params, source: "gui" };
+    pending.params = retryParams;
+    this.guiCreateSourceRequired = true;
+    try {
+      socket.send(JSON.stringify(createJsonRpcRequest(id, pending.method, retryParams)));
+    } catch (cause) {
+      clearTimeout(pending.timeout);
+      this.pending.delete(id);
+      pending.reject(cause instanceof Error ? cause : new Error("Could not retry session.create with GUI source"));
+    }
+    return true;
   }
 
   private sendRaw(frame: Record<string, unknown>): void {
