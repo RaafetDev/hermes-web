@@ -64,11 +64,16 @@ async function load(): Promise<void> {
   if (gateway.status === "fulfilled") status.value = gateway.value;
   if (portalResult.status === "fulfilled") portal.value = portalResult.value;
   if (curatorResult.status === "fulfilled") curator.value = curatorResult.value;
-  if (migrationResult.status === "fulfilled") { migrationPlan.value = migrationResult.value; migrationSupported.value = true; }
+  if (migrationResult.status === "fulfilled") {
+    migrationPlan.value = migrationResult.value;
+    migrationSupported.value = true;
+  } else if (migrationResult.reason instanceof HermesApiError && [404, 405].includes(migrationResult.reason.status)) {
+    migrationPlan.value = null;
+    migrationSupported.value = false;
+  } else {
+    migrationSupported.value = null;
+  }
   if (credentialResult.status === "fulfilled") credentials.value = credentialResult.value.providers ?? [];
-  else if (migrationResult.reason instanceof HermesApiError && [404, 405].includes(migrationResult.reason.status)) {
-    migrationPlan.value = null; migrationSupported.value = false;
-  } else { migrationSupported.value = null; }
   if (updateCheck.status === "fulfilled") update.value = updateCheck.value;
   const failures = [host, gateway].filter((result) => result.status === "rejected");
   if (failures.length === 2 && !stats.value && !status.value) {
