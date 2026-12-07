@@ -482,8 +482,8 @@ onUnmounted(() => { generation++; dismissActionProgress(); });
           </dl>
           <div class="system-metrics">
             <article v-if="stats.cpu_percent != null"><span>CPU</span><strong>{{ metric(stats.cpu_percent) }}</strong><small>{{ stats.cpu_count ?? "—" }} cores</small></article>
-            <article v-if="stats.memory?.percent != null"><span>Memory</span><strong>{{ metric(stats.memory.percent) }}</strong><small>{{ bytes(stats.memory.used) }} / {{ bytes(stats.memory.total) }}</small></article>
-            <article v-if="stats.disk?.percent != null"><span>Disk</span><strong>{{ metric(stats.disk.percent) }}</strong><small>{{ bytes(stats.disk.used) }} / {{ bytes(stats.disk.total) }}</small></article>
+            <article v-if="stats.memory?.percent != null"><span>Memory</span><strong>{{ metric(stats.memory.percent) }}</strong><small>{{ bytes(stats.memory.used ?? 0) }} / {{ bytes(stats.memory.total ?? 0) }}</small></article>
+            <article v-if="stats.disk?.percent != null"><span>Disk</span><strong>{{ metric(stats.disk.percent) }}</strong><small>{{ bytes(stats.disk.used ?? 0) }} / {{ bytes(stats.disk.total ?? 0) }}</small></article>
           </div>
           <dl class="system-details">
             <div v-if="stats.uptime_seconds != null"><dt>Uptime</dt><dd>{{ duration(stats.uptime_seconds) }}</dd></div>
@@ -500,9 +500,7 @@ onUnmounted(() => { generation++; dismissActionProgress(); });
         <div v-else-if="!status" class="system-state">Gateway status is unavailable.</div>
         <template v-else>
           <dl class="system-details">
-            <div v-if="status.version"><dt>Version</dt><dd>{{ status.version }}</dd></div>
-            <div v-if="status.active_sessions != null"><dt>Active sessions</dt><dd>{{ status.active_sessions }}</dd></div>
-            <div v-if="status.gateway_pid != null"><dt>Process ID</dt><dd>{{ status.gateway_pid }}</dd></div>
+            <div v-if="status.version"><dt>Version</dt><dd>{{ status.version }}<span v-if="status.active_sessions != null"> · {{ status.active_sessions }} session(s)</span><span v-if="status.gateway_pid != null && status.gateway_pid > 0"> · pid {{ status.gateway_pid }}</span></dd></div>
             <div v-if="status.auth_required != null"><dt>Authentication required</dt><dd>{{ status.auth_required ? "Yes" : "No" }}</dd></div>
             <div v-if="status.gateway_shared_with?.length"><dt>Shared with</dt><dd>{{ status.gateway_shared_with.join(", ") }}</dd></div>
           </dl>
@@ -589,7 +587,7 @@ onUnmounted(() => { generation++; dismissActionProgress(); });
 
       <section v-if="checkpoints" class="panel system-card">
         <div class="system-card-title"><h2>Checkpoints</h2><span class="muted">{{ checkpoints.sessions?.length ?? 0 }} sessions</span></div>
-        <p class="muted">{{ bytes(checkpoints.total_bytes) }} stored across checkpoint files.</p>
+        <p class="muted">{{ bytes(checkpoints.total_bytes ?? 0) }} stored across checkpoint files.</p>
         <button class="control danger-control" type="button" :disabled="!(checkpoints.sessions?.length) || pruneBusy" @click="pruneConfirmOpen = true">{{ pruneBusy ? "Pruning…" : "Prune checkpoints" }}</button>
       </section>
 
