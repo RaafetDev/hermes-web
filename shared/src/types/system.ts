@@ -142,3 +142,15 @@ export function normalizeCredentialPool(value: unknown): SystemCredentialPoolRes
 export function normalizeSystemAction(value: unknown): SystemActionResponse {
   const r=rec(value);return {ok:bool(r.ok),name:str(r.name),pid:num(r.pid),error:str(r.error),message:str(r.message)};
 }
+
+export interface SystemActionStatusResponse {
+  exit_code: number | null; lines: string[] | null; name: string | null; pid: number | null; running: boolean | null;
+}
+export function normalizeSystemActionStatus(value: unknown): SystemActionStatusResponse {
+  const r=rec(value);
+  return {
+    exit_code:num(r.exit_code),
+    lines:Array.isArray(r.lines)?r.lines.filter((line):line is string=>typeof line==="string"):null,
+    name:str(r.name),pid:num(r.pid),running:bool(r.running)
+  };
+}
