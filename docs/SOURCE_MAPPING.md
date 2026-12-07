@@ -42,3 +42,11 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `ui/sessions/SessionsViewModel.kt`, `SessionsScreen.kt`, paging and branch helpers | Session history, search, paging and lineage behavior | `client/src/features/sessions/SessionHistoryView.vue`, `shared/src/types/sessionBranchTree.ts` | Partial source review; list/search/transcript foundations implemented; advanced live/project/grouping/undo behaviors pending |
 | `data/model/SessionListResponse.kt`, `SessionMessagesResponse.kt`, session DTOs | Session list/message/timeline/search and mutation wire models | `shared/src/types/sessions.ts`, `shared/src/types/serialization.ts` | Typed wire models and serializer helpers implemented; remaining model files not yet reviewed |
 | `data/session/SessionMutationFence.kt` | Snapshot revision/generation fence | `client/src/services/sessions/sessionService.ts` | Revision required; generation optional; writes fail closed if revision is missing |
+
+
+## Verified icon source mapping
+
+| Upstream source | Web equivalent | Port status | Evidence |
+|---|---|---|---|
+| `ui/common/NeurologyIcon.kt` | `client/src/icons/neurology.ts`, `client/src/components/HermesNeurologyIcon.vue` | IMPLEMENTED; exact path-data, viewport and translation preserved | `client/src/icons/neurology.test.ts` |
+| `res/drawable/ic_launcher_background.xml`, `ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml`, `mipmap-anydpi-v26/ic_launcher.xml` | `client/public/hermes-icon.svg`, `client/index.html`, `client/src/App.vue` | IMPLEMENTED; adaptive launcher geometry and colors ported | PR #9 source diff; visual verification remains pending |
