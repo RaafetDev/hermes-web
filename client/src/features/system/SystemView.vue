@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import type { ActionStatusResponse, CheckpointsResponse, CredentialPoolProvider, CuratorResponse, HookEntry, HookResponse, PortalResponse, SystemStatsResponse, SystemStatusResponse } from "@hermes-web/shared/types";
+import type { ActionStatusResponse, CheckpointsResponse, CredentialPoolProvider, CuratorResponse, GatewayMigrationPlan, HookEntry, HookResponse, PortalResponse, SystemStatsResponse, SystemStatusResponse, UpdateCheckResponse, UpdateReceiptResponse } from "@hermes-web/shared/types";
 import { HermesSystemService } from "../../services/system/systemService";
 
 const props = defineProps<{ service: HermesSystemService }>();
@@ -12,6 +12,12 @@ const credentials = ref<CredentialPoolProvider[]>([]);
 const credentialsLoaded = ref(false);
 const checkpoints = ref<CheckpointsResponse | null>(null);
 const hooks = ref<HookResponse | null>(null);
+const updateInfo = ref<UpdateCheckResponse | null>(null);
+const updateReceipt = ref<UpdateReceiptResponse | null>(null);
+const migrationPlan = ref<GatewayMigrationPlan | null>(null);
+const checkingUpdate = ref(false);
+const updateConfirmation = ref(false);
+const migrationConfirmation = ref(false);
 const credentialProvider = ref("openrouter");
 const credentialKey = ref("");
 const credentialLabel = ref("");
@@ -73,7 +79,7 @@ async function load(): Promise<void> {
   loading.value = !stats.value && !status.value;
   refreshing.value = true;
   error.value = "";
-  const [hostResult, statusResult, portalResult, curatorResult, credentialsResult, checkpointsResult, hooksResult] = await Promise.allSettled([
+  const [hostResult, statusResult, portalResult, curatorResult, credentialsResult, checkpointsResult, hooksResult, migrationResult] = await Promise.allSettled([
     props.service.getHostStats(), props.service.getStatus(), props.service.getPortal(), props.service.getCurator(),
     props.service.getCredentials(), props.service.getCheckpoints(), props.service.getHooks()
   ]);
@@ -124,6 +130,99 @@ function toggleCurator(): void {
   void perform(paused ? "Curator resume" : "Curator pause",
     () => props.service.setCuratorPaused(!paused),
     () => props.service.getCurator().then(value => { curator.value = value; }));
+}
+
+
+async function checkForUpdate(force = false): Promise<void> {
+  if (checkingUpdate.value) return;
+  checkingUpdate.value = true;
+  error.value = "";
+  try {
+    updateInfo.value = await props.service.checkForUpdate(force);
+    notice.value = updateInfo.value.update_available
+      ? "A Hermes update is available."
+      : "Hermes update check completed.";
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not check for Hermes updates.";
+  } finally { checkingUpdate.value = false; }
+}
+
+function receiptLines(value: UpdateReceiptResponse | null): string[] {
+  if (!value || (!value.summary && !value.receipt)) return [];
+  const full = value.receipt;
+  const summary = value.summary;
+  const lines = ["Update receipt"];
+  const outcome = summary?.outcome ?? full?.outcome;
+  if (outcome) lines.push(`Outcome: ${outcome}`);
+  const from = full?.preUpdate?.version ?? full?.preUpdate?.sha?.slice(0, 8);
+  const to = full?.postUpdate?.version ?? full?.postUpdate?.sha?.slice(0, 8) ?? summary?.postVersion;
+  if (from || to) lines.push(`Version: ${from ?? "?"} → ${to ?? "?"}`);
+  const fleet = full?.fleet?.map(item => `${item.profile ?? "?"}: ${item.state ?? "?"}`) ?? summary?.fleetStates ?? [];
+  if (fleet.length) lines.push(`Fleet: ${fleet.join(", ")}`);
+  for (const followup of full?.followups ?? summary?.followups ?? []) {
+    if (followup.step) lines.push(`Follow-up owed: ${followup.step}${followup.reason ? ` — ${followup.reason}` : ""}`);
+  }
+  const action = full?.userAction ?? summary?.userAction;
+  if (action) {
+    const detail = [action.step, action.reason].filter((item): item is string => typeof item === "string" && !!item.trim()).join(" — ");
+    lines.push(detail ? `Action required from you: ${detail}` : "Action required from you");
+  }
+  return lines;
+}
+
+async function trackBackgroundAction(
+  label: string,
+  start: () => Promise<{ ok?: boolean | null; name?: string | null; message?: string | null }>,
+  afterFinish?: () => Promise<void>
+): Promise<void> {
+  if (action.value) return;
+  action.value = label;
+  actionLog.value = null;
+  error.value = "";
+  notice.value = "";
+  try {
+    const started = await start();
+    if (started.ok === false) throw new Error(started.message || `${label} was rejected by the server.`);
+    if (!started.name) throw new Error(`${label} started but the server did not return an action name.`);
+    notice.value = `${label} started; tracking server progress.`;
+    let consecutiveFailures = 0;
+    while (!disposed) {
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      if (disposed) break;
+      try {
+        const result = await props.service.getActionStatus(started.name);
+        consecutiveFailures = 0;
+        actionLog.value = result;
+        if (result.running !== true) {
+          if (result.exit_code === 0) notice.value = `${label} finished successfully.`;
+          else error.value = result.exit_code == null ? `${label} finished; exit status unavailable.` : `${label} failed with exit code ${result.exit_code}.`;
+          await afterFinish?.();
+          break;
+        }
+      } catch (cause) {
+        consecutiveFailures++;
+        if (consecutiveFailures >= 5) throw cause;
+      }
+    }
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : `${label} failed.`;
+  } finally { action.value = ""; }
+}
+
+function applyUpdate(): void {
+  updateConfirmation.value = false;
+  void trackBackgroundAction("Hermes update", () => props.service.applyUpdate(), async () => {
+    try { updateReceipt.value = await props.service.getUpdateReceipt(); } catch { updateReceipt.value = null; }
+    await load();
+  });
+}
+
+function startMigration(): void {
+  migrationConfirmation.value = false;
+  void trackBackgroundAction("Gateway migration", () => props.service.startGatewayMigration(), async () => {
+    migrationPlan.value = await props.service.getGatewayMigrationPlan();
+    status.value = await props.service.getStatus();
+  });
 }
 
 async function addCredential(): Promise<void> {
@@ -460,7 +559,7 @@ onUnmounted(() => { disposed = true; requestGeneration++; });
 .system-confirm { margin-top: 14px; border-color: var(--hermes-status-warning); }
 .system-hook-form { display: grid; gap: 12px; }
 .system-check { display: flex; align-items: center; gap: 8px; }
-.system-hook { padding: 14px; }
+.system-hook { padding: 14px; }\n.system-command { display: block; margin-top: 12px; padding: 10px; border-radius: var(--hermes-shape-small); background: var(--md-sys-color-surface-container-low); overflow-wrap: anywhere; }\n.system-plan-list { margin-top: 14px; }\n.system-plan-list p { margin: 6px 0; }\n.system-receipt { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--md-sys-color-outline-variant); }\n.system-receipt p { margin: 6px 0; color: var(--md-sys-color-on-surface-variant); }
 .system-action-log pre { max-height: 260px; overflow: auto; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--md-sys-color-on-surface-variant); font: inherit; }
 @media (max-width: 520px) { .system-heading { align-items: flex-start; } }
 </style>

@@ -1,5 +1,5 @@
 import { HermesHttpClient, type HermesHttpClientOptions, type RestAuthentication } from "../http/httpClient";
-import type { ActionStatusResponse, CheckpointsResponse, CredentialPoolResponse, CuratorResponse, HookResponse, PortalResponse, SystemActionResponse, SystemStatsResponse, SystemStatusResponse } from "@hermes-web/shared/types";
+import type { ActionStatusResponse, CheckpointsResponse, CredentialPoolResponse, CuratorResponse, GatewayMigrationPlan, GatewayMigrationStartResponse, HookResponse, PortalResponse, SystemActionResponse, SystemStatsResponse, SystemStatusResponse, UpdateCheckResponse, UpdateReceiptResponse } from "@hermes-web/shared/types";
 
 export interface HermesSystemServiceOptions {
   endpoint: HermesHttpClientOptions["endpoint"];
@@ -14,6 +14,39 @@ export class HermesSystemService {
 
   constructor(options: HermesSystemServiceOptions) {
     this.client = new HermesHttpClient(options);
+  }
+
+  checkForUpdate(force = false): Promise<UpdateCheckResponse> {
+    const query = new URLSearchParams({ force: String(force) });
+    return this.client.request(`api/hermes/update/check?${query.toString()}`);
+  }
+
+  applyUpdate(): Promise<SystemActionResponse> {
+    return this.client.request("api/hermes/update", { method: "POST" });
+  }
+
+  getUpdateReceipt(): Promise<UpdateReceiptResponse> {
+    return this.client.request("api/hermes/update/receipt");
+  }
+
+  async getGatewayMigrationPlan(): Promise<GatewayMigrationPlan> {
+    const raw = await this.client.request<Partial<GatewayMigrationPlan>>("api/gateway/migrate/plan");
+    return {
+      default_home: raw.default_home ?? null,
+      profiles: raw.profiles ?? [],
+      multiplex_flag_on: raw.multiplex_flag_on ?? false,
+      live_served: raw.live_served ?? null,
+      already_multiplexed: raw.already_multiplexed ?? false,
+      interrupted: raw.interrupted ?? false,
+      blockers: raw.blockers ?? [],
+      notices: raw.notices ?? [],
+      eligible: raw.eligible ?? false,
+      command: raw.command ?? null
+    };
+  }
+
+  startGatewayMigration(): Promise<GatewayMigrationStartResponse> {
+    return this.client.request("api/gateway/migrate", { method: "POST" });
   }
 
   getCredentials(): Promise<CredentialPoolResponse> {

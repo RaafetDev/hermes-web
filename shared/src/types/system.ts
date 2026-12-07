@@ -109,3 +109,87 @@ export interface HookResponse {
   hooks?: HookEntry[] | null;
   valid_events?: string[] | null;
 }
+
+export interface UpdateCheckResponse {
+  install_method?: string | null;
+  current_version?: string | null;
+  behind?: number | null;
+  update_available?: boolean | null;
+  can_apply?: boolean | null;
+  update_command?: string | null;
+  message?: string | null;
+}
+export interface GatewayMigrationService {
+  kind?: string | null;
+  system?: boolean | null;
+}
+export interface GatewayMigrationProfile {
+  profile?: string | null;
+  home?: string | null;
+  pid?: number | null;
+  service?: GatewayMigrationService | null;
+  services?: GatewayMigrationService[];
+  run_as_user?: string | null;
+  uid?: number | null;
+  runtime_home?: string | null;
+}
+export interface GatewayMigrationPlan {
+  default_home?: string | null;
+  profiles: GatewayMigrationProfile[];
+  multiplex_flag_on: boolean;
+  live_served?: string[] | null;
+  already_multiplexed: boolean;
+  interrupted: boolean;
+  blockers: string[];
+  notices: string[];
+  eligible: boolean;
+  command?: string | null;
+}
+export interface GatewayMigrationStartResponse {
+  ok: boolean;
+  pid?: number | null;
+  name?: string | null;
+}
+export interface UpdateReceiptFollowup {
+  step?: string | null;
+  reason?: string | null;
+}
+export interface UpdateReceiptVersion {
+  sha?: string | null;
+  version?: string | null;
+}
+export interface UpdateReceiptStep {
+  name?: string | null;
+  ok?: boolean | null;
+  detail?: string | null;
+  at?: string | null;
+}
+export interface UpdateReceipt {
+  schema?: number | null;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+  argv?: string[] | null;
+  pid?: number | null;
+  outcome?: string | null;
+  preUpdate?: UpdateReceiptVersion | null;
+  postUpdate?: UpdateReceiptVersion | null;
+  steps?: UpdateReceiptStep[] | null;
+  skips?: string[] | null;
+  gatewayRestart?: { at?: string | null; ok?: boolean | null } | null;
+  fleet?: Array<{ profile?: string | null; pid?: number | null; codeSha?: string | null; state?: string | null }> | null;
+  followups?: UpdateReceiptFollowup[] | null;
+  userAction?: Record<string, unknown> | null;
+}
+export interface UpdateReceiptSummary {
+  outcome?: string | null;
+  preSha?: string | null;
+  postSha?: string | null;
+  postVersion?: string | null;
+  fleetStates?: string[] | null;
+  followups?: UpdateReceiptFollowup[] | null;
+  userAction?: Record<string, unknown> | null;
+}
+export interface UpdateReceiptResponse {
+  receipt?: UpdateReceipt | null;
+  summary?: UpdateReceiptSummary | null;
+}
