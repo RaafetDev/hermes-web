@@ -225,3 +225,13 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `data/model/Skill.kt`, `SkillHub*Response.kt`, `SkillScanResponse.kt`, `LockSkillRequest.kt`, `ToggleSkillRequest.kt`, `SaveSkillContentRequest.kt` | `shared/src/types/skills.ts` | IMPLEMENTED; normalization tests | Installed skill, Hub, preview, scan, content and lock DTOs. |
 | Skills methods in `data/remote/HermesApiService.kt` | `client/src/services/skills/skillsService.ts` | IMPLEMENTED; REST contract tests | Profile-scoped GET/POST/PUT routes, lock request carries explicit profile, Hub update sends empty JSON object. |
 | `data/local/SwrCache.kt` and skills cache use | `client/src/services/skills/skillsService.ts`, `SkillsView.vue` | PARTIAL | Five-minute service-local cache with stale display + background revalidation; component generation guards replace coroutine cancellation. |
+
+## Plugins and memory providers
+
+| Upstream source | Web equivalent | Port status | Notes |
+|---|---|---|---|
+| `ui/plugins/PluginsScreen.kt`, `PluginsViewModel.kt` | `client/src/features/plugins/PluginsView.vue` | PARTIAL | Installed/catalog tabs, lifecycle actions, consent/update-all flows, auto-update, provider selection and orphan dashboard plugins. |
+| `ui/plugins/components/CatalogPluginsView.kt`, `PluginDetailDialog.kt` | `client/src/features/plugins/PluginsView.vue` | PARTIAL | Catalog filters/cards/details, gateway plugin settings, secret env writes and server diagnostics. |
+| `data/model/PluginInfo.kt`, `data/ws/PluginManageModels.kt` | `shared/src/types/plugins.ts` | IMPLEMENTED; Node tests | Plugin catalog, install/update results, settings schema, server states, update-all, auto-update and removal DTOs. |
+| `data/ws/PluginManageRepository.kt`, `PluginRemovalRepository.kt`, `data/ws/contract/PluginsManageParams.kt` | `client/src/services/plugins/pluginsService.ts` | IMPLEMENTED; RPC contract tests | `plugins.manage` actions list/settings/update_all/auto_update/remove with explicit active profile where Android supplies it. |
+| Plugin routes in `data/remote/HermesApiService.kt` | `client/src/services/plugins/pluginsService.ts` | IMPLEMENTED; REST contract tests | Dashboard plugin hub/catalog, agent plugin install/update/enable/disable, visibility, provider selection and environment variable writes. |
