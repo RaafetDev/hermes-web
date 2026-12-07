@@ -187,6 +187,7 @@ function dismissCreateDialog(): void {
 }
 
 async function createSubscription(): Promise<void> {
+  if (isActionRunning.value) return;
   const name = createFormName.value.trim();
   if (!name) {
     createFormError.value = "Name is required";
@@ -346,7 +347,7 @@ function displayName(name: string): string {
       </section>
     </div>
 
-    <div v-if="deleteTarget" class="webhook-scrim" role="presentation" @click.self="deleteTarget = null">
+    <div v-if="deleteTarget" class="webhook-scrim" role="presentation" @click.self="!isDeleting && (deleteTarget = null)">
       <section class="webhook-dialog webhook-confirm" role="alertdialog" aria-modal="true" aria-labelledby="webhook-delete-title">
         <h2 id="webhook-delete-title">Delete subscription?</h2>
         <p>Delete “{{ deleteTarget.name }}”? This action cannot be undone.</p>
