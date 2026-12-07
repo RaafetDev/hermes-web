@@ -22,7 +22,8 @@
 - `GET /api/portal`
 - `GET /api/curator`, `PUT /api/curator/paused` with `{paused}`, `POST /api/curator/run`
 - `GET /api/credentials/pool`, `POST /api/credentials/pool`, `DELETE /api/credentials/pool/{provider}/{index}`
-- `GET /api/actions/{name}/status?lines=200`\n- `GET /api/ops/checkpoints`, `POST /api/ops/checkpoints/prune`\n- `GET /api/ops/hooks`, `POST /api/ops/hooks`, `DELETE /api/ops/hooks` with JSON `{event,command}`\n- `POST /api/ops/backup` with `{}` and `GET /api/ops/backup/download?archive=...`\n- `POST /api/ops/import-upload` multipart fields `force=false` and `file`\n- `POST /api/ops/debug-share` with `{redact}`\n- `POST /api/ops/doctor`, `/api/ops/security-audit`, `/api/ops/prompt-size`, `/api/ops/dump`, `/api/ops/config-migrate`, and `/api/skills/hub/update`
+- `GET /api/actions/{name}/status?lines=200`
+- `POST /api/hermes/update` and `GET /api/hermes/update/receipt`\n- `GET /api/ops/checkpoints`, `POST /api/ops/checkpoints/prune`\n- `GET /api/ops/hooks`, `POST /api/ops/hooks`, `DELETE /api/ops/hooks` with JSON `{event,command}`\n- `POST /api/ops/backup` with `{}` and `GET /api/ops/backup/download?archive=...`\n- `POST /api/ops/import-upload` multipart fields `force=false` and `file`\n- `POST /api/ops/debug-share` with `{redact}`\n- `POST /api/ops/doctor`, `/api/ops/security-audit`, `/api/ops/prompt-size`, `/api/ops/dump`, `/api/ops/config-migrate`, and `/api/skills/hub/update`
 
 ### Profile scope
 
@@ -45,6 +46,8 @@ The implementation uses the existing source-derived `profileScope.ts` allowlist 
 - `data/model/SystemStatsResponse.kt`
 - `data/model/StatusResponse.kt`
 - `data/model/UpdateCheckResponse.kt`
+- `data/model/UpdateReceiptResponse.kt`
+- `ui/system/UpdateReceiptFormatting.kt`
 - `data/model/PortalResponse.kt`
 - `data/model/CuratorResponse.kt`
 - `data/model/CredentialPoolResponse.kt`
@@ -62,7 +65,6 @@ The implementation uses the existing source-derived `profileScope.ts` allowlist 
 
 ## Remaining work
 
-- Apply Hermes updates and fetch/display the durable update receipt.
 - Port the remaining operations: doctor, security audit, prompt-size, dump, config migration and Skills Hub update.
 - Browser restore upload is implemented with the source multipart fields and 100 MiB ceiling; upload progress, abort/cancel and Android DataScope fencing remain pending.
 - Debug-share generation, consent/redaction preferences and result handling.
