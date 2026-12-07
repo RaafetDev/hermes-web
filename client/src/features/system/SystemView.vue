@@ -27,6 +27,10 @@ const shareRedact = ref(true);
 const sharing = ref(false);
 const debugShare = ref<SystemDebugShareResponse | null>(null);
 const shareMessage = ref("");
+const backupArchive = ref<string | null>(null);
+const backupTriggering = ref(false);
+const backupDownloading = ref(false);
+const backupMessage = ref("");
 const credentialProvider = ref("openrouter");
 const credentialKey = ref("");
 const credentialLabel = ref("");
@@ -238,6 +242,62 @@ async function removeHook(): Promise<void> {
     error.value = cause instanceof Error ? cause.message : "Could not delete shell hook.";
   } finally { hookBusy.value = false; }
 }
+async function createBackup(): Promise<void> {
+  if (backupTriggering.value) return;
+  backupTriggering.value = true;
+  backupMessage.value = "";
+  error.value = "";
+  try {
+    const result = await props.service.triggerBackup();
+    if (!result.ok) throw new Error(result.error ?? "Backup request was rejected by the dashboard.");
+    if (!result.archive) throw new Error("The dashboard accepted the backup request but did not return an archive path.");
+    backupArchive.value = result.archive;
+    backupMessage.value = "Backup creation started. The archive may take time to become available.";
+  } catch (cause) {
+    backupMessage.value = cause instanceof Error ? cause.message : "Could not start backup.";
+  } finally { backupTriggering.value = false; }
+}
+async function downloadBackup(): Promise<void> {
+  const archive = backupArchive.value;
+  if (!archive || backupDownloading.value) return;
+  backupDownloading.value = true;
+  backupMessage.value = "";
+  const fileName = archive.split("/").filter(Boolean).at(-1) || "hermes-backup.zip";
+  try {
+    type SaveHandle = { createWritable(): Promise<WritableStream<Uint8Array>> };
+    const picker = (window as Window & { showSaveFilePicker?: (options: { suggestedName: string }) => Promise<SaveHandle> }).showSaveFilePicker;
+    const saveHandle = picker ? await picker({ suggestedName: fileName }) : null;
+    let response: Response | null = null;
+    for (let attempt = 0; attempt < 36; attempt++) {
+      try {
+        response = await props.service.downloadBackup(archive);
+        break;
+      } catch (cause) {
+        if (!(cause instanceof HermesApiError) || cause.status !== 404) throw cause;
+        backupMessage.value = `Waiting for backup archive… ${attempt * 5}s elapsed.`;
+        if (attempt === 35) throw new Error("Backup is still being created. Try downloading it again shortly.");
+        await new Promise(resolve => setTimeout(resolve, 5000));
+      }
+    }
+    if (!response) throw new Error("Backup download did not return a response.");
+    if (saveHandle && response.body) {
+      await response.body.pipeTo(await saveHandle.createWritable());
+    } else {
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    }
+    backupMessage.value = "Backup downloaded.";
+  } catch (cause) {
+    backupMessage.value = cause instanceof Error ? cause.message : "Backup download failed.";
+  } finally { backupDownloading.value = false; }
+}
 async function createDebugShare(): Promise<void> {
   if (sharing.value) return;
   sharing.value = true;
@@ -424,6 +484,17 @@ onUnmounted(() => { generation++; dismissActionProgress(); });
       </section>
 
       <p v-else-if="migrationSupported === false" class="system-footnote">This Hermes backend does not advertise gateway migration preflight support.</p>
+      <section class="panel system-card">
+        <div class="system-card-title"><h2>Backup</h2><span class="muted">Create and download an archive</span></div>
+        <div class="system-curator-actions">
+          <button class="primary-button" type="button" :disabled="backupTriggering" @click="createBackup">{{ backupTriggering ? "Starting…" : "Create backup" }}</button>
+          <button class="control" type="button" :disabled="!backupArchive || backupDownloading" @click="downloadBackup">{{ backupDownloading ? "Downloading…" : "Download archive" }}</button>
+        </div>
+        <p v-if="backupArchive" class="muted">Archive: {{ backupArchive }}</p>
+        <p v-if="backupMessage" class="system-update-message" role="status">{{ backupMessage }}</p>
+        <p class="muted">The browser streams the archive to a save picker where supported; otherwise it falls back to a Blob download, which may use substantial memory for very large backups.</p>
+      </section>
+
       <section class="panel system-card">
         <div class="system-card-title"><h2>Debug share</h2><span class="muted">External diagnostic report</span></div>
         <label class="system-checkbox"><input v-model="shareRedact" type="checkbox"> Redact sensitive values</label>
