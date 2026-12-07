@@ -36,6 +36,8 @@ import BillingView from "./features/billing/BillingView.vue";
 import { HermesBillingService } from "./services/billing/billingService";
 import ProvidersView from "./features/providers/ProvidersView.vue";
 import { HermesProvidersService } from "./services/providers/providersService";
+import SystemView from "./features/system/SystemView.vue";
+import { HermesSystemService } from "./services/system/systemService";
 
 const storedTheme = localStorage.getItem("hermes-theme");
 const storedMode = localStorage.getItem("hermes-mode");
@@ -73,8 +75,9 @@ const pairingService = shallowRef<HermesPairingService | null>(null);
 const keysService = shallowRef<HermesKeysService | null>(null);
 const billingService = shallowRef<HermesBillingService | null>(null);
 const providersService = shallowRef<HermesProvidersService | null>(null);
+const systemService = shallowRef<HermesSystemService | null>(null);
 const pairingRefreshKey = ref(0);
-const activeView = ref<"overview" | "sessions" | "cron" | "webhooks" | "profiles" | "analytics" | "achievements" | "logs" | "pairing" | "keys" | "billing" | "providers">("overview");
+const activeView = ref<"overview" | "sessions" | "cron" | "webhooks" | "profiles" | "analytics" | "achievements" | "logs" | "pairing" | "keys" | "billing" | "providers" | "system">("overview");
 const gatewayStatus = ref<GatewayConnectionStatus>("disconnected");
 const gatewayEventCount = ref(0);
 const serverRequestCount = ref(0);
@@ -140,6 +143,7 @@ watch(serverUrl, () => {
   keysService.value = null;
   billingService.value = null;
   providersService.value = null;
+  systemService.value = null;
   activeProfileId.value = "default";
   localStorage.setItem("hermes-active-profile", "default");
   activeView.value = "overview";
@@ -257,6 +261,7 @@ function createAuthenticatedServices(endpoint: ServerEndpoint, credential: Authe
   keysService.value = new HermesKeysService({ endpoint, authentication, profile: activeProfileId.value });
   billingService.value = new HermesBillingService(() => gatewaySocket);
   providersService.value = new HermesProvidersService({ endpoint, authentication, profile: activeProfileId.value });
+  systemService.value = new HermesSystemService({ endpoint, authentication });
 }
 
 async function switchActiveProfile(name: string): Promise<void> {
@@ -368,6 +373,7 @@ onUnmounted(() => {
       <div class="brand"><span class="brand-mark">H</span><span>Hermes Web</span></div>
       <nav class="side-nav" aria-label="Main navigation">
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'overview' }" type="button" @click="activeView = 'overview'">Overview</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'system' }" type="button" :disabled="!systemService" @click="activeView = 'system'">System</button>
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'sessions' }" type="button" :disabled="!sessionService" @click="activeView = 'sessions'">Sessions</button>
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'cron' }" type="button" :disabled="!cronService" @click="activeView = 'cron'">Cron jobs</button>
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'webhooks' }" type="button" :disabled="!webhookService" @click="activeView = 'webhooks'">Webhooks</button>
@@ -388,7 +394,7 @@ onUnmounted(() => {
 
     <main class="main-area">
       <header class="topbar">
-        <div class="topbar-title">{{ activeView === "overview" ? "Overview" : activeView === "sessions" ? "Session history" : activeView === "cron" ? "Cron jobs" : activeView === "webhooks" ? "Webhooks" : activeView === "profiles" ? "Profiles" : activeView === "analytics" ? "Analytics" : activeView === "achievements" ? "Achievements" : activeView === "logs" ? "Logs" : activeView === "pairing" ? "Pairing" : activeView === "keys" ? "Environment keys" : activeView === "billing" ? "Billing & plan" : "Providers" }}</div>
+        <div class="topbar-title">{{ activeView === "overview" ? "Overview" : activeView === "sessions" ? "Session history" : activeView === "cron" ? "Cron jobs" : activeView === "webhooks" ? "Webhooks" : activeView === "profiles" ? "Profiles" : activeView === "analytics" ? "Analytics" : activeView === "achievements" ? "Achievements" : activeView === "logs" ? "Logs" : activeView === "pairing" ? "Pairing" : activeView === "keys" ? "Environment keys" : activeView === "billing" ? "Billing & plan" : activeView === "system" ? "System" : "Providers" }}</div>
         <div class="control-row">
           <span v-if="profileService" class="muted">Profile: {{ activeProfileId }}</span>
           <span class="muted"><span class="status-dot" :class="{ 'status-success': gatewayStatus === 'ready' }"></span>{{ connectionLabel }}</span>
@@ -396,7 +402,8 @@ onUnmounted(() => {
       </header>
 
       <div class="content">
-        <SessionHistoryView v-if="activeView === 'sessions' && sessionService" :service="sessionService" />
+        <SystemView v-if="activeView === 'system' && systemService" :service="systemService" />
+        <SessionHistoryView v-else-if="activeView === 'sessions' && sessionService" :service="sessionService" />
         <CronJobsView v-else-if="activeView === 'cron' && cronService" :service="cronService" />
         <WebhooksView v-else-if="activeView === 'webhooks' && webhookService" :service="webhookService" :profile="activeProfileId" />
         <ProfilesView v-else-if="activeView === 'profiles' && profileService" :service="profileService" :active-profile="activeProfileId" :switching-profile="switchingProfileId" @select-profile="switchActiveProfile" />
