@@ -1,5 +1,5 @@
 import { HermesHttpClient, type HermesHttpClientOptions, type RestAuthentication } from "../http/httpClient";
-import type { CuratorResponse, PortalResponse, SystemActionResponse, SystemStatsResponse, SystemStatusResponse } from "@hermes-web/shared/types";
+import type { ActionStatusResponse, CuratorResponse, PortalResponse, SystemActionResponse, SystemStatsResponse, SystemStatusResponse } from "@hermes-web/shared/types";
 
 export interface HermesSystemServiceOptions {
   endpoint: HermesHttpClientOptions["endpoint"];
@@ -50,6 +50,11 @@ export class HermesSystemService {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ paused })
     });
+  }
+
+  getActionStatus(name: string, lines = 200): Promise<ActionStatusResponse> {
+    const query = new URLSearchParams({ lines: String(lines) });
+    return this.client.request(`api/actions/${encodeURIComponent(name)}/status?${query.toString()}`);
   }
 
   runCurator(): Promise<SystemActionResponse> {

@@ -64,3 +64,11 @@ export interface SystemActionResponse {
   name?: string | null;
   message?: string | null;
 }
+
+export interface ActionStatusResponse {
+  exit_code?: number | null;
+  lines?: string[] | null;
+  name?: string | null;
+  pid?: number | null;
+  running?: boolean | null;
+}

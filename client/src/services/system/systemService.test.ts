@@ -37,6 +37,14 @@ describe("HermesSystemService", () => {
     expect(new URL(String(fetcher.mock.calls[0]![0])).pathname).toBe("/proxy/api/curator/paused");
   });
 
+  it("loads asynchronous action status with the source-defined lines query", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(json({ name: "curator", running: false, lines: ["done"] }));
+    const service = new HermesSystemService({ endpoint, authentication: { mode: "cookie" }, fetcher });
+    await expect(service.getActionStatus("curator job")).resolves.toMatchObject({ running: false, lines: ["done"] });
+    expect(new URL(String(fetcher.mock.calls[0]![0])).pathname).toBe("/proxy/api/actions/curator%20job/status");
+    expect(new URL(String(fetcher.mock.calls[0]![0])).searchParams.get("lines")).toBe("200");
+  });
+
   it("uses POST for gateway lifecycle and curator run actions", async () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(null, { status: 204 }))

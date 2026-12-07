@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
-import type { CuratorResponse, PortalResponse, SystemStatsResponse, SystemStatusResponse } from "@hermes-web/shared/types";
+import { computed, onMounted, onUnmounted, ref } from "vue";
+import type { ActionStatusResponse, CuratorResponse, PortalResponse, SystemStatsResponse, SystemStatusResponse } from "@hermes-web/shared/types";
 import { HermesSystemService } from "../../services/system/systemService";
 
 const props = defineProps<{ service: HermesSystemService }>();
@@ -13,6 +13,8 @@ const refreshing = ref(false);
 const error = ref("");
 const notice = ref("");
 const action = ref("");
+const actionLog = ref<ActionStatusResponse | null>(null);
+let disposed = false;
 let requestGeneration = 0;
 
 const gatewayRunning = computed(() => status.value?.gateway_running === true);
@@ -79,6 +81,7 @@ async function load(): Promise<void> {
 async function perform(name: string, task: () => Promise<unknown>, reload: () => Promise<unknown>): Promise<void> {
   if (action.value) return;
   action.value = name;
+  actionLog.value = null;
   notice.value = "";
   error.value = "";
   try {
@@ -105,12 +108,41 @@ function toggleCurator(): void {
     () => props.service.getCurator().then(value => { curator.value = value; }));
 }
 
-function runCurator(): void {
-  void perform("Curator run", () => props.service.runCurator(),
-    () => props.service.getCurator().then(value => { curator.value = value; }));
+async function runCurator(): Promise<void> {
+  if (action.value) return;
+  action.value = "Curator run";
+  actionLog.value = null;
+  notice.value = "";
+  error.value = "";
+  try {
+    const started = await props.service.runCurator();
+    if (!started.name) {
+      notice.value = "Curator run request accepted by the server.";
+      return;
+    }
+    notice.value = "Curator run started; waiting for the server action to finish.";
+    while (!disposed) {
+      await new Promise(resolve => setTimeout(resolve, 1200));
+      if (disposed) break;
+      const result = await props.service.getActionStatus(started.name);
+      actionLog.value = result;
+      if (result.running !== true) {
+        notice.value = result.exit_code === 0
+          ? "Curator run finished successfully."
+          : result.exit_code == null ? "Curator run finished." : `Curator run finished with exit code ${result.exit_code}.`;
+        await props.service.getCurator().then(value => { curator.value = value; });
+        break;
+      }
+    }
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Curator run failed.";
+  } finally {
+    action.value = "";
+  }
 }
 
 onMounted(() => { void load(); });
+onUnmounted(() => { disposed = true; requestGeneration++; });
 </script>
 
 <template>
@@ -122,6 +154,7 @@ onMounted(() => { void load(); });
 
     <p v-if="notice" class="system-notice" role="status">{{ notice }}</p>
     <p v-if="error" class="system-error" role="alert">{{ error }}</p>
+    <section v-if="actionLog?.lines?.length" class="panel system-action-log" aria-label="Curator action log"><h2>Curator action log</h2><pre>{{ actionLog.lines.join("\\n") }}</pre></section>
     <div v-if="loading" class="panel system-state" aria-live="polite">Loading system information…</div>
 
     <template v-else>
@@ -232,5 +265,6 @@ onMounted(() => { void load(); });
 .system-notice { color: var(--hermes-status-success); }
 .system-error { color: var(--hermes-status-error); }
 .system-state { color: var(--md-sys-color-on-surface-variant); }
+.system-action-log pre { max-height: 260px; overflow: auto; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--md-sys-color-on-surface-variant); font: inherit; }
 @media (max-width: 520px) { .system-heading { align-items: flex-start; } }
 </style>
