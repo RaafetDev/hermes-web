@@ -9,6 +9,7 @@ export class HermesPluginsService {
  private rpc<T>(params:Record<string,unknown>):Promise<T>{const g=this.gateway();if(!g)throw new Error("Gateway connection is not ready");return g.sendRpc<T>(mobileGatewayMethods.PLUGINS_MANAGE,params);}
  async getPlugins():Promise<PluginHubResponse>{return this.client.request("api/dashboard/plugins/hub");}
  async getCatalog():Promise<PluginCatalogEntry[]>{const r=await this.client.request<PluginCatalogResponse>("api/dashboard/plugins/catalog");return r.entries??[];}
+ updateEnvVar(key:string,value:string):Promise<void>{return this.client.request("api/env",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({key,value})});}
  install(body:PluginInstallRequest):Promise<void>{return this.client.request("api/dashboard/agent-plugins/install",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});}
  update(name:string,acceptCapabilities=false):Promise<PluginUpdateResult>{return this.client.request("api/dashboard/agent-plugins/"+encodeURIComponent(name)+"/update",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({accept_capabilities:acceptCapabilities})});}
  enable(name:string):Promise<void>{return this.client.request("api/dashboard/agent-plugins/"+encodeURIComponent(name)+"/enable",{method:"POST"});}
