@@ -30,6 +30,18 @@ export class HermesSystemService {
   restartGateway(): Promise<void> {
     return this.client.request("api/gateway/restart", { method: "POST" });
   }
+  async triggerBackup(): Promise<SystemActionResponse> {
+    return normalizeSystemAction(await this.client.request<unknown>("api/ops/backup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({})
+    }));
+  }
+  downloadBackup(archive: string): Promise<Response> {
+    if (!archive.trim()) throw new TypeError("Backup archive path is required");
+    const query = new URLSearchParams({ archive });
+    return this.client.requestRaw(`api/ops/backup/download?${query.toString()}`);
+  }
   async runDebugShare(redact: boolean): Promise<SystemDebugShareResponse> {
     return normalizeDebugShare(await this.client.request<unknown>("api/ops/debug-share", {
       method: "POST",
