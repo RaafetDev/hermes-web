@@ -254,3 +254,12 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `client/src/services/mcp/mcpService.ts` | `data/remote/HermesApiService.kt` MCP methods | GET server list/catalog; PUT enabled; POST test/add/catalog install; DELETE server | `mcpService.test.ts` verifies route, method, JSON bodies and profile query scope |
 | `shared/src/types/mcp.ts` | `data/model/McpServer.kt` | Installed server, tool test, add request, catalog entry/env and install request DTOs | TypeScript typecheck |
 | `client/src/features/mcp/McpServersView.vue` | `McpServersScreen.kt`, `McpServersViewModel.kt`, AddServerSection/CatalogSection/ServerCard | HTTP/STDIO add, auth mode, installed filtering, plugin-owned restrictions, test/test-all, delete confirmation, catalog search and env-backed install | CI typecheck/build/tests; runtime WS status, OAuth and raw-config env edit remain pending |
+
+
+## Toolset management
+
+| Web target | Android source | Ported behavior | Verification |
+|---|---|---|---|
+| `client/src/services/toolsets/toolsetsService.ts` | `HermesApiService.kt`, `Toolset.kt`, `ToolsetConfig.kt`, `EnvVarConfig.kt` | GET list/config; PUT enabled/provider/env; POST post-setup and env reveal; DELETE env key; GET action status | `toolsetsService.test.ts` verifies endpoint encoding, verbs, bodies and profile query |
+| `shared/src/types/toolsets.ts` | `Toolset.kt`, `ToolsetConfig.kt`, `EnvVarConfig.kt`, `ActionStatusResponse.kt` | Toolset, provider, env var, setup result and action status DTOs | TypeScript typecheck |
+| `client/src/features/toolsets/ToolsetsView.vue` | `ToolsetsScreen.kt`, `ToolsetDetailScreen.kt`, both ViewModels | Search/status filtering, optimistic toggle, provider choice, key save/reveal/hide/clear, Nous auth notice and post-setup log polling | CI typecheck/build/tests; detailed Material 3 parity and scope-generation fencing remain |
