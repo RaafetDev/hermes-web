@@ -191,3 +191,12 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `client/src/services/models/modelService.ts` | `data/remote/HermesApiService.kt`, `data/ws/ModelOptionsRepository.kt` | Profile-scoped REST catalog fallback, model info, auxiliary assignments, MOA config and model assignment POST | `modelService.test.ts` covers routes, profile query and request bodies |
 | `shared/src/types/models.ts` | `data/model/ModelOption.kt`, `ModelInfoResponse.kt`, `ModelAssignment.kt` | Provider/capability/usage, current model, auxiliary task and MOA wire types | TypeScript typecheck |
 | `client/src/features/models/ModelsView.vue` | `ui/model/ModelScreen.kt`, `ModelViewModel.kt` | Provider search, main model picker with expensive confirmation, auxiliary overrides/reset and read-only MOA summary | CI build and unit tests; MOA editor and pinned persistence pending |
+
+
+## Skills Hub
+
+| Web target | Android source | Ported behavior | Verification |
+|---|---|---|---|
+| `client/src/services/skills/skillsService.ts` | `data/remote/HermesApiService.kt` Hub methods | Profile-scoped search/sources/preview/scan/install/uninstall/update endpoints | `skillsService.test.ts` |
+| `shared/src/types/skills.ts` | `data/model/Skill.kt`, `SkillHubPreviewResponse.kt` | Hub skill, installed entry, source, preview and scan DTOs | TypeScript typecheck |
+| `client/src/features/skills/SkillsView.vue` | `ui/skills/components/HubBrowseView.kt`, `HubSkillCard.kt`, `SkillScanPresentation.kt`, `SkillScanViews.kt` | Featured/source landing, search, preview, scan findings/policy, install and update-from-Hub | CI build and tests; forced pre-scan gate not implemented |
