@@ -155,6 +155,7 @@ async function trackAction(name: string): Promise<void> {
     if (generation !== actionGeneration) return;
     try {
       const status = await props.service.getActionStatus(name);
+      if (generation !== actionGeneration) return;
       consecutiveFailures = 0;
       const done = status.running !== true;
       actionProgress.value = {
@@ -169,6 +170,7 @@ async function trackAction(name: string): Promise<void> {
         return;
       }
     } catch (cause) {
+      if (generation !== actionGeneration) return;
       consecutiveFailures++;
       if (consecutiveFailures >= 5) {
         actionProgress.value = {
@@ -231,7 +233,7 @@ function safeHttpUrl(value: string | null | undefined): string | null {
 }
 watch(() => props.service, () => { dismissActionProgress(); stats.value = null; status.value = null; portal.value = null; curator.value = null; migrationPlan.value = null; migrationSupported.value = null; credentials.value = []; update.value = null; void load(); });
 onMounted(() => void load());
-onUnmounted(() => dismissActionProgress());
+onUnmounted(() => { generation++; dismissActionProgress(); });
 </script>
 
 <template>
