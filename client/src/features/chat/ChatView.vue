@@ -172,6 +172,7 @@ async function createNewSession(): Promise<void> {
   notice.value = "";
   runtimeSessionId.value = "";
   serverRunning.value = false;
+  stopRequested.value = false;
   transcript.value = [];
   clearLiveTurn();
 
