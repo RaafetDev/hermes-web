@@ -53,3 +53,12 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `ui/cron/CronJobDisplayState.kt` | `shared/src/types/cron.ts` | IMPLEMENTED; unit-tested | Exact active/completed/error mapping and unknown-state fallback to paused |
 | `data/model/CronJob.kt`, `CronJobRequests.kt`, `CronBlueprint.kt` | `shared/src/types/cron.ts` | IMPLEMENTED; contract tests | DTO fields and request envelopes mapped from kotlinx.serialization source |
 | `data/remote/HermesApiService.kt` cron declarations | `client/src/services/cron/cronService.ts` | IMPLEMENTED; endpoint tests | Exact REST paths, verbs, profile query and JSON request envelope |
+
+
+## Cron editor and schedule formatter mapping
+
+| Upstream source | Web equivalent | Port status | Evidence / remaining |
+|---|---|---|---|
+| `ui/cron/CronJobsScreen.kt` (`CronJobEditorDialog`, `BlueprintSlotField`, `DeliverField`, `MonitorModeSection`) | `client/src/features/cron/CronJobEditor.vue` | IMPLEMENTATION_IN_PROGRESS | Create/edit form, blueprint slots, delivery targets, no-agent/monitor mutual exclusion, run continuity, validation and save rollback; component-level UI tests and visual comparison pending |
+| `ui/cron/CronJobsViewModel.kt` (`saveEditor`, `createNewJobWithMonitor`, `mapCronSaveError`) | `client/src/features/cron/CronJobEditor.vue`, `client/src/services/cron/cronService.ts` | PARTIAL | Source payload shape and monitor follow-up update/rollback ported; profile scope/cache and event invalidation pending |
+| `util/CronExpressionFormatter.kt` | `client/src/features/cron/cronExpression.ts` | IMPLEMENTED; unit-tested | Parser and human-readable output behavior ported; source test cases copied into `cronExpression.test.ts` |
