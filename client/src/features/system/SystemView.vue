@@ -74,7 +74,7 @@ function duration(value: number | null | undefined): string {
   const total = Math.floor(value), days = Math.floor(total / 86400), hours = Math.floor(total % 86400 / 3600), minutes = Math.floor(total % 3600 / 60);
   return [days ? `${days}d` : "", hours ? `${hours}h` : "", `${minutes}m`].filter(Boolean).join(" ");
 }
-function metric(value: number | null | undefined): string { return value == null ? "—" : `${Math.round(value)}%`; }
+function metric(value: number | null | undefined): string { return value == null ? "—" : `${Math.trunc(value)}%`; }
 function pressureLabel(value: string | null | undefined): string {
   if (!value) return "Not reported";
   return value === "unknown" ? "Unknown (sample unavailable or stale)" : value;
@@ -478,7 +478,7 @@ onUnmounted(() => { generation++; dismissActionProgress(); });
             <div v-if="stats.arch"><dt>Architecture</dt><dd>{{ stats.arch }}</dd></div>
             <div v-if="stats.hostname"><dt>Hostname</dt><dd>{{ stats.hostname }}</dd></div>
             <div v-if="stats.python_version"><dt>Python</dt><dd>{{ stats.python_version }}<span v-if="stats.python_impl"> ({{ stats.python_impl }})</span></dd></div>
-            <div v-if="stats.hermes_version"><dt>Hermes version</dt><dd>{{ stats.hermes_version }}</dd></div>
+            <div v-if="stats.hermes_version"><dt>Hermes version</dt><dd>{{ stats.hermes_version }}<span v-if="update?.update_available === true"> (Update available<span v-if="update.behind != null && update.behind > 0">: {{ update.behind }} behind</span>)</span><span v-else-if="update?.update_available === false"> (Latest)</span></dd></div>
           </dl>
           <div class="system-metrics">
             <article v-if="stats.cpu_percent != null"><span>CPU</span><strong>{{ metric(stats.cpu_percent) }}</strong><small>{{ stats.cpu_count ?? "—" }} cores</small></article>
@@ -504,6 +504,7 @@ onUnmounted(() => { generation++; dismissActionProgress(); });
             <div v-if="status.active_sessions != null"><dt>Active sessions</dt><dd>{{ status.active_sessions }}</dd></div>
             <div v-if="status.gateway_pid != null"><dt>Process ID</dt><dd>{{ status.gateway_pid }}</dd></div>
             <div v-if="status.auth_required != null"><dt>Authentication required</dt><dd>{{ status.auth_required ? "Yes" : "No" }}</dd></div>
+            <div v-if="status.gateway_shared_with?.length"><dt>Shared with</dt><dd>{{ status.gateway_shared_with.join(", ") }}</dd></div>
           </dl>
           <div v-if="status.gateway_running === true || status.gateway_running === false" class="system-gateway-actions">
             <button v-if="status.gateway_running !== true" class="primary-button" type="button" :disabled="gatewayAction !== null" @click="runGatewayAction('start')">{{ gatewayAction === "start" ? "Starting…" : "Start gateway" }}</button>
