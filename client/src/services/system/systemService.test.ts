@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ServerEndpoint } from "../network/serverEndpoint";
 import { HermesSystemService } from "./systemService";
-import { normalizeSystemStats, normalizeSystemStatus } from "@hermes-web/shared/types";
+import { normalizeSystemStats, normalizeSystemStatus, normalizeSystemPortal, normalizeSystemCurator } from "@hermes-web/shared/types";
 
 const endpoint = ServerEndpoint.parse("https://dashboard.test/prefix/");
 const json = (value: unknown) => new Response(JSON.stringify(value), { status: 200, headers: { "content-type": "application/json" } });
@@ -11,18 +11,27 @@ describe("HermesSystemService", () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(json({ os: "Linux", cpu_percent: 12.5 }))
       .mockResolvedValueOnce(json({ gateway_running: true }))
+      .mockResolvedValueOnce(json({ logged_in: true }))
+      .mockResolvedValueOnce(json({ enabled: true, paused: false, min_idle_hours: 2.5 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
       .mockResolvedValueOnce(json({ update_available: false }));
     const service = new HermesSystemService({ endpoint, authentication: { mode: "cookie" }, profile: "work", fetcher });
     await service.getSystemStats();
     await service.getStatus();
+    await service.getPortal();
+    await service.getCurator();
+    await service.setCuratorPaused(true);
     await service.checkForUpdate(false);
-    expect(fetcher.mock.calls.map(([input]) => {
+    expect(fetcher.mock.calls.map(([input, init]) => {
       const url = new URL(String(input));
-      return [url.pathname, url.search];
+      return [url.pathname, url.search, init?.method ?? "GET", init?.body ? JSON.parse(String(init.body)) : null];
     })).toEqual([
-      ["/prefix/api/system/stats", ""],
-      ["/prefix/api/status", "?profile=work"],
-      ["/prefix/api/hermes/update/check", "?force=false"]
+      ["/prefix/api/system/stats", "", "GET", null],
+      ["/prefix/api/status", "?profile=work", "GET", null],
+      ["/prefix/api/portal", "?profile=work", "GET", null],
+      ["/prefix/api/curator", "?profile=work", "GET", null],
+      ["/prefix/api/curator/paused", "?profile=work", "PUT", { paused: true }],
+      ["/prefix/api/hermes/update/check", "?force=false", "GET", null]
     ]);
   });
 
@@ -41,6 +50,15 @@ describe("System DTO normalizers", () => {
       python_version: null, python_impl: null, hermes_version: null, cpu_count: null, cpu_percent: 4.5,
       psutil: null, load_avg: [0.2, 0.4], uptime_seconds: null,
       memory: { total: 1024, available: null, used: 512, percent: null }, disk: null, process: null
+    });
+  });
+
+  it("normalizes portal and curator DTOs including fractional min_idle_hours", () => {
+    expect(normalizeSystemPortal({ logged_in: true, provider: "example", features: [{ label: "chat", state: "enabled" }] })).toMatchObject({
+      logged_in: true, provider: "example", features: [{ label: "chat", state: "enabled" }]
+    });
+    expect(normalizeSystemCurator({ enabled: true, paused: false, min_idle_hours: 2.5 })).toMatchObject({
+      enabled: true, paused: false, min_idle_hours: 2.5
     });
   });
 
