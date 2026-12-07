@@ -185,3 +185,12 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | `ui/achievements/AchievementIcon.kt` | Exact icon-name to emoji mapping | `shared/src/types/achievements.ts` | IMPLEMENTED; mapping tests |
 | `data/model/Achievement.kt` | Achievement, recent unlock and scan response models | `shared/src/types/achievements.ts` | IMPLEMENTED; default-value normalization tests |
 | Achievement methods in `data/remote/HermesApiService.kt` | Plugin achievement REST calls | `client/src/services/achievements/achievementsService.ts` | IMPLEMENTED; profile-scoped endpoint tests |
+
+
+## Logs source review and web port
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `ui/logs/LogsScreen.kt`, `LogsViewModel.kt` | Filtered server logs, local search, polling, export and auto-scroll | `client/src/features/logs/LogsView.vue` | PARTIAL; core behavior ported; Android visual comparison pending |
+| `data/model/LogResponse.kt` | Current and legacy log line response fields | `shared/src/types/logs.ts` | IMPLEMENTED; fallback tests |
+| `getLogs` in `data/remote/HermesApiService.kt` | Server-side log filters | `client/src/services/logs/logsService.ts` | IMPLEMENTED; profile-scoped endpoint tests |
