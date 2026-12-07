@@ -130,7 +130,7 @@ export interface SystemCredentialPoolEntry {
 export interface SystemCredentialPoolProvider { provider: string | null; entries: SystemCredentialPoolEntry[] | null }
 export interface SystemCredentialPoolResponse { providers: SystemCredentialPoolProvider[] | null }
 export interface SystemCredentialPoolAddRequest { provider: string; api_key: string; label: string | null }
-export interface SystemActionResponse { ok: boolean | null; name: string | null; pid: number | null; error: string | null; message: string | null }
+export interface SystemActionResponse { ok: boolean | null; name: string | null; pid: number | null; error: string | null; message: string | null; archive: string | null }
 export function normalizeCredentialPool(value: unknown): SystemCredentialPoolResponse {
   const r=rec(value);
   return {providers:Array.isArray(r.providers)?r.providers.map(item=>{const p=rec(item);return {
@@ -140,7 +140,7 @@ export function normalizeCredentialPool(value: unknown): SystemCredentialPoolRes
   }}):null};
 }
 export function normalizeSystemAction(value: unknown): SystemActionResponse {
-  const r=rec(value);return {ok:bool(r.ok),name:str(r.name),pid:num(r.pid),error:str(r.error),message:str(r.message)};
+  const r=rec(value);return {ok:bool(r.ok),name:str(r.name),pid:num(r.pid),error:str(r.error),message:str(r.message),archive:str(r.archive)};
 }
 
 export interface SystemActionStatusResponse {
