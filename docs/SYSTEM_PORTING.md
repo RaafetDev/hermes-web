@@ -1,0 +1,47 @@
+# System screen porting record
+
+**Pinned source:** `Hy4ri/hermes-mobile@d6ebc909c5fd7f76fe6224970bf4ac0415594e36`
+
+## Implemented slice
+
+The first web slice is deliberately read-only and covers the upstream Host and Gateway sections:
+
+- `GET /api/system/stats`
+- `GET /api/status`
+- `GET /api/hermes/update/check?force={boolean}`
+
+The web implementation preserves nullable DTO fields and unknown gateway/pressure strings. In particular, a pressure value of `unknown` is displayed as unknown rather than being interpreted as healthy. The source DTOs and endpoint declarations are in:
+
+- `app/src/main/java/com/m57/hermescontrol/data/model/SystemStatsResponse.kt`
+- `app/src/main/java/com/m57/hermescontrol/data/model/StatusResponse.kt`
+- `app/src/main/java/com/m57/hermescontrol/data/model/UpdateCheckResponse.kt`
+- `app/src/main/java/com/m57/hermescontrol/data/remote/HermesApiService.kt`
+
+Web targets:
+
+- `shared/src/types/system.ts`
+- `client/src/services/system/systemService.ts`
+- `client/src/features/system/SystemView.vue`
+
+## Not yet ported
+
+The Android System screen is substantially larger than the first web slice. The following behaviors remain in scope and must be source-reviewed before implementation:
+
+- Gateway start, stop and restart; migration preflight and migration action progress
+- Portal subscription state and links
+- Curator status, pause/resume and run-now
+- Credential pool list/add/remove
+- Operations: doctor, security audit, prompt-size, dump, config migration and Skills Hub update
+- Backup trigger, asynchronous archive download retry, import upload and progress/cancellation
+- Debug-share generation and redaction preference
+- Checkpoint listing and prune confirmation
+- Shell-hook list/create/delete and approval semantics
+- Action log polling and update/migration completion handling
+- Durable update receipt display
+- Full Android progressive loading, DataScope fencing, cancellation and stale-result protection
+
+Relevant Android owners include `SystemScreen.kt`, `SystemViewModel.kt`, the `ui/system/components/*Section.kt` files, the imported data models and the exact Retrofit declarations in `HermesApiService.kt`. The Android implementation must remain the behavioral authority; do not infer endpoint payloads from UI labels.
+
+## Verification boundary
+
+The new Vitest cases verify the three read endpoint paths, the explicit `force` query, nullable host normalization, invalid load-average sample filtering, gateway platform wire values and unknown pressure preservation. They do not verify a live Hermes dashboard, visual parity, RTL screenshots or the remaining administrative workflows. The feature remains `IMPLEMENTATION_IN_PROGRESS`.
