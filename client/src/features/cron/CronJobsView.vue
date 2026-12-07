@@ -10,6 +10,7 @@ import {
 } from "@hermes-web/shared/types";
 import { HermesCronService } from "../../services/cron/cronService";
 import CronJobEditor from "./CronJobEditor.vue";
+import { cronToHumanReadable } from "./cronExpression";
 
 const props = defineProps<{ service: HermesCronService }>();
 const jobs = ref<CronJob[]>([]);
@@ -131,6 +132,7 @@ onMounted(() => void load());
           <span v-if="cronLastStatus(job) === 'no_change'" class="cron-state" data-state="info">No change</span>
           <span v-if="job.context_from?.includes('self')" class="cron-state" data-state="info">Continuity</span>
           <span v-if="job.last_fire_error" class="cron-state" data-state="error">Dispatch error</span>
+          <span class="cron-human">{{ cronToHumanReadable(cronJobScheduleText(job)) }}</span>
           <code class="cron-schedule">{{ cronJobScheduleText(job) || "Schedule unavailable" }}</code>
           <span v-if="cronJobNextRunTime(job)" class="muted cron-next">Next: {{ cronJobNextRunTime(job) }}</span>
         </button>
@@ -152,7 +154,7 @@ onMounted(() => void load());
         <dl class="cron-details">
           <dt>Status</dt><dd>{{ displayLabel(selected) }}</dd>
           <dt>Last run status</dt><dd>{{ cronLastStatus(selected) || "Unknown" }}</dd>
-          <dt>Schedule</dt><dd><code>{{ cronJobScheduleText(selected) || "Not provided" }}</code></dd>
+          <dt>Schedule</dt><dd>{{ cronToHumanReadable(cronJobScheduleText(selected)) }} <code>{{ cronJobScheduleText(selected) }}</code></dd>
           <dt v-if="selected.last_run_at">Last run</dt><dd v-if="selected.last_run_at">{{ selected.last_run_at }}</dd>
           <dt v-if="cronJobNextRunTime(selected)">Next run</dt><dd v-if="cronJobNextRunTime(selected)">{{ cronJobNextRunTime(selected) }}</dd>
           <dt v-if="selected.timezone">Timezone</dt><dd v-if="selected.timezone">{{ selected.timezone }}</dd>
@@ -193,6 +195,7 @@ onMounted(() => void load());
 .cron-state[data-state="active"] { border: 1px solid var(--hermes-status-success); }
 .cron-state[data-state="error"] { border: 1px solid var(--hermes-status-error); }
 .cron-state[data-state="running"], .cron-state[data-state="info"] { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.cron-human { grid-column: 1 / -1; color: var(--md-sys-color-on-surface-variant); }
 .cron-schedule { grid-column: 1 / -1; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--md-sys-color-on-surface-variant); }
 .cron-next { grid-column: 1 / -1; font-size: var(--md-sys-typescale-body-small-font-size); }
 .cron-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
