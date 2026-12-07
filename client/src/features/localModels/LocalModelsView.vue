@@ -121,7 +121,7 @@ function onVisibilityChange(): void {
 onMounted(() => {
   void load();
   document.addEventListener("visibilitychange", onVisibilityChange);
-  startPolling();
+  onVisibilityChange();
 });
 onUnmounted(() => {
   alive = false;
