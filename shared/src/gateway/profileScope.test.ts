@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
 import { decorateGatewayProfileParams } from "./profileScope";
 
 describe("WsProfileParams parity", () => {
