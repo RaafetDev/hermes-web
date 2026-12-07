@@ -18,7 +18,8 @@ const selectedCategory = ref<string | null>(null);
 const sourceFilter = ref<string | null>(null);
 const toggleBusy = ref<Set<string>>(new Set());
 const lockingSkillName = ref<string | null>(null);
-const selectedSkill = ref<Skill | null>(null);
+const selectedSkillName = ref<string | null>(null);
+const selectedSkill = computed(() => selectedSkillName.value ? skills.value.find(skill => skill.name === selectedSkillName.value) ?? null : null);
 const isInstalling = ref(false);
 const installingSkillName = ref<string | null>(null);
 const isUninstalling = ref(false);
@@ -138,7 +139,7 @@ async function toggleSkillLock(targetLocked: boolean): Promise<void> {
     if (!response.ok || response.name !== skill.name) throw new Error("Invalid server response while changing the lock.");
     const updated = { ...skill, locked: response.locked };
     updateCachedSkill(updated);
-    selectedSkill.value = updated;
+
   } catch (cause) {
     showNotice("Failed to update skill lock: " + (cause instanceof Error ? cause.message : "Unknown error"));
   } finally { lockingSkillName.value = null; }
@@ -345,7 +346,7 @@ watch(() => props.service, () => {
   scanGeneration++;
   editorGeneration++;
   skills.value = [];
-  selectedSkill.value = null;
+  selectedSkillName.value = null;
   editingSkillName.value = null;
   hubResults.value = [];
   hubSources.value = [];
@@ -393,7 +394,7 @@ onUnmounted(() => {
         <button class="primary-button" type="button" @click="setViewMode('hub')">Browse Skills Hub</button>
       </div>
       <div v-else class="skills-list">
-        <article v-for="skill in filteredSkills" :key="skill.name" class="panel skill-card" @click="selectedSkill = skill">
+        <article v-for="skill in filteredSkills" :key="skill.name" class="panel skill-card" @click="selectedSkillName = skill.name">
           <div class="skill-card-main">
             <div class="skill-title-row"><strong>{{ skill.name }}</strong><span v-if="skill.source" class="source-badge" :class="sourceClass(skill.source)">{{ sourceLabel(skill.source) }}</span></div>
             <span v-if="skill.category" class="muted skill-category">{{ skill.category }}</span>
@@ -446,9 +447,9 @@ onUnmounted(() => {
       </div>
     </section>
 
-    <div v-if="selectedSkill" class="skills-modal-backdrop" role="presentation" @click.self="selectedSkill = null">
+    <div v-if="selectedSkill" class="skills-modal-backdrop" role="presentation" @click.self="selectedSkillName = null">
       <section class="panel skills-modal" role="dialog" aria-modal="true" aria-labelledby="skill-detail-title">
-        <div class="skills-modal-heading"><h2 id="skill-detail-title">{{ selectedSkill.name }}</h2><button class="icon-control" type="button" @click="selectedSkill = null">Close</button></div>
+        <div class="skills-modal-heading"><h2 id="skill-detail-title">{{ selectedSkill.name }}</h2><button class="icon-control" type="button" @click="selectedSkillName = null">Close</button></div>
         <dl class="skill-detail-list">
           <div v-if="selectedSkill.category"><dt>Category</dt><dd>{{ selectedSkill.category }}</dd></div>
           <div v-if="selectedSkill.source"><dt>Source</dt><dd>{{ selectedSkill.source }}</dd></div>
