@@ -172,6 +172,7 @@ async function probeServer(): Promise<void> {
   keysService.value = null;
   billingService.value = null;
   providersService.value = null;
+  systemService.value = null;
   activeView.value = "overview";
   authMessage.value = "";
   authError.value = "";
@@ -355,6 +356,7 @@ async function validateCredentials(): Promise<void> {
   keysService.value = null;
   billingService.value = null;
   providersService.value = null;
+  systemService.value = null;
     authState.value = "ready";
     authError.value = error instanceof Error ? error.message : "Authentication failed.";
   }
