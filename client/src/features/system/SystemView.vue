@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import type { ActionStatusResponse, CheckpointsResponse, CredentialPoolProvider, CuratorResponse, GatewayMigrationPlan, HookEntry, HookResponse, PortalResponse, SystemStatsResponse, SystemStatusResponse, UpdateCheckResponse, UpdateReceiptResponse } from "@hermes-web/shared/types";
+import type { ActionStatusResponse, CheckpointsResponse, CredentialPoolProvider, CuratorResponse, DebugShareResponse, GatewayMigrationPlan, HookEntry, HookResponse, PortalResponse, SystemStatsResponse, SystemStatusResponse, UpdateCheckResponse, UpdateReceiptResponse } from "@hermes-web/shared/types";
 import { HermesSystemService } from "../../services/system/systemService";
+import { HermesApiError } from "../../services/http/httpClient";
 
 const props = defineProps<{ service: HermesSystemService }>();
 const stats = ref<SystemStatsResponse | null>(null);
