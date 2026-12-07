@@ -163,8 +163,8 @@ async function uninstallSkill(name: string): Promise<void> {
   }
 }
 async function installSkill(skill: HubSkill): Promise<void> {
-  const identifier = skill.identifier;
-  if (!identifier || isInstalling.value) return;
+  const identifier = skill.name;
+  if (!identifier.trim() || isInstalling.value) return;
   isInstalling.value = true;
   installingSkillName.value = skill.name;
   try {
@@ -442,7 +442,7 @@ onUnmounted(() => {
             <span v-if="skill.category" class="muted skill-category">{{ skill.category }}</span><p v-if="skill.description" class="skill-description">{{ skill.description }}</p>
             <span v-if="skill.source" class="muted skill-category">Source: {{ skill.source }}</span>
           </div>
-          <button class="primary-button" type="button" :disabled="isInstalling || !skill.identifier" @click.stop="installSkill(skill)">{{ installingSkillName === skill.name ? "Installing…" : "Install" }}</button>
+          <button class="primary-button" type="button" :disabled="isInstalling || !skill.name" @click.stop="installSkill(skill)">{{ installingSkillName === skill.name ? "Installing…" : "Install" }}</button>
         </article>
         </div>
       </div>
@@ -514,7 +514,7 @@ onUnmounted(() => {
             </div>
           </div>
         </div>
-        <div class="skills-modal-actions"><button class="primary-button" type="button" :disabled="isInstalling || !selectedHubSkill.identifier" @click="installSkill(selectedHubSkill)">{{ isInstalling ? "Installing…" : "Install skill" }}</button></div>
+        <div class="skills-modal-actions"><button class="primary-button" type="button" :disabled="isInstalling || !selectedHubSkill.name" @click="installSkill(selectedHubSkill)">{{ isInstalling ? "Installing…" : "Install skill" }}</button></div>
       </section>
     </div>
 
