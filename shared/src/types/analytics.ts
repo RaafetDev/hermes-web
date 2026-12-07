@@ -197,3 +197,87 @@ export function formatAnalyticsCost(value: number): string {
   if (value >= 100) return `$${Math.round(value).toLocaleString("en-US")}`;
   return `$${value.toFixed(2)}`;
 }
+
+
+type AnalyticsRecord = Record<string, unknown>;
+
+function analyticsRecord(value: unknown): AnalyticsRecord {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? value as AnalyticsRecord
+    : {};
+}
+
+function analyticsArray(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+/** Applies Kotlin serialization defaults to partially populated usage responses. */
+export function normalizeAnalyticsResponse(value: unknown): AnalyticsResponse {
+  const raw = analyticsRecord(value);
+  const totals = analyticsRecord(raw.totals);
+  const skills = analyticsRecord(raw.skills);
+  const skillSummary = analyticsRecord(skills.summary);
+  return {
+    daily: analyticsArray(raw.daily).map(entry => ({
+      day: "",
+      sessions: 0,
+      api_calls: 0,
+      ...analyticsRecord(entry)
+    }) as AnalyticsDailyEntry),
+    by_model: analyticsArray(raw.by_model).map(entry => ({
+      model: "",
+      sessions: 0,
+      api_calls: 0,
+      aux_tasks: [],
+      ...analyticsRecord(entry),
+      aux_tasks: analyticsArray(analyticsRecord(entry).aux_tasks).map(task => ({
+        task: "", api_calls: 0, models: [], ...analyticsRecord(task),
+        models: analyticsArray(analyticsRecord(task).models)
+      }))
+    }) as AnalyticsModelEntry),
+    by_task: analyticsArray(raw.by_task).map(task => ({
+      task: "", api_calls: 0, models: [], ...analyticsRecord(task),
+      models: analyticsArray(analyticsRecord(task).models)
+    }) as AnalyticsAuxiliaryTask),
+    totals: {
+      total_sessions: 0,
+      total_api_calls: 0,
+      ...totals
+    } as AnalyticsTotals,
+    period_days: typeof raw.period_days === "number" ? raw.period_days : 0,
+    skills: {
+      summary: {
+        total_skill_loads: 0,
+        total_skill_edits: 0,
+        total_skill_actions: 0,
+        distinct_skills_used: 0,
+        ...skillSummary
+      } as AnalyticsSkillsSummary,
+      top_skills: analyticsArray(skills.top_skills).map(skill => ({
+        skill: "", view_count: 0, manage_count: 0, total_count: 0, percentage: 0,
+        ...analyticsRecord(skill)
+      }) as AnalyticsSkillEntry)
+    },
+    tools: analyticsArray(raw.tools).map(tool => ({
+      tool: "", count: 0, percentage: 0, ...analyticsRecord(tool)
+    }) as AnalyticsToolUsage)
+  };
+}
+
+/** Applies Kotlin serialization defaults to per-model analytics responses. */
+export function normalizeModelsAnalyticsResponse(value: unknown): ModelsAnalyticsResponse {
+  const raw = analyticsRecord(value);
+  const totals = analyticsRecord(raw.totals);
+  return {
+    models: analyticsArray(raw.models).map(model => ({
+      model: "", provider: "", sessions: 0, api_calls: 0, ...analyticsRecord(model)
+    }) as ModelsAnalyticsModelEntry),
+    totals: {
+      distinct_models: 0,
+      total_sessions: 0,
+      total_api_calls: 0,
+      ...totals
+    } as ModelsAnalyticsTotals,
+    period_days: typeof raw.period_days === "number" ? raw.period_days : 0
+  };
+}
