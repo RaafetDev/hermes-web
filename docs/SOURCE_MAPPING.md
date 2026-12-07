@@ -72,3 +72,15 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `ui/webhooks/WebhooksViewModel.kt` | `client/src/features/webhooks/WebhooksView.vue` | PARTIAL | Profile-fenced global toggle, cache partition by profile, create/toggle/delete and reload; profile context currently defaults to Android's `default` because web profile picker is not ported |
 | `data/model/Webhook.kt`, `MessagingPlatform.kt` | `shared/src/types/webhooks.ts` | IMPLEMENTED; type and request contract tests | Subscription DTO, create/delete/toggle DTOs and profile-aware platform update response |
 | `data/remote/HermesApiService.kt` webhook declarations | `client/src/services/webhooks/webhookService.ts` | IMPLEMENTED; endpoint tests | Exact GET/POST/PUT/DELETE paths and request payloads; global toggle deliberately uses configurePlatform rather than legacy enable endpoint |
+
+
+## Profiles and profile-scope mapping
+
+| Upstream source | Web equivalent | Port status | Notes |
+|---|---|---|---|
+| `ui/profiles/ProfilesScreen.kt`, `ProfilesViewModel.kt` | `client/src/features/profiles/ProfilesView.vue` | IMPLEMENTATION_IN_PROGRESS | Profile list, create/clone, rename/delete, description/model/soul edit, auto-description and setup command; five-step builder, profile locks and remote bot metadata editor pending |
+| `data/model/Profile.kt` | `shared/src/types/profiles.ts` | IMPLEMENTED; helper tests | Profile DTOs, Hermes bot metadata, effective title/description, hidden state and exact name validation |
+| `data/session/ProfileSwitchCoordinator.kt`, `data/local/AuthManager.kt` | `client/src/App.vue` | PARTIAL | Active profile stored locally and switch re-dials the gateway; connection DataScope generation fencing and cross-view refresh orchestration pending |
+| `data/remote/ProfileScopeInterceptor.kt` | `client/src/services/http/profileScope.ts`, `client/src/services/http/httpClient.ts` | IMPLEMENTED; allowlist tests | Exact REST prefixes/exact paths and explicit query override behavior ported |
+| `data/ws/WsProfileParams.kt`, `data/ws/WsMethods.kt` | `shared/src/gateway/profileScope.ts`, `client/src/services/gateway/gatewaySocket.ts` | IMPLEMENTED; method allowlist tests | Exact profile-scoped RPC allowlist; only allowlisted methods receive active profile, explicit profile wins |
+| `data/remote/HermesApiService.kt` profile methods | `client/src/services/profiles/profileService.ts` | IMPLEMENTED; endpoint tests | Profile CRUD basics, soul/model/description updates, auto-description and setup command |
