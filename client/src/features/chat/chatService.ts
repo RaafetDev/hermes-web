@@ -71,3 +71,22 @@ export async function submitPrompt(
   // session-authority + canonical-clarify-batch capability negotiation.
   return gateway.sendRpc<PromptSubmitResult>(mobileGatewayMethods.PROMPT_SUBMIT, params);
 }
+
+/** Mirrors upstream SessionInterruptParams / SessionInterruptResult. */
+export interface SessionInterruptResult {
+  status?: string;
+}
+
+/** Interrupt only the current runtime session; terminal state still comes from gateway events. */
+export async function interruptSession(
+  gateway: GatewayRpcSender,
+  runtimeSessionId: string
+): Promise<SessionInterruptResult> {
+  if (!runtimeSessionId.trim()) {
+    throw new TypeError("A runtime session ID is required");
+  }
+  return gateway.sendRpc<SessionInterruptResult>(
+    mobileGatewayMethods.SESSION_INTERRUPT,
+    { session_id: runtimeSessionId }
+  );
+}
