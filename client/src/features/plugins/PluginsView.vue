@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import type { HermesPluginsService } from "../../services/plugins/pluginsService";
 import type {
-  PluginInfo, DashboardPluginMeta, PluginCatalogEntry, AgentPluginRow, PluginSettingField,
+  PluginInfo, DashboardPluginMeta, PluginCatalogEntry, AgentPluginRow,
   PluginUpdateResult, PluginUpdateAllResult, PluginAutoUpdateState
 } from "@hermes-web/shared/types";
 
@@ -10,6 +10,8 @@ const props = defineProps<{ service: HermesPluginsService }>();
 type Tab = "installed" | "catalog";
 type StatusFilter = "all" | "enabled" | "disabled";
 const selectedTab = ref<Tab>("installed");
+const statusFilters = [{ value: "all", label: "All" }, { value: "enabled", label: "Enabled" }, { value: "disabled", label: "Disabled" }] as const;
+const tierFilters = [{ value: null, label: "All" }, { value: "official", label: "Official" }, { value: "community", label: "Community" }] as const;
 const plugins = ref<PluginInfo[]>([]);
 const orphanPlugins = ref<DashboardPluginMeta[]>([]);
 const isLoading = ref(false);
@@ -161,7 +163,6 @@ function setTab(tab: Tab): void {
   selectedTab.value = tab;
   if (tab === "catalog" && !catalogEntries.value.length) void loadCatalog();
 }
-function updateInstallUrl(value: string): void { installUrl.value = value; }
 async function installPluginFromUrl(): Promise<void> {
   const identifier = installUrl.value.trim();
   if (!identifier || installBusy.value) {
@@ -377,6 +378,13 @@ function onSettingSelect(key: string, event: Event): void {
 function onSettingBoolean(key: string, event: Event): void {
   setPluginDetailEdit(key, String((event.target as HTMLInputElement).checked));
 }
+function onAutoUpdateChange(event: Event): void { void setAutoUpdate((event.target as HTMLInputElement).checked); }
+function onMemoryProviderChange(event: Event): void { memoryProvider.value = (event.target as HTMLSelectElement).value; }
+function onContextEngineChange(event: Event): void { contextEngine.value = (event.target as HTMLSelectElement).value; }
+function updateStatusLabel(status: string): string { return status === "updated" ? "Updated" : status === "current" ? "Current" : status === "failed" ? "Failed" : status === "needs_review" ? "Needs review" : status; }
+function updateStatusClass(status: string): string { return status === "updated" ? "success" : status === "failed" ? "error" : status === "needs_review" ? "warning" : "neutral"; }
+function serverStateLabel(state: string): string { const labels: Record<string,string> = { connected:"Connected", app_not_running:"App not running", endpoint_unavailable:"Endpoint unavailable", no_interactive_session:"No interactive session", version_too_old:"Version too old", missing_app:"Missing app", unknown:"Unknown" }; return labels[state] ?? state; }
+function serverStateClass(state: string): string { return state === "connected" ? "success" : state === "version_too_old" || state === "missing_app" ? "error" : "warning"; }
 async function savePluginSettings(): Promise<void> {
   const row = pluginDetailRow.value;
   if (!row || isPluginDetailSaving.value) return;
@@ -476,19 +484,19 @@ onUnmounted(() => { scopeGeneration++; pluginLoadGeneration++; catalogGeneration
         <button class="primary-button" type="button" :disabled="updateAllBusy" @click="updateAllPlugins">{{ updateAllBusy ? "Updating all…" : "Update all plugins" }}</button>
         <div v-if="autoUpdate" class="plugin-auto-update">
           <div><strong>Automatic updates</strong><p class="muted">{{ autoUpdateHint(autoUpdate) }}</p></div>
-          <input type="checkbox" :checked="autoUpdate.auto_apply" :disabled="autoUpdateBusy" @change="setAutoUpdate(($event.target as HTMLInputElement).checked)">
+          <input type="checkbox" :checked="autoUpdate.auto_apply" :disabled="autoUpdateBusy" @change="onAutoUpdateChange">
         </div>
       </section>
 
       <section v-if="memoryOptions.length || contextOptions.length" class="panel plugin-providers">
         <h2>Plugin providers</h2><p class="muted">Choose the provider used by plugin-backed memory and context engines.</p>
         <label v-if="memoryOptions.length" class="plugin-field"><span>Memory provider</span>
-          <select class="field" :value="memoryProvider" @change="memoryProvider = ($event.target as HTMLSelectElement).value">
+          <select class="field" :value="memoryProvider" @change="onMemoryProviderChange">
             <option value="">Use defaults</option><option v-for="option in memoryOptions" :key="option.name" :value="option.name">{{ option.name }}</option>
           </select>
         </label>
         <label v-if="contextOptions.length" class="plugin-field"><span>Context engine</span>
-          <select class="field" :value="contextEngine" @change="contextEngine = ($event.target as HTMLSelectElement).value">
+          <select class="field" :value="contextEngine" @change="onContextEngineChange">
             <option value="compressor">compressor</option><option v-for="option in contextOptions" :key="option.name" :value="option.name">{{ option.name }}</option>
           </select>
         </label>
@@ -497,7 +505,7 @@ onUnmounted(() => { scopeGeneration++; pluginLoadGeneration++; catalogGeneration
 
       <input v-model="query" class="field" type="search" placeholder="Search plugins">
       <div class="plugins-filter-row">
-        <button v-for="item in [{value:'all',label:'All'},{value:'enabled',label:'Enabled'},{value:'disabled',label:'Disabled'}] as const" :key="item.value" class="filter-chip" :class="{ selected: statusFilter === item.value }" type="button" @click="statusFilter = item.value">{{ item.label }}</button>
+        <button v-for="item in statusFilters" :key="item.value" class="filter-chip" :class="{ selected: statusFilter === item.value }" type="button" @click="statusFilter = item.value">{{ item.label }}</button>
       </div>
       <div v-if="isLoading" class="panel plugins-empty">Loading plugins…</div>
       <div v-else-if="errorMessage" class="panel plugins-empty"><p>{{ errorMessage }}</p><button class="control" type="button" @click="loadPlugins(true)">Retry</button></div>
@@ -532,7 +540,7 @@ onUnmounted(() => { scopeGeneration++; pluginLoadGeneration++; catalogGeneration
     <section v-else class="plugins-content">
       <input v-model="catalogQuery" class="field" type="search" placeholder="Search catalog by name, description, maintainer or tool">
       <div class="plugins-filter-row">
-        <button v-for="tier in [{value:null,label:'All'},{value:'official',label:'Official'},{value:'community',label:'Community'}]" :key="tier.value || 'all'" class="filter-chip" :class="{ selected: catalogTierFilter === tier.value }" type="button" @click="catalogTierFilter = tier.value">{{ tier.label }}</button>
+        <button v-for="tier in tierFilters" :key="tier.value || 'all'" class="filter-chip" :class="{ selected: catalogTierFilter === tier.value }" type="button" @click="catalogTierFilter = tier.value">{{ tier.label }}</button>
       </div>
       <div v-if="isCatalogLoading && !catalogEntries.length" class="panel plugins-empty">Loading plugin catalog…</div>
       <div v-else-if="catalogErrorMessage && !catalogEntries.length" class="panel plugins-empty"><p>{{ catalogErrorMessage }}</p><button class="control" type="button" @click="loadCatalog(true)">Retry</button></div>
@@ -641,22 +649,6 @@ onUnmounted(() => { scopeGeneration++; pluginLoadGeneration++; catalogGeneration
     </div>
   </section>
 </template>
-
-<script setup lang="ts">
-function updateStatusLabel(status: string): string {
-  return status === "updated" ? "Updated" : status === "current" ? "Current" : status === "failed" ? "Failed" : status === "needs_review" ? "Needs review" : status;
-}
-function updateStatusClass(status: string): string {
-  return status === "updated" ? "success" : status === "failed" ? "error" : status === "needs_review" ? "warning" : "neutral";
-}
-function serverStateLabel(state: string): string {
-  const labels: Record<string,string> = { connected:"Connected", app_not_running:"App not running", endpoint_unavailable:"Endpoint unavailable", no_interactive_session:"No interactive session", version_too_old:"Version too old", missing_app:"Missing app", unknown:"Unknown" };
-  return labels[state] ?? state;
-}
-function serverStateClass(state: string): string {
-  return state === "connected" ? "success" : state === "version_too_old" || state === "missing_app" ? "error" : "warning";
-}
-</script>
 
 <style scoped>
 .plugins-page{display:grid;gap:12px}.plugins-heading,.plugins-heading-actions,.plugins-modal-heading,.plugins-modal-actions,.plugin-card-title,.plugin-toggle,.plugin-auto-update,.plugin-summary-row,.plugin-setting-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}.plugins-heading h1,.plugins-modal h2,.plugin-updates h2,.plugin-providers h2{margin:0}.plugins-heading p{margin:4px 0 0}.plugins-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:999px;background:var(--md-sys-color-surface-container-high)}.plugins-tabs button{border:0;border-radius:999px;padding:9px 12px;background:transparent;color:var(--md-sys-color-on-surface-variant);cursor:pointer}.plugins-tabs button.selected{background:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container)}.plugins-content{display:grid;gap:10px}.plugin-updates,.plugin-providers{padding:14px;display:grid;gap:10px}.plugin-updates p,.plugin-providers p{margin:4px 0 0}.plugin-auto-update{border-top:1px solid var(--md-sys-color-outline-variant);padding-top:10px}.plugin-auto-update input,.plugin-toggle input{width:20px;height:20px;accent-color:var(--md-sys-color-primary)}.plugin-field{display:grid;gap:5px}.plugin-field>span{font-size:var(--md-sys-typescale-label-medium-font-size);color:var(--md-sys-color-on-surface-variant)}.plugins-filter-row{display:flex;gap:6px;overflow-x:auto}.filter-chip{border:1px solid var(--md-sys-color-outline-variant);border-radius:999px;padding:6px 12px;background:var(--md-sys-color-surface);color:var(--md-sys-color-on-surface-variant);white-space:nowrap;cursor:pointer}.filter-chip.selected{background:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container);border-color:transparent}.plugins-list{display:grid;gap:9px}.plugin-card,.catalog-plugin-card{padding:14px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;cursor:pointer}.plugin-card-main,.catalog-plugin-main{min-width:0}.plugin-card-title{justify-content:flex-start;flex-wrap:wrap}.plugin-card-title strong{overflow-wrap:anywhere}.plugin-badge{display:inline-flex;align-items:center;border-radius:999px;padding:3px 8px;background:var(--md-sys-color-surface-container-high);font-size:var(--md-sys-typescale-label-small-font-size);white-space:nowrap}.plugin-badge.success{color:var(--hermes-status-success)}.plugin-badge.warning{color:var(--hermes-status-warning)}.plugin-badge.error{color:var(--hermes-status-error)}.plugin-badge.primary{color:var(--md-sys-color-primary)}.plugin-badge.neutral{color:var(--md-sys-color-on-surface-variant)}.plugin-subtitle,.plugin-description,.plugin-hint{margin:5px 0 0}.plugin-description{color:var(--md-sys-color-on-surface-variant)}.plugin-card-actions,.catalog-plugin-actions{display:flex;flex-direction:column;align-items:flex-end;gap:7px}.plugin-toggle{justify-content:flex-end;font-size:var(--md-sys-typescale-label-small-font-size);white-space:nowrap}.orphan-plugins{display:grid;gap:8px}.orphan-plugins h2{margin:8px 0 0;font-size:var(--md-sys-typescale-title-medium-font-size)}.orphan-plugin{padding:12px;cursor:pointer}.orphan-plugin p{margin:4px 0 0}.plugins-notice{padding:10px 12px;border-radius:var(--md-sys-shape-corner-medium);background:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container)}.text-control{border:0;background:transparent;color:inherit;text-decoration:underline;cursor:pointer}.plugins-empty{padding:18px;display:grid;gap:10px}.plugins-empty h2,.plugins-empty p{margin:0}.plugins-modal-backdrop{position:fixed;inset:0;z-index:110;display:grid;place-items:center;padding:16px;background:rgb(0 0 0 / 48%)}.plugins-modal{width:min(100%,680px);max-height:min(92vh,900px);overflow:auto;padding:18px;display:grid;gap:12px}.plugins-modal h2{font-size:var(--md-sys-typescale-title-large-font-size)}.plugins-modal p{margin:0}.compact-modal{width:min(100%,440px)}.plugins-modal-actions{justify-content:flex-end;flex-wrap:wrap}.danger-control,.danger-button{color:var(--hermes-status-error)}.plugin-summary-row{justify-content:flex-start;border-top:1px solid var(--md-sys-color-outline-variant);padding:8px 0}.plugin-summary-main{flex:1;min-width:0}.plugin-summary-main p{margin:3px 0 0}.plugin-skipped{display:grid;gap:8px}.plugin-skipped h3{margin:8px 0 0}.plugin-skipped p{margin:3px 0 0}.plugin-detail-modal{width:min(100%,760px)}.plugin-detail-row{display:grid;gap:3px;border-bottom:1px solid var(--md-sys-color-outline-variant);padding-bottom:8px}.plugin-detail-row p{overflow-wrap:anywhere}.plugin-detail-section{display:grid;gap:10px}.plugin-detail-section h3{margin:0}.plugin-server-row,.plugin-setting-field{display:grid;gap:7px;padding:10px;border:1px solid var(--md-sys-color-outline-variant);border-radius:var(--md-sys-shape-corner-medium)}.plugin-server-row p,.plugin-setting-field p{margin:0}.plugin-setting-heading{justify-content:flex-start;flex-wrap:wrap}.plugin-json-field{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}.plugins-modal a{color:var(--md-sys-color-primary)}@media(max-width:680px){.plugins-heading{align-items:stretch;flex-direction:column}.plugins-heading-actions button{flex:1}.plugin-card,.catalog-plugin-card{grid-template-columns:1fr}.plugin-card-actions,.catalog-plugin-actions{align-items:flex-start;flex-direction:row;flex-wrap:wrap}.plugin-auto-update{align-items:flex-start}.plugin-summary-row{align-items:flex-start;flex-wrap:wrap}.plugins-modal-actions{justify-content:flex-end}}
