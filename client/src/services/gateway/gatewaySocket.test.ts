@@ -97,6 +97,8 @@ describe("HermesGatewaySocket", () => {
         client_activity: true
       }
     });
+    // sendRpc resolves the pending promise; let the capability projection run.
+    await Promise.resolve();
 
     expect(client.capabilities).toEqual({
       sessionAuthority: true,
