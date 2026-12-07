@@ -12,7 +12,7 @@ describe("HermesSystemService", () => {
       .mockResolvedValueOnce(json({ os: "Linux", cpu_percent: 12.5 }))
       .mockResolvedValueOnce(json({ gateway_running: true }))
       .mockResolvedValueOnce(json({ update_available: false }));
-    const service = new HermesSystemService({ endpoint, authentication: { mode: "cookie" }, profile: "must-not-be-added", fetcher });
+    const service = new HermesSystemService({ endpoint, authentication: { mode: "cookie" }, profile: "work", fetcher });
     await service.getSystemStats();
     await service.getStatus();
     await service.checkForUpdate(false);
@@ -21,7 +21,7 @@ describe("HermesSystemService", () => {
       return [url.pathname, url.search];
     })).toEqual([
       ["/prefix/api/system/stats", ""],
-      ["/prefix/api/status", "?profile=must-not-be-added"],
+      ["/prefix/api/status", "?profile=work"],
       ["/prefix/api/hermes/update/check", "?force=false"]
     ]);
   });
