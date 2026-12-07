@@ -1,0 +1,58 @@
+import { describe, expect, it, vi } from "vitest";
+import { ServerEndpoint } from "../network/serverEndpoint";
+import { HermesSystemService } from "./systemService";
+import { normalizeSystemStats, normalizeSystemStatus } from "@hermes-web/shared/types";
+
+const endpoint = ServerEndpoint.parse("https://dashboard.test/prefix/");
+const json = (value: unknown) => new Response(JSON.stringify(value), { status: 200, headers: { "content-type": "application/json" } });
+
+describe("HermesSystemService", () => {
+  it("uses the source-declared global stats, status and update-check endpoints", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ os: "Linux", cpu_percent: 12.5 }))
+      .mockResolvedValueOnce(json({ gateway_running: true }))
+      .mockResolvedValueOnce(json({ update_available: false }));
+    const service = new HermesSystemService({ endpoint, authentication: { mode: "cookie" }, profile: "must-not-be-added", fetcher });
+    await service.getSystemStats();
+    await service.getStatus();
+    await service.checkForUpdate(false);
+    expect(fetcher.mock.calls.map(([input]) => {
+      const url = new URL(String(input));
+      return [url.pathname, url.search];
+    })).toEqual([
+      ["/prefix/api/system/stats", ""],
+      ["/prefix/api/status", ""],
+      ["/prefix/api/hermes/update/check", "?force=false"]
+    ]);
+  });
+
+  it("encodes force=true for an explicit update check", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(json({ update_available: true, behind: 3 }));
+    const service = new HermesSystemService({ endpoint, authentication: { mode: "cookie" }, fetcher });
+    await expect(service.checkForUpdate(true)).resolves.toMatchObject({ update_available: true, behind: 3 });
+    expect(new URL(String(fetcher.mock.calls[0]![0])).searchParams.get("force")).toBe("true");
+  });
+});
+
+describe("System DTO normalizers", () => {
+  it("preserves nullable host metrics and filters invalid load samples", () => {
+    expect(normalizeSystemStats({ os: "Linux", cpu_percent: 4.5, load_avg: [0.2, "bad", 0.4], memory: { total: 1024, used: 512 } })).toEqual({
+      os: "Linux", os_release: null, os_version: null, platform: null, arch: null, hostname: null,
+      python_version: null, python_impl: null, hermes_version: null, cpu_count: null, cpu_percent: 4.5,
+      psutil: null, load_avg: [0.2, 0.4], uptime_seconds: null,
+      memory: { total: 1024, available: null, used: 512, percent: null }, disk: null, process: null
+    });
+  });
+
+  it("keeps unknown pressure states unknown and preserves platform state strings", () => {
+    expect(normalizeSystemStatus({
+      gateway_running: false, gateway_platforms: { telegram: { state: "future-state" } },
+      memory: { pressure: "unknown" }, gateway_shared_with: ["user-1", 4]
+    })).toMatchObject({
+      gateway_running: false,
+      gateway_platforms: { telegram: { state: "future-state", error_code: null } },
+      memory: { pressure: "unknown", gateway_rss_mb: null },
+      gatewaySharedWith: ["user-1"]
+    });
+  });
+});
