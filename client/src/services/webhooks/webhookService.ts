@@ -2,6 +2,7 @@ import { HermesHttpClient, type HermesHttpClientOptions, type RestAuthentication
 import type {
   CreateWebhookRequest,
   DeleteWebhookResponse,
+  MessagingPlatformUpdate,
   MessagingPlatformUpdateResponse,
   WebhookSubscription,
   WebhooksResponse
@@ -33,10 +34,11 @@ export class HermesWebhookService {
 
   /** The Android screen uses configurePlatform("webhook"), not the legacy enable endpoint. */
   configureWebhookPlatform(enabled: boolean, profile: string): Promise<MessagingPlatformUpdateResponse> {
+    const body: MessagingPlatformUpdate = { enabled, profile };
     return this.client.request("api/messaging/platforms/webhook", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ enabled, profile })
+      body: JSON.stringify(body)
     });
   }
 
