@@ -124,3 +124,14 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | `shared/src/types/sessions.ts` | `SessionListResponse.kt`, `SessionMessagesResponse.kt`, session model files | Session REST DTOs and branch metadata | IMPLEMENTED; source review partial |
 | `shared/src/types/sessionBranchTree.ts` | `SessionListResponse.kt`, upstream branch-tree logic | Branch lineage and group recency ordering | IMPLEMENTED; unit-tested |
 | `client/src/features/sessions/SessionHistoryView.vue` | `SessionsScreen.kt`, `SessionsViewModel.kt` | Searchable history, archived filter, branch list, read-only transcript and fenced pin/archive/delete actions | IMPLEMENTATION_IN_PROGRESS |
+
+
+## Cron source review and web port
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `ui/cron/CronJobsScreen.kt` | Scheduled job list, details, actions and editor entry point | `client/src/features/cron/CronJobsView.vue` | PARTIAL; list/detail and existing server-backed actions implemented; editor pending |
+| `ui/cron/CronJobsViewModel.kt` | Cron state, SWR load, scoped mutations, editor, blueprints and event refresh | `client/src/features/cron/CronJobsView.vue`, `client/src/services/cron/cronService.ts` | PARTIAL; core read/actions implemented, scoped cache/event/editor still pending |
+| `ui/cron/CronJobDisplayState.kt` | Backend-state to UI-state classification | `shared/src/types/cron.ts` | IMPLEMENTED; unit-tested |
+| `data/model/CronJob.kt`, `CronJobRequests.kt`, `CronBlueprint.kt` | Cron job, execution, cancel, blueprint and request DTOs | `shared/src/types/cron.ts` | IMPLEMENTED; type and behavior contract tests |
+| `data/remote/HermesApiService.kt` (cron methods) | Cron REST contract | `client/src/services/cron/cronService.ts` | IMPLEMENTED; request-path and method tests |
