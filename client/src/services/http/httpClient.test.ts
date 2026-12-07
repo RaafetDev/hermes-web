@@ -68,3 +68,35 @@ describe("HermesHttpClient", () => {
     });
   });
 });
+
+describe("REST profile scoping", () => {
+  it("injects the active profile only on Android-allowlisted routes", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response("{}", {
+      status: 200, headers: { "content-type": "application/json" }
+    }));
+    const client = new HermesHttpClient({
+      endpoint: ServerEndpoint.parse("https://dashboard.test/proxy/"),
+      authentication: { mode: "cookie" },
+      profile: "work profile",
+      fetcher
+    });
+    await client.request("api/cron/jobs");
+    await client.request("api/auth/providers");
+    expect(new URL(String(fetcher.mock.calls[0]![0])).searchParams.get("profile")).toBe("work profile");
+    expect(new URL(String(fetcher.mock.calls[1]![0])).searchParams.has("profile")).toBe(false);
+  });
+
+  it("preserves explicit profile parameters", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response("{}", {
+      status: 200, headers: { "content-type": "application/json" }
+    }));
+    const client = new HermesHttpClient({
+      endpoint: ServerEndpoint.parse("https://dashboard.test/"),
+      authentication: { mode: "cookie" },
+      profile: "work",
+      fetcher
+    });
+    await client.request("api/cron/jobs?profile=archive");
+    expect(new URL(String(fetcher.mock.calls[0]![0])).searchParams.get("profile")).toBe("archive");
+  });
+});
