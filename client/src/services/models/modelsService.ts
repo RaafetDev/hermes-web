@@ -2,7 +2,7 @@ import { HermesHttpClient, type HermesHttpClientOptions } from "../http/httpClie
 import type { HermesGatewaySocket } from "../gateway/gatewaySocket";
 import { mobileGatewayMethods } from "../gateway/methods";
 import {
-  normalizeModelOptions, normalizeModelInfo, normalizeAuxiliaryModels, normalizeMoaConfig, normalizeModelAssignment,
+  normalizeModelOptions, normalizeModelInfo, normalizeAuxiliaryModels, normalizeMoaConfig, normalizeModelAssignment, serializeMoaConfig,
   type ModelOptionsResponse, type ModelInfoResponse, type AuxiliaryModelsResponse, type MoaConfigResponse,
   type ModelAssignmentRequest, type ModelAssignmentResponse
 } from "@hermes-web/shared/types";
@@ -91,7 +91,7 @@ export class HermesModelsService {
   }
   async saveMoaConfig(body: MoaConfigResponse): Promise<MoaConfigResponse> {
     return normalizeMoaConfig(await this.client.request<unknown>("api/model/moa", {
-      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(serializeMoaConfig(body))
     }));
   }
 }
