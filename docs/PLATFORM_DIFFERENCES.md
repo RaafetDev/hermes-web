@@ -50,3 +50,11 @@ This document records capabilities declared or used by the upstream Android appl
 - A status endpoint HTTP 404 is treated as the upstream feature-unavailable condition, not as an empty installation. Hardware and job reads may fail independently without discarding the last successful snapshot.
 - Polling runs every 3 seconds while the browser page is visible. Download pause/resume actions are only shown when the server-provided `canPause` / `canResume` flags permit them.
 - The current port reports runtime and model state but does not add installation, activation, or engine-control actions that are not exposed by the inspected Android screen.
+
+
+## Memory management
+
+- The web port uses the dashboard's existing memory and learning-graph REST endpoints; it does not attempt to read Android-local files or duplicate the Android local database.
+- Provider setup is a synchronous server request. The browser displays the returned per-step command/output records and does not run dependency installation locally.
+- Secret fields are write-only in the browser: stored values are never populated into inputs, and an empty secret field is sent as an empty string so the backend can preserve the stored secret according to its contract.
+- The Android `ProfileScopeInterceptor` scopes the `/api/memory` prefix and the exact `/api/learning/graph` route. The web client applies the same allowlist, so memory reads, provider configuration/setup and resets all carry the active profile.

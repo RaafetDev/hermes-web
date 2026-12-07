@@ -101,7 +101,7 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | landing | 2 | NOT_ANALYZED |
 | localmodels | 2 | IMPLEMENTATION_IN_PROGRESS |
 | logs | 2 | NOT_ANALYZED |
-| memory | 2 | NOT_ANALYZED |
+| memory | 2 | IMPLEMENTATION_IN_PROGRESS |
 | pairing | 2 | NOT_ANALYZED |
 | providers | 2 | NOT_ANALYZED |
 | webhooks | 2 | NOT_ANALYZED |
@@ -253,3 +253,13 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | `ui/localmodels/LocalModelsViewModel.kt` | Concurrent status/hardware/job reads, HTTP 404 availability handling, 3-second visible-screen polling and pause/resume actions | `client/src/features/localModels/LocalModelsView.vue`, `client/src/services/localModels/localModelsService.ts` | PARTIAL; source routes and polling cadence ported; host integration verification pending |
 | `data/model/LocalModels.kt` | Local runtime, hardware, staged model, job and job-action wire DTOs | `shared/src/types/localModels.ts` | IMPLEMENTED; types mirror source defaults and nullable fields |
 | `data/remote/HermesApiService.kt` (local-model methods) | Status/hardware/jobs GET and download pause/resume POST contracts | `client/src/services/localModels/localModelsService.ts` | IMPLEMENTED; route and JSON-body contract tests |
+
+
+## Memory management source review and web port
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `ui/memory/MemoryScreen.kt`, `MemoryViewModel.kt` | Active provider, built-in file sizes, provider list, reset confirmation and learning activity | `client/src/features/memory/MemoryView.vue` | PARTIAL; home, reset and graph summary interactions ported; visual parity and live backend verification pending |
+| `ui/plugins/MemoryProviderDetailScreen.kt`, `MemoryProviderDetailViewModel.kt` | Provider schema fields, write-only secrets, config save and synchronous setup results | `client/src/features/memory/MemoryView.vue` | PARTIAL; dynamic select/bool/text/secret fields, save and setup result display ported; provider-specific integration cases pending |
+| `data/model/MemoryResponse.kt`, `MemoryProvider.kt`, `LearningGraphModels.kt` | Memory, provider config/setup and learning graph wire DTOs | `shared/src/types/memory.ts` | IMPLEMENTED; defaults normalized to match Kotlin serialization behavior |
+| `data/remote/HermesApiService.kt` (memory methods) | GET memory/learning graph/provider config, PUT config, POST setup/reset | `client/src/services/memory/memoryService.ts` | IMPLEMENTED; method, route, body, profile-scope and default-normalization tests |
