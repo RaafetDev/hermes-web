@@ -60,7 +60,7 @@ const updateConfirmOpen = ref(false);
 const updateStarting = ref(false);
 let generation = 0;
 
-const gatewayLabel = computed(() => status.value?.gateway_running === true ? "Running" : status.value?.gateway_running === false ? "Stopped" : "Unknown");
+const gatewayLabel = computed(() => status.value?.gateway_running === true ? "Running" : "Stopped");
 
 function bytes(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "—";
@@ -481,21 +481,21 @@ onUnmounted(() => { generation++; dismissActionProgress(); });
             <div v-if="stats.hermes_version"><dt>Hermes version</dt><dd>{{ stats.hermes_version }}</dd></div>
           </dl>
           <div class="system-metrics">
-            <article><span>CPU</span><strong>{{ metric(stats.cpu_percent) }}</strong><small>{{ stats.cpu_count ?? "—" }} cores</small></article>
-            <article><span>Memory</span><strong>{{ metric(stats.memory?.percent) }}</strong><small>{{ bytes(stats.memory?.used) }} / {{ bytes(stats.memory?.total) }}</small></article>
-            <article><span>Disk</span><strong>{{ metric(stats.disk?.percent) }}</strong><small>{{ bytes(stats.disk?.used) }} / {{ bytes(stats.disk?.total) }}</small></article>
+            <article v-if="stats.cpu_percent != null"><span>CPU</span><strong>{{ metric(stats.cpu_percent) }}</strong><small>{{ stats.cpu_count ?? "—" }} cores</small></article>
+            <article v-if="stats.memory?.percent != null"><span>Memory</span><strong>{{ metric(stats.memory.percent) }}</strong><small>{{ bytes(stats.memory.used) }} / {{ bytes(stats.memory.total) }}</small></article>
+            <article v-if="stats.disk?.percent != null"><span>Disk</span><strong>{{ metric(stats.disk.percent) }}</strong><small>{{ bytes(stats.disk.used) }} / {{ bytes(stats.disk.total) }}</small></article>
           </div>
           <dl class="system-details">
             <div v-if="stats.uptime_seconds != null"><dt>Uptime</dt><dd>{{ duration(stats.uptime_seconds) }}</dd></div>
-            <div v-if="stats.load_avg?.length"><dt>Load average</dt><dd>{{ stats.load_avg.map(n => n.toFixed(2)).join(", ") }}</dd></div>
-            <div v-if="stats.process?.pid != null"><dt>Gateway process ID</dt><dd>{{ stats.process.pid }}</dd></div>
+            <div v-if="stats.load_avg?.length"><dt>Load average</dt><dd>{{ stats.load_avg.map(n => n.toFixed(2)).join(", ") }}<span v-if="stats.cpu_count != null"> ({{ stats.cpu_count }} cores)</span></dd></div>
+            <div v-else-if="stats.cpu_count != null"><dt>CPU</dt><dd>{{ stats.cpu_count }} cores</dd></div>
           </dl>
           <p v-if="stats.psutil === false" class="system-warning">Install the psutil extra on the host to provide CPU, memory and disk metrics.</p>
         </template>
       </section>
 
       <section class="panel system-card">
-        <div class="system-card-title"><h2>Gateway</h2><span class="system-status" :class="status?.gateway_running === true ? 'is-running' : status?.gateway_running === false ? 'is-stopped' : ''">{{ gatewayLabel }}</span></div>
+        <div class="system-card-title"><h2>Gateway</h2><span class="system-status" :class="status?.gateway_running === true ? 'is-running' : 'is-stopped'">{{ gatewayLabel }}</span></div>
         <div v-if="!status && loading" class="system-state">Loading gateway status…</div>
         <div v-else-if="!status" class="system-state">Gateway status is unavailable.</div>
         <template v-else>
@@ -506,7 +506,7 @@ onUnmounted(() => { generation++; dismissActionProgress(); });
             <div v-if="status.auth_required != null"><dt>Authentication required</dt><dd>{{ status.auth_required ? "Yes" : "No" }}</dd></div>
           </dl>
           <div v-if="status.gateway_running === true || status.gateway_running === false" class="system-gateway-actions">
-            <button v-if="status.gateway_running === false" class="primary-button" type="button" :disabled="gatewayAction !== null" @click="runGatewayAction('start')">{{ gatewayAction === "start" ? "Starting…" : "Start gateway" }}</button>
+            <button v-if="status.gateway_running !== true" class="primary-button" type="button" :disabled="gatewayAction !== null" @click="runGatewayAction('start')">{{ gatewayAction === "start" ? "Starting…" : "Start gateway" }}</button>
             <template v-else>
               <button class="control" type="button" :disabled="gatewayAction !== null" @click="runGatewayAction('restart')">{{ gatewayAction === "restart" ? "Restarting…" : "Restart gateway" }}</button>
               <button class="control danger-control" type="button" :disabled="gatewayAction !== null" @click="runGatewayAction('stop')">{{ gatewayAction === "stop" ? "Stopping…" : "Stop gateway" }}</button>
