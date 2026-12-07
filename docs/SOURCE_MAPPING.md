@@ -35,6 +35,7 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `client/src/App.vue` | `ui/authlogin/*`, `theme/*` | Dashboard endpoint/auth-mode form and theme settings | CI typecheck/build; browser integration test pending |
 
 | `client/src/services/gateway/gatewaySocket.ts` | `data/ws/WsTransport.kt`, `HermesWsClient.kt`, `EventParser.kt` | Direct browser WebSocket, JSON-RPC correlation, 120-second RPC timeout and gateway.ready identity hello | Unit tests; reconnect/replay intentionally pending |
+| `client/src/features/chat/chatService.ts` | `data/ws/contract/SessionPrompt.kt`, `data/ws/WsTransport.kt`, `data/ws/HermesWsClient.kt` | Source-aligned `prompt.submit` RPC payload, optional queued flag, gateway-visible image references and submission ID; no retry or optimistic delivery claim | Unit tests cover wire shape and invalid inputs; full chat workflow remains incomplete |
 
 | `shared/src/schemas/gateway.openrpc.json` | `app/src/test/resources/gateway-contract/openrpc.json` | Exact pinned OpenRPC 1.3.2 gateway contract (265 methods, 926 schemas) | Vendored; contract count check |
 | `docs/REST_API_REFERENCE.md` | `HermesApiService.kt`, `KanbanApiService.kt` | 219 REST method annotations and Kotlin signatures with upstream line links | Extracted index; request DTO behavior review remains |
