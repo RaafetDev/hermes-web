@@ -32,6 +32,7 @@ const backupTriggering = ref(false);
 const backupDownloading = ref(false);
 const backupMessage = ref("");
 const restoreFile = ref<File | null>(null);
+const restoreFileInput = ref<HTMLInputElement | null>(null);
 const restoreConfirmOpen = ref(false);
 const restoring = ref(false);
 const restoreMessage = ref("");
@@ -262,6 +263,7 @@ async function restoreBackup(): Promise<void> {
     const result = await props.service.importBackup(file);
     if (!result.ok) throw new Error(result.error ?? "Restore upload was rejected by the dashboard.");
     restoreFile.value = null;
+    if (restoreFileInput.value) restoreFileInput.value.value = "";
     restoreMessage.value = "Restore accepted. The dashboard action is running.";
     if (result.name) void trackAction(result.name);
     else restoreMessage.value = "Restore upload was accepted, but the dashboard did not return an action name.";
@@ -524,7 +526,7 @@ onUnmounted(() => { generation++; dismissActionProgress(); });
 
       <section class="panel system-card">
         <div class="system-card-title"><h2>Restore backup</h2><span class="muted">Upload a ZIP archive</span></div>
-        <label class="system-file-picker">Backup archive<input type="file" accept=".zip,application/zip" :disabled="restoring" @change="onRestoreFileChange"></label>
+        <label class="system-file-picker">Backup archive<input ref="restoreFileInput" type="file" accept=".zip,application/zip" :disabled="restoring" @change="onRestoreFileChange"></label>
         <p v-if="restoreFile" class="muted">{{ restoreFile.name }} · {{ bytes(restoreFile.size) }}</p>
         <p class="muted">Maximum upload size: 100 MiB. The upload uses the dashboard's multipart restore endpoint; the browser reports an indeterminate upload state.</p>
         <button class="control danger-control" type="button" :disabled="!restoreFile || restoring" @click="restoreConfirmOpen = true">{{ restoring ? "Uploading…" : "Restore from archive" }}</button>
