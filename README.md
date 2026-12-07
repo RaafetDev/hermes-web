@@ -8,7 +8,7 @@ A full web-platform port of [Hermes Mobile](https://github.com/Hy4ri/hermes-mobi
 
 - Repository: https://github.com/Hy4ri/hermes-mobile
 - Branch: `main`
-- Inspected commit: `d6ebc909c5fd7f76fe6224970bf4ac0415594e36` (2026-12-06; upstream release 4.5.1)
+- Inspected commit: `e08fedf5532fecc3ffda0dad072de21c646caefb` (2026-12-07; upstream release 4.5.1)
 - License: Apache-2.0. See [LICENSE](LICENSE).
 
 ## Project principles
