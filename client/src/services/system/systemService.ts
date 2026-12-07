@@ -30,6 +30,24 @@ export class HermesSystemService {
   restartGateway(): Promise<void> {
     return this.client.request("api/gateway/restart", { method: "POST" });
   }
+  async runDoctor(): Promise<SystemActionResponse> {
+    return normalizeSystemAction(await this.client.request<unknown>("api/ops/doctor", { method: "POST" }));
+  }
+  async runSecurityAudit(): Promise<SystemActionResponse> {
+    return normalizeSystemAction(await this.client.request<unknown>("api/ops/security-audit", { method: "POST" }));
+  }
+  async runPromptSize(): Promise<SystemActionResponse> {
+    return normalizeSystemAction(await this.client.request<unknown>("api/ops/prompt-size", { method: "POST" }));
+  }
+  async runDump(): Promise<SystemActionResponse> {
+    return normalizeSystemAction(await this.client.request<unknown>("api/ops/dump", { method: "POST" }));
+  }
+  async runConfigMigrate(): Promise<SystemActionResponse> {
+    return normalizeSystemAction(await this.client.request<unknown>("api/ops/config-migrate", { method: "POST" }));
+  }
+  async runUpdateSkills(): Promise<SystemActionResponse> {
+    return normalizeSystemAction(await this.client.request<unknown>("api/skills/hub/update", { method: "POST" }));
+  }
   async runCurator(): Promise<SystemActionResponse> {
     return normalizeSystemAction(await this.client.request<unknown>("api/curator/run", { method: "POST" }));
   }
