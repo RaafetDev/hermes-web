@@ -20,6 +20,8 @@ import CronJobsView from "./features/cron/CronJobsView.vue";
 import { HermesCronService } from "./services/cron/cronService";
 import WebhooksView from "./features/webhooks/WebhooksView.vue";
 import { HermesWebhookService } from "./services/webhooks/webhookService";
+import ProfilesView from "./features/profiles/ProfilesView.vue";
+import { HermesProfileService } from "./services/profiles/profileService";
 
 const storedTheme = localStorage.getItem("hermes-theme");
 const storedMode = localStorage.getItem("hermes-mode");
@@ -34,6 +36,8 @@ const media = window.matchMedia("(prefers-color-scheme: dark)");
 const updateSystemMode = (event: MediaQueryListEvent) => { systemDark.value = event.matches; };
 
 const serverUrl = ref(DEFAULT_BASE_URL);
+const activeProfileId = ref(localStorage.getItem("hermes-active-profile")?.trim() || "default");
+const switchingProfileId = ref<string | null>(null);
 const authInfo = ref<GatewayAuthInfo | null>(null);
 const selectedProvider = ref("");
 const token = ref("");
@@ -47,7 +51,8 @@ const gatewayCredential = ref<AuthenticatedGatewayCredential | null>(null);
 const sessionService = shallowRef<HermesSessionService | null>(null);
 const cronService = shallowRef<HermesCronService | null>(null);
 const webhookService = shallowRef<HermesWebhookService | null>(null);
-const activeView = ref<"overview" | "sessions" | "cron" | "webhooks">("overview");
+const profileService = shallowRef<HermesProfileService | null>(null);
+const activeView = ref<"overview" | "sessions" | "cron" | "webhooks" | "profiles">("overview");
 const gatewayStatus = ref<GatewayConnectionStatus>("disconnected");
 const gatewayEventCount = ref(0);
 const serverRequestCount = ref(0);
@@ -104,6 +109,9 @@ watch(serverUrl, () => {
   sessionService.value = null;
   cronService.value = null;
   webhookService.value = null;
+  profileService.value = null;
+  activeProfileId.value = "default";
+  localStorage.setItem("hermes-active-profile", "default");
   activeView.value = "overview";
   authState.value = "idle";
   authMessage.value = "";
@@ -122,6 +130,7 @@ async function probeServer(): Promise<void> {
   sessionService.value = null;
   cronService.value = null;
   webhookService.value = null;
+  profileService.value = null;
   activeView.value = "overview";
   authMessage.value = "";
   authError.value = "";
@@ -175,7 +184,7 @@ async function attachGateway(refreshTicket: boolean): Promise<void> {
     }
   };
 
-  await socket.connect(endpoint, credential.authParameter, credential.credential);
+  await socket.connect(endpoint, credential.authParameter, credential.credential, activeProfileId.value);
 }
 
 async function retryGateway(): Promise<void> {
@@ -193,12 +202,58 @@ function disconnectGateway(): void {
   gatewaySocket?.disconnect();
 }
 
+function createAuthenticatedServices(endpoint: ServerEndpoint, credential: AuthenticatedGatewayCredential): void {
+  const authentication = credential.mode === "token"
+    ? { mode: "token" as const, accessToken: credential.credential }
+    : { mode: "cookie" as const };
+  sessionService.value = new HermesSessionService({ endpoint, authentication, profile: activeProfileId.value });
+  cronService.value = new HermesCronService({ endpoint, authentication, profile: activeProfileId.value });
+  webhookService.value = new HermesWebhookService({ endpoint, authentication, profile: activeProfileId.value });
+  profileService.value = new HermesProfileService({ endpoint, authentication });
+}
+
+async function switchActiveProfile(name: string): Promise<void> {
+  const nextProfile = name.trim() || "default";
+  if (!gatewayCredential.value || nextProfile === activeProfileId.value || switchingProfileId.value) return;
+  const previousProfile = activeProfileId.value;
+  switchingProfileId.value = nextProfile;
+  activeView.value = "overview";
+  activeProfileId.value = nextProfile;
+  localStorage.setItem("hermes-active-profile", nextProfile);
+  gatewayEventCount.value = 0;
+  serverRequestCount.value = 0;
+  lastGatewayEvent.value = "";
+  try {
+    const endpoint = ServerEndpoint.parseForBuild(serverUrl.value);
+    createAuthenticatedServices(endpoint, gatewayCredential.value);
+    await attachGateway(true);
+    authError.value = "";
+    authMessage.value = `Active profile switched to "${nextProfile}". The gateway has reconnected with the new profile scope.`;
+  } catch (cause) {
+    const failure = cause instanceof Error ? cause.message : "Profile switch failed.";
+    activeProfileId.value = previousProfile;
+    localStorage.setItem("hermes-active-profile", previousProfile);
+    try {
+      const endpoint = ServerEndpoint.parseForBuild(serverUrl.value);
+      createAuthenticatedServices(endpoint, gatewayCredential.value);
+      await attachGateway(true);
+      authError.value = `Could not switch profile: ${failure}. Restored "${previousProfile}".`;
+    } catch (restoreCause) {
+      gatewayStatus.value = "error";
+      authError.value = `Profile switch failed: ${failure}. Restoring the previous profile also failed: ${restoreCause instanceof Error ? restoreCause.message : "Gateway reconnect failed"}.`;
+    }
+  } finally {
+    switchingProfileId.value = null;
+  }
+}
+
 async function validateCredentials(): Promise<void> {
   if (!authInfo.value || !authMode.value) return;
   closeGatewaySocket();
   sessionService.value = null;
   cronService.value = null;
   webhookService.value = null;
+  profileService.value = null;
   activeView.value = "overview";
   authState.value = "connecting";
   authError.value = "";
@@ -221,12 +276,7 @@ async function validateCredentials(): Promise<void> {
     }
 
     gatewayCredential.value = credential;
-    const restAuthentication = credential.mode === "token"
-      ? { mode: "token" as const, accessToken: credential.credential }
-      : { mode: "cookie" as const };
-    sessionService.value = new HermesSessionService({ endpoint, authentication: restAuthentication });
-    cronService.value = new HermesCronService({ endpoint, authentication: restAuthentication });
-    webhookService.value = new HermesWebhookService({ endpoint, authentication: restAuthentication });
+    createAuthenticatedServices(endpoint, credential);
     password.value = "";
     authState.value = "authenticated";
     try {
@@ -241,6 +291,7 @@ async function validateCredentials(): Promise<void> {
     sessionService.value = null;
     cronService.value = null;
     webhookService.value = null;
+    profileService.value = null;
     authState.value = "ready";
     authError.value = error instanceof Error ? error.message : "Authentication failed.";
   }
@@ -262,6 +313,7 @@ onUnmounted(() => {
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'sessions' }" type="button" :disabled="!sessionService" @click="activeView = 'sessions'">Sessions</button>
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'cron' }" type="button" :disabled="!cronService" @click="activeView = 'cron'">Cron jobs</button>
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'webhooks' }" type="button" :disabled="!webhookService" @click="activeView = 'webhooks'">Webhooks</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'profiles' }" type="button" :disabled="!profileService" @click="activeView = 'profiles'">Profiles</button>
       </nav>
       <div class="sidebar-caption">Project</div>
       <p class="muted sidebar-copy">Full web port of the Hermes Mobile client.</p>
@@ -271,7 +323,7 @@ onUnmounted(() => {
 
     <main class="main-area">
       <header class="topbar">
-        <div class="topbar-title">{{ activeView === "overview" ? "Overview" : activeView === "sessions" ? "Session history" : activeView === "cron" ? "Cron jobs" : "Webhooks" }}</div>
+        <div class="topbar-title">{{ activeView === "overview" ? "Overview" : activeView === "sessions" ? "Session history" : activeView === "cron" ? "Cron jobs" : activeView === "webhooks" ? "Webhooks" : "Profiles" }}</div>
         <div class="control-row">
           <span class="muted"><span class="status-dot" :class="{ 'status-success': gatewayStatus === 'ready' }"></span>{{ connectionLabel }}</span>
         </div>
@@ -280,7 +332,12 @@ onUnmounted(() => {
       <div class="content">
         <SessionHistoryView v-if="activeView === 'sessions' && sessionService" :service="sessionService" />
         <CronJobsView v-else-if="activeView === 'cron' && cronService" :service="cronService" />
-        <WebhooksView v-else-if="activeView === 'webhooks' && webhookService" :service="webhookService" profile="default" />
+        <WebhooksView v-else-if="activeView === 'webhooks' && webhookService" :service="webhookService" :profile="activeProfileId" />
+        <ProfilesView v-else-if="activeView === 'profiles' && profileService" :service="profileService" :active-profile="activeProfileId" :switching-profile="switchingProfileId" @select-profile="switchActiveProfile" />
+        <section v-else-if="activeView === 'profiles' && !profileService" class="panel">
+          <h2>Connect to Hermes first</h2>
+          <p class="muted">Authenticate with a dashboard to manage profiles.</p>
+        </section>
         <section v-else-if="activeView === 'webhooks' && !webhookService" class="panel">
           <h2>Connect to Hermes first</h2>
           <p class="muted">Authenticate with a dashboard to manage webhook subscriptions.</p>
