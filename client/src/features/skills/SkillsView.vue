@@ -438,9 +438,9 @@ onUnmounted(() => {
         <p v-if="hubTimedOut.length" class="skills-warning">Timed out sources: {{ hubTimedOut.join(", ") }}</p>
         <div class="skills-list">
         <article v-for="skill in hubResults" :key="skill.identifier || skill.name" class="panel hub-skill-card" @click="openHubDetail(skill)">
-          <div><div class="skill-title-row"><strong>{{ skill.name }}</strong><span v-if="skill.trust_level" class="source-badge">{{ skill.trust_level }}</span></div>
+          <div><div class="skill-title-row"><strong>{{ skill.name }}</strong></div>
             <span v-if="skill.category" class="muted skill-category">{{ skill.category }}</span><p v-if="skill.description" class="skill-description">{{ skill.description }}</p>
-            <span v-if="skill.source" class="muted skill-category">Source: {{ skill.source }}</span>
+            <span v-if="skill.source" class="source-badge" :class="sourceClass(skill.source)">{{ sourceLabel(skill.source) }}</span>
           </div>
           <button class="primary-button" type="button" :disabled="isInstalling || !skill.name" @click.stop="installSkill(skill)">{{ installingSkillName === skill.name ? "Installing…" : "Install" }}</button>
         </article>
@@ -457,8 +457,9 @@ onUnmounted(() => {
         <section v-if="hubFeatured.length" class="hub-featured">
           <h2>Featured skills</h2>
           <article v-for="skill in hubFeatured" :key="skill.identifier || skill.name" class="panel hub-skill-card" @click="openHubDetail(skill)">
-            <div><div class="skill-title-row"><strong>{{ skill.name }}</strong><span v-if="skill.trust_level" class="source-badge">{{ skill.trust_level }}</span></div>
+            <div><div class="skill-title-row"><strong>{{ skill.name }}</strong></div>
               <span v-if="skill.category" class="muted skill-category">{{ skill.category }}</span><p v-if="skill.description" class="skill-description">{{ skill.description }}</p>
+              <span v-if="skill.source" class="source-badge" :class="sourceClass(skill.source)">{{ sourceLabel(skill.source) }}</span>
             </div>
             <button class="primary-button" type="button" :disabled="isInstalling || !skill.identifier" @click.stop="installSkill(skill)">{{ installingSkillName === skill.name ? "Installing…" : "Install" }}</button>
           </article>
@@ -503,7 +504,7 @@ onUnmounted(() => {
           <p v-if="scanError" class="skills-error">{{ scanError }}</p>
           <div v-if="scanResult && scanIdentifier === selectedHubSkill.identifier" class="scan-result">
             <div class="scan-result-heading"><strong :class="verdictClass">{{ scanResult.verdict || "unknown" }}</strong><span class="scan-policy" :class="policyClass">{{ scanResult.policy || "unknown policy" }}</span></div>
-            <p v-if="scanResult.summary">{{ scanResult.summary }}</p><p v-if="scanResult.policy_reason" class="muted">{{ scanResult.policy_reason }}</p>
+            <p v-if="scanResult.trust_level" class="muted">{{ scanResult.trust_level }} · {{ scanResult.findings.length }} findings</p><p v-if="scanResult.summary">{{ scanResult.summary }}</p><p v-if="scanResult.policy_reason" class="muted">{{ scanResult.policy_reason }}</p>
             <div class="scan-severity-row">
               <span v-for="severity in ['critical','high','medium','low']" :key="severity" v-show="(scanResult.severity_counts[severity] || 0) > 0" class="scan-severity" :class="'severity-' + severity">{{ scanResult.severity_counts[severity] }} {{ severity }}</span>
               <span v-if="!scanResult.findings.length" class="is-success">No findings</span>
