@@ -79,7 +79,7 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | kanban | 21 | NOT_ANALYZED |
 | bots | 20 | NOT_ANALYZED |
 | system | 16 | NOT_ANALYZED |
-| skills | 14 | NOT_ANALYZED |
+| skills | 14 | IMPLEMENTATION_IN_PROGRESS |
 | authlogin | 10 | PARTIAL |
 | mcp | 9 | NOT_ANALYZED |
 | channels | 7 | NOT_ANALYZED |
@@ -263,3 +263,14 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | `ui/plugins/MemoryProviderDetailScreen.kt`, `MemoryProviderDetailViewModel.kt` | Provider schema fields, write-only secrets, config save and synchronous setup results | `client/src/features/memory/MemoryView.vue` | PARTIAL; dynamic select/bool/text/secret fields, save and setup result display ported; provider-specific integration cases pending |
 | `data/model/MemoryResponse.kt`, `MemoryProvider.kt`, `LearningGraphModels.kt` | Memory, provider config/setup and learning graph wire DTOs | `shared/src/types/memory.ts` | IMPLEMENTED; defaults normalized to match Kotlin serialization behavior |
 | `data/remote/HermesApiService.kt` (memory methods) | GET memory/learning graph/provider config, PUT config, POST setup/reset | `client/src/services/memory/memoryService.ts` | IMPLEMENTED; method, route, body, profile-scope and default-normalization tests |
+
+
+## Installed skills source review and web port
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `ui/skills/SkillsScreen.kt`, installed-skill portions of `SkillsViewModel.kt` | Installed skills mode, loading, toggle, lock, edit and uninstall actions | `client/src/features/skills/SkillsView.vue`, `client/src/services/skills/skillsService.ts` | PARTIAL; installed workflow ported; Hub browse/search/install remains pending |
+| `ui/skills/SkillListFilter.kt` | Case-insensitive name/description search and status/category/source filters | `client/src/features/skills/skillFilters.ts` | IMPLEMENTED; unit tests cover combined filters and unique sorted facets |
+| `ui/skills/components/InstalledSkillsView.kt`, `SkillCard.kt`, `SkillDetailDialog.kt`, `SkillEditorDialog.kt` | Installed skill cards, detail/lock view and SKILL.md editor | `client/src/features/skills/SkillsView.vue` | PARTIAL; details, editing, discard confirmation and uninstall confirmation ported; visual parity pending |
+| `data/model/Skill.kt`, `SkillContentResponse.kt`, `SaveSkillContentRequest.kt`, `ToggleSkillRequest.kt`, `LockSkillRequest.kt` | Installed skill and mutation wire DTOs | `shared/src/types/skills.ts` | IMPLEMENTED; optional Kotlin defaults normalized by the service |
+| `data/remote/HermesApiService.kt` skill methods | GET skills/content, PUT content/toggle/lock, POST hub uninstall | `client/src/services/skills/skillsService.ts` | IMPLEMENTED; route/body/profile contract tests |
