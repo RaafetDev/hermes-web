@@ -134,3 +134,15 @@ test("maps log response models and logs UI to their web counterparts", () => {
     "client/src/features/logs/"
   );
 });
+
+
+test("maps pairing models and UI to their web counterparts", () => {
+  assert.equal(
+    mapUpstreamPath("app/src/main/java/com/m57/hermescontrol/data/model/Pairing.kt"),
+    "shared/src/types/pairing.ts"
+  );
+  assert.equal(
+    mapUpstreamPath("app/src/main/java/com/m57/hermescontrol/ui/pairing/PairingScreen.kt"),
+    "client/src/features/pairing/"
+  );
+});
