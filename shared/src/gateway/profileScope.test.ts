@@ -1,20 +1,20 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { decorateGatewayProfileParams } from "./profileScope";
+import { decorateGatewayProfileParams } from "./profileScope.js";
 
 describe("WsProfileParams parity", () => {
   it("decorates only profile-scoped gateway methods", () => {
-    expect(decorateGatewayProfileParams("session.list", {}, "work")).toEqual({ profile: "work" });
-    expect(decorateGatewayProfileParams("projects.list", {}, "work")).toEqual({ profile: "work" });
-    expect(decorateGatewayProfileParams("gateway.ping", {}, "work")).toEqual({});
-    expect(decorateGatewayProfileParams("client.capabilities", {}, "work")).toEqual({});
+    assert.deepEqual(decorateGatewayProfileParams("session.list", {}, "work"), { profile: "work" });
+    assert.deepEqual(decorateGatewayProfileParams("projects.list", {}, "work"), { profile: "work" });
+    assert.deepEqual(decorateGatewayProfileParams("gateway.ping", {}, "work"), {});
+    assert.deepEqual(decorateGatewayProfileParams("client.capabilities", {}, "work"), {});
   });
 
   it("preserves explicit profile and the original params object when no injection is needed", () => {
     const explicit = { profile: "archive", limit: 10 };
-    expect(decorateGatewayProfileParams("session.list", explicit, "work")).toBe(explicit);
+    assert.strictEqual(decorateGatewayProfileParams("session.list", explicit, "work"), explicit);
     const global = { reason: "health-check" };
-    expect(decorateGatewayProfileParams("gateway.ping", global, "work")).toBe(global);
-    expect(decorateGatewayProfileParams("session.list", global, null)).toBe(global);
+    assert.strictEqual(decorateGatewayProfileParams("gateway.ping", global, "work"), global);
+    assert.strictEqual(decorateGatewayProfileParams("session.list", global, null), global);
   });
 });
