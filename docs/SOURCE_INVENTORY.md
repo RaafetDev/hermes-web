@@ -229,3 +229,13 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | `ui/providers/ProvidersViewModel.kt` | SWR catalog, disconnect, PKCE submit, device-code polling, cancellation and flow lifecycle | `client/src/features/providers/ProvidersView.vue`, `client/src/services/providers/providersService.ts` | PARTIAL; scoped request flow, cancellation fencing and transient-poll retry semantics ported; backend OAuth end-to-end verification pending |
 | `data/model/OAuthProvider.kt` | Provider/status/start/submit/poll/cancel wire DTOs and lenient string-or-number timestamps | `shared/src/types/oauthProviders.ts` | IMPLEMENTED; snake_case fields, defaults and lenient timestamps normalized |
 | OAuth methods in `data/remote/HermesApiService.kt` | Provider catalog, disconnect, start, submit, poll and cancel REST contracts | `client/src/services/providers/providersService.ts` | IMPLEMENTED; exact paths, verbs, payload and active-profile query tested |
+
+## System source review and web port
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `ui/system/SystemScreen.kt`, `SystemViewModel.kt` | System section orchestration, loading, gateway lifecycle, migration, curator, credentials and operation state | `client/src/features/system/SystemView.vue`, `client/src/services/system/systemService.ts` | PARTIAL; host/gateway, portal, curator, credentials, migration start and generic action tracking ported; remaining operations tracked in SYSTEM_PORTING.md |
+| `ui/system/components/HostSection.kt`, `GatewaySection.kt`, `PortalSection.kt`, `CuratorSection.kt`, `CredentialsSection.kt`, `CredentialEntryRow.kt` | Host, gateway, portal, curator and credential-pool UI behavior | `client/src/features/system/SystemView.vue` | PARTIAL; core workflows ported; Android visual regression pending |
+| `ui/common/ActionProgressController.kt`, `data/model/ActionStatusResponse.kt` | Background action log polling and terminal status classification | `client/src/features/system/SystemView.vue`, `shared/src/types/system.ts` | PARTIAL; 1.5-second polling and five-consecutive-failure limit ported; update receipt tail remains pending |
+| System response/request models in `data/model/*` | Nullable host, gateway, portal, curator, credentials, migration and action DTOs | `shared/src/types/system.ts` | IMPLEMENTED for the currently ported slice; remaining operations models are pending |
+| System endpoints in `data/remote/HermesApiService.kt` | System stats/status, gateway actions/migration, portal, curator, credentials and action status | `client/src/services/system/systemService.ts` | IMPLEMENTED for the currently ported slice; exact route/method/body/profile scope tests included |
