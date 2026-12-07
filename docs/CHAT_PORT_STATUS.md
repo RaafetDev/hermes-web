@@ -40,6 +40,7 @@ The upstream `ui/chat/` package contains 189 Kotlin source files. The 8,899-line
 - Basic `message.start`, `message.delta`, `message.token`, `message.interim`, thinking/reasoning, tool start/progress/complete and terminal message events are displayed.
 - The existing `StreamSegmentGate` is used for stamped delta overlap, duplicate and gap handling.
 - `client/src/features/chat/streamingBuffer.ts` ports the upstream 33 ms cumulative buffer behavior for token, thinking and reasoning streams, with dedicated deterministic unit tests.
+- `client/src/features/chat/pendingSendReconciliation.ts` ports the pure receipt identity/recovery rules from `ChatSendStore.kt`: durable alias confirmation, exact `user_row_id` and `submission_id` matching, uncertain-bubble filtering, non-demotable server receipts and structured refusal-reason extraction. It intentionally does not persist receipts or dispatch/retry messages.
 - On a terminal event, the view refreshes the REST transcript rather than claiming local persistence is equivalent to Android Room.
 
 ## Known gaps — do not mark Chat VERIFIED
@@ -57,7 +58,7 @@ The upstream `ui/chat/` package contains 189 Kotlin source files. The 8,899-line
 1. Port the remaining `ChatStreamingController` lifecycle and transition behavior around the now-ported `StreamingBuffer`.
 2. Port `ChatWsEventReducer` in bounded event groups, using the upstream reducer tests as behavioral fixtures.
 3. Add replay/sequence reconciliation using `session.events.since` and the existing gateway transport.
-4. Port the pending-send receipt model and reconciliation rules before adding automatic retries or queue promotion.
+4. Port the pending-send receipt model and reconciliation rules before adding automatic retries or queue promotion. Pure, source-aligned reconciliation helpers now exist in `client/src/features/chat/pendingSendReconciliation.ts`; durable storage and ChatView integration are still pending.
 5. Port draft-session model/profile settings and project/CWD staging around the existing session-create path.
 6. Port attachment staging/upload and the remaining composer controls.
 7. Add component/integration tests and verify against a real compatible Hermes Dashboard before advancing feature status.
