@@ -79,10 +79,10 @@ export function mapUpstreamPath(path: string): string {
       return feature === "common" ? "client/src/components/" : `client/src/features/${feature ?? "root"}/`;
     }
     if (area === "data") {
-      if (relative.startsWith("model/CronJob") || relative.startsWith("model/CronBlueprint")) {
+      if (relative.startsWith("data/model/CronJob") || relative.startsWith("data/model/CronBlueprint")) {
         return "shared/src/types/cron.ts";
       }
-      if (relative === "model/Webhook.kt" || relative === "model/MessagingPlatform.kt") {
+      if (relative === "data/model/Webhook.kt" || relative === "data/model/MessagingPlatform.kt") {
         return "shared/src/types/webhooks.ts";
       }
       const targets: Record<string, string> = {
