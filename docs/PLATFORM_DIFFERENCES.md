@@ -33,3 +33,12 @@ This document records capabilities declared or used by the upstream Android appl
 - **NOT EQUIVALENT:** a browser API exists but does not preserve the Android security/lifecycle contract.
 - **UNAVAILABLE:** no standard browser capability offers the Android feature.
 - **BLOCKED:** a secure implementation requires further architecture and threat-model work.
+
+
+## Chat attachment storage and transport
+
+- Android represents pending attachments with content URIs and can reopen those sources while preparing a send. The web port uses browser `File` objects from the file picker.
+- Small attachments (up to the pinned Android 10 MiB inline limit) use the corresponding gateway JSON-RPC attach methods. Larger files use the managed-files multipart upload route; larger images use the chat image-upload route.
+- Browser `File` bytes are not persisted by this implementation. If a send is interrupted or the page reloads, the outbox keeps metadata only, marks the receipt as requiring attachment recovery, and disables retry until the user reattaches the original files. This is deliberate: the browser must not silently submit a text-only retry or pretend it can reopen a prior local file.
+- Android streams large image Base64 data through Okio. The current browser image staging path builds a data URL in memory; large non-image files use browser-managed multipart FormData.
+- Photo optimization, original-quality selection, saved-transcript attachment hydration/rendering and voice input are not yet ported.
