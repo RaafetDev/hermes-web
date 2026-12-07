@@ -17,7 +17,7 @@ export interface SystemMemoryPressure {
 export interface SystemDiskPressure { pressure: string | null; total_mb: number | null; free_mb: number | null; used_percent: number | null }
 export interface SystemStatusResponse {
   version: string | null; gateway_running: boolean | null; active_sessions: number | null; auth_required: boolean | null;
-  gateway_platforms: Record<string, SystemPlatformStatus | null> | null; gatewaySharedWith: string[] | null;
+  gateway_platforms: Record<string, SystemPlatformStatus | null> | null; gateway_shared_with: string[] | null;
   memory: SystemMemoryPressure | null; disk: SystemDiskPressure | null; gateway_pid: number | null;
 }
 export interface SystemUpdateCheckResponse {
@@ -47,7 +47,7 @@ export function normalizeSystemStatus(value: unknown): SystemStatusResponse {
   return {
     version:str(r.version), gateway_running:bool(r.gateway_running), active_sessions:num(r.active_sessions), auth_required:bool(r.auth_required),
     gateway_platforms:platforms?Object.fromEntries(Object.entries(platforms).map(([k,v])=>{const p=rec(v);return [k,v==null?null:{state:str(p.state),error_code:str(p.error_code)}]})):null,
-    gatewaySharedWith:Array.isArray(r.gateway_shared_with)?r.gateway_shared_with.filter((x):x is string=>typeof x==="string"):null,
+    gateway_shared_with:Array.isArray(r.gateway_shared_with)?r.gateway_shared_with.filter((x):x is string=>typeof x==="string"):null,
     memory:m?{pressure:str(m.pressure),gateway_rss_mb:num(m.gateway_rss_mb),system_total_mb:num(m.system_total_mb),system_available_mb:num(m.system_available_mb),swap_used_mb:num(m.swap_used_mb),sampled_at:str(m.sampled_at),last_boot_unclean:bool(m.last_boot_unclean),last_boot_suspected_oom:bool(m.last_boot_suspected_oom),boot_id:str(m.boot_id)}:null,
     disk:d?{pressure:str(d.pressure),total_mb:num(d.total_mb),free_mb:num(d.free_mb),used_percent:num(d.used_percent)}:null,
     gateway_pid:num(r.gateway_pid)
