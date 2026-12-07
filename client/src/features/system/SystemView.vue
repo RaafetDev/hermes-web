@@ -325,7 +325,7 @@ onMounted(() => void load());
         </div>
       </section>
     </div>
-    <p class="system-footnote">Migration action progress, curator run-now, credentials, backup/restore, doctor/operations, debug share, checkpoints, shell hooks and action progress remain in the parity backlog.</p>
+    <p class="system-footnote">Migration action progress, curator run-now, backup/restore, doctor/operations, debug share, checkpoints, shell hooks and action progress remain in the parity backlog.</p>
   </section>
 </template>
 
