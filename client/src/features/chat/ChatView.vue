@@ -375,65 +375,102 @@ async function stopCurrentTurn(): Promise<void> {
   }
 }
 
-async function queuePrompt(): Promise<void> {
-  if (!canQueue.value) return;
+async function submitDraft(mode: BusySendMode): Promise<void> {
+  if (mode === "QUEUE" ? !canQueue.value : !canSend.value) return;
   const text = draft.value;
+  const storedSessionId = selectedSessionId.value;
+  const submissionId = props.gateway.capabilities.sessionAuthority ? createSubmissionId() : undefined;
+  const receiptId = submissionId ?? createSubmissionId();
+  const receipt: PendingSend = {
+    id: receiptId,
+    scope: props.scope,
+    sessionId: storedSessionId,
+    text,
+    attachments: [],
+    mode,
+    state: "SENDING",
+    createdAt: Date.now(),
+    attempts: 1,
+    requiresAttachmentRecovery: false,
+    userRowId: null,
+    requiresExactReconciliation: false,
+    userOrderingReleased: false,
+    refusalReason: null
+  };
+
   sending.value = true;
   error.value = "";
   notice.value = "";
 
+  let receiptStored = false;
   try {
+    await sendStore.put(receipt);
+    receiptStored = true;
+    refreshPendingSends();
+
     const result = await submitPrompt(props.gateway, {
       sessionId: runtimeSessionId.value,
       text,
-      queued: true,
-      submissionId: props.gateway.capabilities.sessionAuthority ? createSubmissionId() : undefined
+      queued: mode === "QUEUE" ? true : undefined,
+      submissionId
     });
     const accepted = new Set(["streaming", "queued", "redirected", "steered"]);
-    if (result.status && accepted.has(result.status)) {
+    const nextState: PendingSend["state"] = result.status && accepted.has(result.status)
+      ? "ACCEPTED"
+      : result.status === "rejected" ? "REJECTED" : "UNKNOWN";
+    const userRowId = typeof result.user_row_id === "number" &&
+      Number.isSafeInteger(result.user_row_id) && result.user_row_id > 0
+      ? result.user_row_id
+      : null;
+
+    await sendStore.update(receiptId, (current) => ({
+      ...current,
+      state: nextState,
+      userRowId,
+      requiresExactReconciliation: nextState !== "REJECTED",
+      refusalReason: null
+    }));
+    refreshPendingSends();
+
+    if (nextState === "ACCEPTED") {
       draft.value = "";
-      notice.value = `Gateway accepted the queued prompt (${result.status}).`;
+      notice.value = mode === "QUEUE"
+        ? `Gateway accepted the queued prompt (${result.status}).`
+        : `Gateway accepted the prompt (${result.status}). Waiting for the live response.`;
       await Promise.all([refreshTranscript(), loadSessions()]);
+    } else if (nextState === "REJECTED") {
+      notice.value = "The gateway rejected this prompt. The draft was kept for recovery.";
     } else {
-      notice.value = result.status
-        ? `Gateway returned status: ${result.status}`
-        : "The gateway replied without a recognized queue status. The draft was kept.";
+      notice.value = "The gateway returned an unrecognized status. Delivery is uncertain; the draft was kept.";
     }
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Could not queue the prompt.";
+    if (receiptStored) {
+      try {
+        await sendStore.update(receiptId, (current) => ({
+          ...current,
+          state: "UNKNOWN",
+          requiresExactReconciliation: true,
+          refusalReason: refusalReasonOf(cause as { data?: unknown })
+        }));
+        refreshPendingSends();
+      } catch {
+        error.value = "The request may have reached the gateway, but its local receipt could not be updated. Do not assume it was not sent.";
+      }
+    }
+    if (!error.value) {
+      error.value = cause instanceof Error ? cause.message : "Prompt submission failed; delivery is uncertain.";
+    }
   } finally {
     sending.value = false;
   }
 }
 
-async function send(): Promise<void> {
-  if (!canSend.value) return;
-  const text = draft.value;
-  sending.value = true;
-  error.value = "";
-  notice.value = "";
+async function queuePrompt(): Promise<void> {
+  await submitDraft("QUEUE");
+}
 
-  try {
-    const result = await submitPrompt(props.gateway, {
-      sessionId: runtimeSessionId.value,
-      text,
-      submissionId: props.gateway.capabilities.sessionAuthority ? createSubmissionId() : undefined
-    });
-    const accepted = new Set(["streaming", "queued", "redirected", "steered"]);
-    if (result.status && accepted.has(result.status)) {
-      draft.value = "";
-      notice.value = `Gateway accepted the prompt (${result.status}). Waiting for the live response.`;
-      await Promise.all([refreshTranscript(), loadSessions()]);
-    } else {
-      notice.value = result.status
-        ? `Gateway returned status: ${result.status}`
-        : "The gateway replied without a recognized prompt status. The draft was kept.";
-    }
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Prompt submission failed.";
-  } finally {
-    sending.value = false;
-  }
+async function send(): Promise<void> {
+  await submitDraft("CORRECT");
 }
 
 function handleGatewayEvent(event: ParsedGatewayEvent): void {
