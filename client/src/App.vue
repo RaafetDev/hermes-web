@@ -17,6 +17,7 @@ import type { IncomingGatewayFrame } from "./services/gateway/jsonRpc";
 import { HermesSessionService } from "./services/sessions/sessionService";
 import SessionHistoryView from "./features/sessions/SessionHistoryView.vue";
 import ChatView from "./features/chat/ChatView.vue";
+import { deriveOutboxScope } from "./features/chat/outboxScope";
 
 const storedTheme = localStorage.getItem("hermes-theme");
 const storedMode = localStorage.getItem("hermes-mode");
@@ -31,6 +32,7 @@ const media = window.matchMedia("(prefers-color-scheme: dark)");
 const updateSystemMode = (event: MediaQueryListEvent) => { systemDark.value = event.matches; };
 
 const serverUrl = ref(DEFAULT_BASE_URL);
+const outboxScope = ref("");
 const authInfo = ref<GatewayAuthInfo | null>(null);
 const selectedProvider = ref("");
 const token = ref("");
@@ -96,6 +98,7 @@ watch(serverUrl, () => {
   closeGatewaySocket();
   authInfo.value = null;
   gatewayCredential.value = null;
+  outboxScope.value = "";
   sessionService.value = null;
   activeView.value = "overview";
   authState.value = "idle";
@@ -112,6 +115,7 @@ async function probeServer(): Promise<void> {
   authState.value = "probing";
   authInfo.value = null;
   gatewayCredential.value = null;
+  outboxScope.value = "";
   sessionService.value = null;
   activeView.value = "overview";
   authMessage.value = "";
@@ -193,6 +197,7 @@ async function validateCredentials(): Promise<void> {
   authError.value = "";
   authMessage.value = "";
   gatewayCredential.value = null;
+  outboxScope.value = "";
   try {
     const endpoint = ServerEndpoint.parseForBuild(serverUrl.value);
     const credential = authMode.value === "token"
@@ -210,6 +215,10 @@ async function validateCredentials(): Promise<void> {
     }
 
     gatewayCredential.value = credential;
+    const outboxIdentity = credential.mode === "token"
+      ? `token:${credential.credential}`
+      : `password:${username.value.trim().toLowerCase()}:${selectedProvider.value.trim().toLowerCase()}`;
+    outboxScope.value = await deriveOutboxScope(endpoint.baseUrl.toString(), outboxIdentity);
     sessionService.value = new HermesSessionService({
       endpoint,
       authentication: credential.mode === "token"
@@ -264,7 +273,7 @@ onUnmounted(() => {
       </header>
 
       <div class="content">
-        <ChatView v-if="activeView === 'chat' && sessionService && gatewaySocket" :service="sessionService" :gateway="gatewaySocket" />
+        <ChatView v-if="activeView === 'chat' && sessionService && gatewaySocket" :service="sessionService" :gateway="gatewaySocket" :scope="outboxScope" />
         <SessionHistoryView v-else-if="activeView === 'sessions' && sessionService" :service="sessionService" />
         <section v-else-if="activeView === 'sessions' && !sessionService" class="panel">
           <h2>Connect to Hermes first</h2>
