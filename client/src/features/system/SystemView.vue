@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import type { HermesSystemService } from "../../services/system/systemService";
 import { HermesApiError } from "../../services/http/httpClient";
-import type { SystemStatsResponse, SystemStatusResponse, SystemUpdateCheckResponse, SystemPortalResponse, SystemCuratorResponse, SystemGatewayMigrationPlan, SystemCredentialPoolProvider, SystemCredentialPoolEntry, SystemCheckpointsResponse, SystemHooksResponse, SystemHookEntry } from "@hermes-web/shared/types";
+import type { SystemStatsResponse, SystemStatusResponse, SystemUpdateCheckResponse, SystemPortalResponse, SystemCuratorResponse, SystemGatewayMigrationPlan, SystemCredentialPoolProvider, SystemCredentialPoolEntry, SystemCheckpointsResponse, SystemHooksResponse, SystemHookEntry, SystemDebugShareResponse } from "@hermes-web/shared/types";
 
 const props = defineProps<{ service: HermesSystemService }>();
 const stats = ref<SystemStatsResponse | null>(null);
@@ -23,6 +23,10 @@ const hookBusy = ref(false);
 const hookRemoveTarget = ref<{ event: string; command: string } | null>(null);
 const pruneConfirmOpen = ref(false);
 const pruneBusy = ref(false);
+const shareRedact = ref(true);
+const sharing = ref(false);
+const debugShare = ref<SystemDebugShareResponse | null>(null);
+const shareMessage = ref("");
 const credentialProvider = ref("openrouter");
 const credentialKey = ref("");
 const credentialLabel = ref("");
@@ -234,6 +238,19 @@ async function removeHook(): Promise<void> {
     error.value = cause instanceof Error ? cause.message : "Could not delete shell hook.";
   } finally { hookBusy.value = false; }
 }
+async function createDebugShare(): Promise<void> {
+  if (sharing.value) return;
+  sharing.value = true;
+  shareMessage.value = "";
+  error.value = "";
+  try {
+    debugShare.value = await props.service.runDebugShare(shareRedact.value);
+    if (!debugShare.value.ok) throw new Error("The dashboard did not confirm creation of the debug share.");
+    shareMessage.value = "Debug share created. Review the destination before sharing it.";
+  } catch (cause) {
+    shareMessage.value = cause instanceof Error ? cause.message : "Debug share creation failed.";
+  } finally { sharing.value = false; }
+}
 async function pruneCheckpoints(): Promise<void> {
   if (pruneBusy.value) return;
   pruneBusy.value = true;
@@ -407,6 +424,22 @@ onUnmounted(() => { generation++; dismissActionProgress(); });
       </section>
 
       <p v-else-if="migrationSupported === false" class="system-footnote">This Hermes backend does not advertise gateway migration preflight support.</p>
+      <section class="panel system-card">
+        <div class="system-card-title"><h2>Debug share</h2><span class="muted">External diagnostic report</span></div>
+        <label class="system-checkbox"><input v-model="shareRedact" type="checkbox"> Redact sensitive values</label>
+        <p class="muted">Creating a share sends the dashboard's diagnostic summary to its configured sharing service. Check the returned destination before distributing it.</p>
+        <button class="control" type="button" :disabled="sharing" @click="createDebugShare">{{ sharing ? "Creating…" : "Create debug share" }}</button>
+        <p v-if="shareMessage" class="system-update-message" role="status">{{ shareMessage }}</p>
+        <div v-if="debugShare" class="system-platforms">
+          <p>Redacted: {{ debugShare.redacted == null ? "Unknown" : debugShare.redacted ? "Yes" : "No" }}</p>
+          <p v-if="debugShare.auto_delete_seconds != null">Auto-delete after {{ duration(debugShare.auto_delete_seconds) }}</p>
+          <div v-for="(url,label) in debugShare.urls ?? {}" :key="label" class="system-platform">
+            <span>{{ label }}</span><a v-if="safeHttpUrl(url)" class="system-link" :href="safeHttpUrl(url)!" target="_blank" rel="noopener noreferrer">Open share ↗</a><span v-else class="muted">Invalid or unsupported URL</span>
+          </div>
+          <ul v-if="debugShare.failures?.length"><li v-for="(failure,index) in debugShare.failures" :key="index">{{ failure }}</li></ul>
+        </div>
+      </section>
+
       <section v-if="checkpoints" class="panel system-card">
         <div class="system-card-title"><h2>Checkpoints</h2><span class="muted">{{ checkpoints.sessions?.length ?? 0 }} sessions</span></div>
         <p class="muted">{{ bytes(checkpoints.total_bytes) }} stored across checkpoint files.</p>
