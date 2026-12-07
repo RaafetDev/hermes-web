@@ -1,0 +1,26 @@
+import { HermesHttpClient, type HermesHttpClientOptions } from "../http/httpClient";
+import { normalizeSystemStats, normalizeSystemStatus, normalizeSystemUpdateCheck, type SystemStatsResponse, type SystemStatusResponse, type SystemUpdateCheckResponse } from "@hermes-web/shared/types";
+
+export interface HermesSystemServiceOptions {
+  endpoint: HermesHttpClientOptions["endpoint"];
+  authentication: HermesHttpClientOptions["authentication"];
+  customHeaders?: Readonly<Record<string, string>>;
+  fetcher?: typeof fetch;
+}
+
+/** Read-only System transport. The source declares these endpoints gateway-wide, not profile-scoped. */
+export class HermesSystemService {
+  private readonly client: HermesHttpClient;
+  constructor(options: HermesSystemServiceOptions) { this.client = new HermesHttpClient(options); }
+
+  async getSystemStats(): Promise<SystemStatsResponse> {
+    return normalizeSystemStats(await this.client.request<unknown>("api/system/stats"));
+  }
+  async getStatus(): Promise<SystemStatusResponse> {
+    return normalizeSystemStatus(await this.client.request<unknown>("api/status"));
+  }
+  async checkForUpdate(force = false): Promise<SystemUpdateCheckResponse> {
+    const query = new URLSearchParams({ force: String(force) });
+    return normalizeSystemUpdateCheck(await this.client.request<unknown>(`api/hermes/update/check?${query.toString()}`));
+  }
+}
