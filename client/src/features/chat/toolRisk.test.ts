@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { applyToolOutputRisk } from "./toolRisk";
+import { applyToolOutputRisk, type ToolRiskRow } from "./toolRisk";
 
 describe("applyToolOutputRisk", () => {
   it("prefers the exact stable tool ID over another running tool with the same name", () => {
-    const rows = [
+    const rows: ToolRiskRow[] = [
       { role: "tool", toolName: "read_file", toolId: "tool-a", status: "running" },
       { role: "tool", toolName: "read_file", toolId: "tool-b", status: "running" }
     ];
@@ -21,7 +21,7 @@ describe("applyToolOutputRisk", () => {
   });
 
   it("falls back to the tool name when the stable ID is missing or unmatched", () => {
-    const rows = [
+    const rows: ToolRiskRow[] = [
       { role: "tool", toolName: "shell", toolId: "tool-1", status: "completed" }
     ];
 
@@ -35,7 +35,7 @@ describe("applyToolOutputRisk", () => {
   });
 
   it("prefers a running row over a completed row when only the name is available", () => {
-    const rows = [
+    const rows: ToolRiskRow[] = [
       { role: "tool", toolName: "search", toolId: "old", status: "completed" },
       { role: "tool", toolName: "search", toolId: "new", status: "running" }
     ];
@@ -53,7 +53,7 @@ describe("applyToolOutputRisk", () => {
   });
 
   it("does not modify rows when no matching tool exists", () => {
-    const rows = [{ role: "tool", toolName: "read_file", toolId: "tool-1", status: "completed" }];
+    const rows: ToolRiskRow[] = [{ role: "tool", toolName: "read_file", toolId: "tool-1", status: "completed" }];
 
     expect(applyToolOutputRisk(rows, {
       toolId: "other",
