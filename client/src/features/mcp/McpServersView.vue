@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
-import type { AddMcpServerRequest, McpCatalogEntry, McpServer, McpServerTestResponse } from "@hermes-web/shared/types";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import type { AddMcpServerRequest, McpCatalogEntry, McpOAuthFlowResponse, McpServer, McpServerTestResponse } from "@hermes-web/shared/types";
 import { HermesMcpService } from "../../services/mcp/mcpService";
+import { parseMcpJson } from "./mcpJsonParser";
 
 const props = defineProps<{ service: HermesMcpService }>();
 type Tab = "installed" | "catalog";
@@ -30,6 +31,17 @@ const details = ref<McpServer | null>(null);
 const installing = ref<string | null>(null);
 const installForms = ref<Set<string>>(new Set());
 const catalogEnv = ref<Record<string, Record<string, string>>>({});
+const showImportDialog = ref(false);
+const importJson = ref("");
+const importing = ref(false);
+const editingEnvFor = ref<string | null>(null);
+const envKeyInput = ref("");
+const envValueInput = ref("");
+const envBusy = ref(false);
+const oauthFlow = ref<McpOAuthFlowResponse | null>(null);
+const oauthStarting = ref(false);
+const oauthError = ref("");
+let disposed = false;
 
 const filteredServers = computed(() => servers.value.filter(server => {
   const matchesQuery = !query.value.trim() || [server.name, server.command, server.transport, server.url]
@@ -54,7 +66,12 @@ function toolCount(server: McpServer): number | null {
 function serverState(server: McpServer): string {
   const result = testResults.value[server.name];
   if (testing.value.has(server.name)) return "Testing";
-  if (result) return result.ok ? "Healthy" : "Error";
+  if (result) {
+    if (result.ok) return "Healthy";
+    const reason = (result.error ?? "").toLowerCase();
+    if (reason.includes("oauth") || reason.includes("auth") || reason.includes("token")) return "Needs auth";
+    return "Error";
+  }
   const raw = (server.status || (server.enabled ? "Unknown" : "Disabled")).toLowerCase();
   return raw === "auth_required" ? "Needs auth" : raw.replaceAll("_", " ");
 }
@@ -85,6 +102,144 @@ async function loadCatalog(): Promise<void> {
 }
 watch(tab, value => { if (value === "catalog" && !catalog.value.length && !catalogLoading.value) void loadCatalog(); });
 onMounted(() => { void loadServers(); });
+
+
+async function submitImportJson(): Promise<void> {
+  if (importing.value) return;
+  const requests = parseMcpJson(importJson.value);
+  if (!requests.length) { error.value = "Invalid JSON or no MCP servers found in input."; return; }
+  importing.value = true;
+  error.value = "";
+  const results = await Promise.all(requests.map(async request => {
+    try { await props.service.addServer(request); return { name: request.name, ok: true as const }; }
+    catch (cause) { return { name: request.name, ok: false as const, error: cause instanceof Error ? cause.message : "Unknown error" }; }
+  }));
+  const succeeded = results.filter(result => result.ok).length;
+  const failures = results.filter((result): result is { name: string; ok: false; error: string } => !result.ok);
+  showImportDialog.value = false;
+  importJson.value = "";
+  notice.value = failures.length
+    ? (succeeded ? "Imported " + succeeded + " server(s); " : "Import failed: ") + failures.map(item => item.name + ": " + item.error).join("; ")
+    : "Successfully imported " + succeeded + " server(s).";
+  importing.value = false;
+  if (succeeded) await loadServers();
+}
+
+async function saveEnvVar(serverName: string): Promise<void> {
+  const key = envKeyInput.value.trim();
+  if (!key || envBusy.value) { if (!key) error.value = "Environment key is required."; return; }
+  envBusy.value = true;
+  error.value = "";
+  try {
+    await props.service.updateServerEnv(serverName, key, envValueInput.value.trim());
+    envKeyInput.value = "";
+    envValueInput.value = "";
+    notice.value = "Environment variable '" + key + "' saved.";
+    await loadServers();
+  } catch (cause) { error.value = cause instanceof Error ? cause.message : "Could not update server environment."; }
+  finally { envBusy.value = false; }
+}
+
+async function removeEnvVar(serverName: string, key: string): Promise<void> {
+  if (envBusy.value) return;
+  envBusy.value = true;
+  error.value = "";
+  try {
+    await props.service.updateServerEnv(serverName, key, null);
+    notice.value = "Environment variable '" + key + "' removed.";
+    await loadServers();
+  } catch (cause) { error.value = cause instanceof Error ? cause.message : "Could not remove environment variable."; }
+  finally { envBusy.value = false; }
+}
+
+function safeOAuthUrl(value?: string | null): string | null {
+  if (!value) return null;
+  try { const url = new URL(value); return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : null; }
+  catch { return null; }
+}
+
+async function startOAuth(server: McpServer): Promise<void> {
+  if (isPluginOwned(server) || oauthStarting.value || oauthFlow.value) return;
+  oauthStarting.value = true;
+  oauthError.value = "";
+  const popup = window.open("about:blank", "_blank");
+  try {
+    const flow = await props.service.startOAuthFlow(server.name);
+    const terminal = ["approved", "completed", "error", "cancelled", "expired"].includes(flow.status);
+    if (terminal) {
+      popup?.close();
+      if (flow.status === "approved" || flow.status === "completed") {
+        notice.value = "OAuth authorization successful.";
+        await loadServers();
+      } else oauthError.value = flow.error || "OAuth " + flow.status + ".";
+      return;
+    }
+    const authUrl = safeOAuthUrl(flow.authorizationUrl);
+    if (!flow.flowId || !authUrl) {
+      popup?.close();
+      oauthError.value = "The server did not return a valid OAuth authorization URL.";
+      return;
+    }
+    oauthFlow.value = flow;
+    if (popup) {
+      try { popup.opener = null; popup.location.href = authUrl; }
+      catch { popup.close(); }
+    }
+    void pollOAuth(flow.flowId);
+  } catch (cause) {
+    popup?.close();
+    oauthError.value = cause instanceof Error ? cause.message : "Failed to start OAuth.";
+  } finally { oauthStarting.value = false; }
+}
+
+async function pollOAuth(flowId: string): Promise<void> {
+  let consecutiveFailures = 0;
+  while (!disposed && oauthFlow.value?.flowId === flowId) {
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    if (disposed || oauthFlow.value?.flowId !== flowId) return;
+    try {
+      const flow = await props.service.getOAuthFlowStatus(flowId);
+      consecutiveFailures = 0;
+      oauthFlow.value = flow;
+      if (flow.status === "approved" || flow.status === "completed") {
+        oauthFlow.value = null;
+        notice.value = "OAuth authorization successful.";
+        await loadServers();
+        return;
+      }
+      if (["error", "cancelled", "expired"].includes(flow.status)) {
+        oauthFlow.value = null;
+        oauthError.value = flow.error || "OAuth " + flow.status + ".";
+        return;
+      }
+    } catch {
+      consecutiveFailures++;
+      if (consecutiveFailures >= 10) {
+        oauthFlow.value = null;
+        oauthError.value = "OAuth polling timed out after repeated network failures.";
+        return;
+      }
+    }
+  }
+}
+
+async function cancelOAuth(): Promise<void> {
+  const flowId = oauthFlow.value?.flowId;
+  oauthFlow.value = null;
+  if (!flowId) return;
+  try {
+    await props.service.cancelOAuthFlow(flowId);
+    notice.value = "OAuth authorization cancelled.";
+  } catch (cause) {
+    oauthError.value = cause instanceof Error ? cause.message : "Could not cancel OAuth authorization.";
+  }
+}
+
+onUnmounted(() => {
+  disposed = true;
+  const flowId = oauthFlow.value?.flowId;
+  if (flowId) void props.service.cancelOAuthFlow(flowId).catch(() => undefined);
+});
 
 async function addServer(): Promise<void> {
   if (adding.value) return;
