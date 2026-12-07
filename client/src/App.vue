@@ -214,7 +214,8 @@ function createAuthenticatedServices(endpoint: ServerEndpoint, credential: Authe
 
 async function switchActiveProfile(name: string): Promise<void> {
   const nextProfile = name.trim() || "default";
-  if (!gatewayCredential.value || nextProfile === activeProfileId.value || switchingProfileId.value) return;
+  const credential = gatewayCredential.value;
+  if (!credential || nextProfile === activeProfileId.value || switchingProfileId.value) return;
   const previousProfile = activeProfileId.value;
   switchingProfileId.value = nextProfile;
   activeView.value = "overview";
@@ -225,19 +226,19 @@ async function switchActiveProfile(name: string): Promise<void> {
   lastGatewayEvent.value = "";
   try {
     const endpoint = ServerEndpoint.parseForBuild(serverUrl.value);
-    createAuthenticatedServices(endpoint, gatewayCredential.value);
+    createAuthenticatedServices(endpoint, credential);
     await attachGateway(true);
     authError.value = "";
-    authMessage.value = `Active profile switched to "${nextProfile}". The gateway has reconnected with the new profile scope.`;
+    authMessage.value = `Active profile switched to "${nextProfile}". The WebSocket is open with the new profile scope; waiting for gateway.ready.`;
   } catch (cause) {
     const failure = cause instanceof Error ? cause.message : "Profile switch failed.";
     activeProfileId.value = previousProfile;
     localStorage.setItem("hermes-active-profile", previousProfile);
     try {
       const endpoint = ServerEndpoint.parseForBuild(serverUrl.value);
-      createAuthenticatedServices(endpoint, gatewayCredential.value);
+      createAuthenticatedServices(endpoint, gatewayCredential.value ?? credential);
       await attachGateway(true);
-      authError.value = `Could not switch profile: ${failure}. Restored "${previousProfile}".`;
+      authError.value = `Could not switch profile: ${failure}. The previous profile socket was reopened.`;
     } catch (restoreCause) {
       gatewayStatus.value = "error";
       authError.value = `Profile switch failed: ${failure}. Restoring the previous profile also failed: ${restoreCause instanceof Error ? restoreCause.message : "Gateway reconnect failed"}.`;
