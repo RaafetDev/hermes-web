@@ -1,5 +1,5 @@
 import { HermesHttpClient, type HermesHttpClientOptions } from "../http/httpClient";
-import { normalizeSystemStats, normalizeSystemStatus, normalizeSystemUpdateCheck, normalizeSystemPortal, normalizeSystemCurator, type SystemStatsResponse, type SystemStatusResponse, type SystemUpdateCheckResponse, type SystemPortalResponse, type SystemCuratorResponse } from "@hermes-web/shared/types";
+import { normalizeSystemStats, normalizeSystemStatus, normalizeSystemUpdateCheck, normalizeSystemPortal, normalizeSystemCurator, normalizeGatewayMigrationPlan, normalizeGatewayMigrationStart, type SystemStatsResponse, type SystemStatusResponse, type SystemUpdateCheckResponse, type SystemPortalResponse, type SystemCuratorResponse, type SystemGatewayMigrationPlan, type SystemGatewayMigrationStartResponse } from "@hermes-web/shared/types";
 
 export interface HermesSystemServiceOptions {
   endpoint: HermesHttpClientOptions["endpoint"];
@@ -29,6 +29,12 @@ export class HermesSystemService {
   }
   restartGateway(): Promise<void> {
     return this.client.request("api/gateway/restart", { method: "POST" });
+  }
+  async getGatewayMigrationPlan(): Promise<SystemGatewayMigrationPlan> {
+    return normalizeGatewayMigrationPlan(await this.client.request<unknown>("api/gateway/migrate/plan"));
+  }
+  async startGatewayMigration(): Promise<SystemGatewayMigrationStartResponse> {
+    return normalizeGatewayMigrationStart(await this.client.request<unknown>("api/gateway/migrate", { method: "POST" }));
   }
   async getPortal(): Promise<SystemPortalResponse> {
     return normalizeSystemPortal(await this.client.request<unknown>("api/portal"));
