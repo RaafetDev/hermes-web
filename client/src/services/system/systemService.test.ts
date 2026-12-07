@@ -21,7 +21,7 @@ describe("HermesSystemService", () => {
       return [url.pathname, url.search];
     })).toEqual([
       ["/prefix/api/system/stats", ""],
-      ["/prefix/api/status", ""],
+      ["/prefix/api/status", "?profile=must-not-be-added"],
       ["/prefix/api/hermes/update/check", "?force=false"]
     ]);
   });
