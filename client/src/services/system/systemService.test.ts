@@ -11,6 +11,12 @@ describe("HermesSystemService", () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(json({ os: "Linux", cpu_percent: 12.5 }))
       .mockResolvedValueOnce(json({ gateway_running: true }))
+      .mockResolvedValueOnce(json({ ok: true, name: "hermes-doctor", pid: 100 }))
+      .mockResolvedValueOnce(json({ ok: true, name: "security-audit" }))
+      .mockResolvedValueOnce(json({ ok: true, name: "prompt-size" }))
+      .mockResolvedValueOnce(json({ ok: true, name: "hermes-dump" }))
+      .mockResolvedValueOnce(json({ ok: true, name: "config-migrate" }))
+      .mockResolvedValueOnce(json({ ok: true, name: "skills-hub-update" }))
       .mockResolvedValueOnce(json({ providers: [{ provider: "openrouter", entries: [{ index: 1, label: "Primary", token_preview: "sk-…", last_status: "ok" }] }] }))
       .mockResolvedValueOnce(json({ ok: true, name: "credential-add" }))
       .mockResolvedValueOnce(json({ ok: true, name: "credential-remove" }))
@@ -28,6 +34,12 @@ describe("HermesSystemService", () => {
     const service = new HermesSystemService({ endpoint, authentication: { mode: "cookie" }, profile: "work", fetcher });
     await service.getSystemStats();
     await service.getStatus();
+    await service.runDoctor();
+    await service.runSecurityAudit();
+    await service.runPromptSize();
+    await service.runDump();
+    await service.runConfigMigrate();
+    await service.runUpdateSkills();
     await service.getCredentialPool();
     await service.addCredentialPoolEntry({ provider: "openrouter", api_key: "secret", label: "Primary" });
     await service.removeCredentialPoolEntry("openrouter", 1);
@@ -48,6 +60,12 @@ describe("HermesSystemService", () => {
     })).toEqual([
       ["/prefix/api/system/stats", "", "GET", null],
       ["/prefix/api/status", "?profile=work", "GET", null],
+      ["/prefix/api/ops/doctor", "?profile=work", "POST", null],
+      ["/prefix/api/ops/security-audit", "?profile=work", "POST", null],
+      ["/prefix/api/ops/prompt-size", "?profile=work", "POST", null],
+      ["/prefix/api/ops/dump", "?profile=work", "POST", null],
+      ["/prefix/api/ops/config-migrate", "?profile=work", "POST", null],
+      ["/prefix/api/skills/hub/update", "?profile=work", "POST", null],
       ["/prefix/api/credentials/pool", "?profile=work", "GET", null],
       ["/prefix/api/credentials/pool", "?profile=work", "POST", { provider: "openrouter", api_key: "secret", label: "Primary" }],
       ["/prefix/api/credentials/pool/openrouter/1", "?profile=work", "DELETE", null],
