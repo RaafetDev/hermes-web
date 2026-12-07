@@ -1,0 +1,49 @@
+import { describe, expect, it } from "vitest";
+import { classifySlashCommand } from "./slashCommands";
+
+describe("Android-compatible slash command routing", () => {
+  it("leaves ordinary prompts untouched", () => {
+    expect(classifySlashCommand("hello Hermes")).toEqual({ kind: "not-command" });
+  });
+
+  it("routes local session and turn commands case-insensitively", () => {
+    expect(classifySlashCommand("/INTERRUPT")).toEqual({ kind: "interrupt" });
+    expect(classifySlashCommand("/STOP")).toEqual({ kind: "stop" });
+    expect(classifySlashCommand("/New")).toEqual({ kind: "new-session" });
+    expect(classifySlashCommand("/history")).toEqual({ kind: "open-history" });
+    expect(classifySlashCommand("/resume")).toEqual({ kind: "open-history" });
+  });
+
+  it("strips queue prefixes and preserves bare-command usage text", () => {
+    expect(classifySlashCommand("/queue do the work")).toEqual({ kind: "queue", text: "do the work" });
+    expect(classifySlashCommand("/q hello")).toEqual({ kind: "queue", text: "hello" });
+    expect(classifySlashCommand("/queue")).toEqual({ kind: "queue", text: "/queue" });
+  });
+
+  it("recognizes queue management verbs using the upstream disambiguation rules", () => {
+    expect(classifySlashCommand("/queue list")).toEqual({ kind: "queue-management", verb: "list" });
+    expect(classifySlashCommand("/q CLEAR")).toEqual({ kind: "queue-management", verb: "clear" });
+    expect(classifySlashCommand("/queue rm 2")).toEqual({ kind: "queue-management", verb: "rm" });
+    expect(classifySlashCommand("/queue move 1 3")).toEqual({ kind: "queue-management", verb: "move" });
+    expect(classifySlashCommand("/queue edit")).toEqual({ kind: "queue-management", verb: "edit" });
+    expect(classifySlashCommand("/queue list files")).toEqual({ kind: "queue", text: "list files" });
+    expect(classifySlashCommand("/queue remove the dead code")).toEqual({
+      kind: "queue", text: "remove the dead code"
+    });
+  });
+
+  it("does not misroute Android commands that require dedicated RPC or REST handlers", () => {
+    for (const command of ["/fork", "/branch", "/model", "/reasoning high", "/update", "/btw context", "/undo 2", "/compress", "/compact"]) {
+      expect(classifySlashCommand(command)).toMatchObject({ kind: "unsupported-special" });
+    }
+  });
+
+  it("forwards only generic commands to slash.exec/command.dispatch", () => {
+    expect(classifySlashCommand("/Help now")).toEqual({
+      kind: "dispatch", command: "Help now", name: "help", argument: "now"
+    });
+    expect(classifySlashCommand("/status")).toEqual({
+      kind: "dispatch", command: "status", name: "status", argument: ""
+    });
+  });
+});
