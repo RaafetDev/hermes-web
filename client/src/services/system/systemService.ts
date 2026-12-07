@@ -21,6 +21,15 @@ export class HermesSystemService {
   async getStatus(): Promise<SystemStatusResponse> {
     return normalizeSystemStatus(await this.client.request<unknown>("api/status"));
   }
+  startGateway(): Promise<void> {
+    return this.client.request("api/gateway/start", { method: "POST" });
+  }
+  stopGateway(): Promise<void> {
+    return this.client.request("api/gateway/stop", { method: "POST" });
+  }
+  restartGateway(): Promise<void> {
+    return this.client.request("api/gateway/restart", { method: "POST" });
+  }
   async getPortal(): Promise<SystemPortalResponse> {
     return normalizeSystemPortal(await this.client.request<unknown>("api/portal"));
   }
