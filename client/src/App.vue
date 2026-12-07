@@ -325,6 +325,7 @@ onUnmounted(() => {
       <header class="topbar">
         <div class="topbar-title">{{ activeView === "overview" ? "Overview" : activeView === "sessions" ? "Session history" : activeView === "cron" ? "Cron jobs" : activeView === "webhooks" ? "Webhooks" : "Profiles" }}</div>
         <div class="control-row">
+          <span v-if="profileService" class="muted">Profile: {{ activeProfileId }}</span>
           <span class="muted"><span class="status-dot" :class="{ 'status-success': gatewayStatus === 'ready' }"></span>{{ connectionLabel }}</span>
         </div>
       </header>
