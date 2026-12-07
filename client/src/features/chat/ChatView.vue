@@ -28,6 +28,7 @@ const transcriptLoading = ref(false);
 const sessionsLoading = ref(false);
 const resuming = ref(false);
 const sending = ref(false);
+const serverRunning = ref(false);
 const draft = ref("");
 const error = ref("");
 const notice = ref("");
@@ -68,6 +69,7 @@ const canSend = computed(() =>
   props.gateway.status === "ready" &&
   !sending.value &&
   !resuming.value &&
+  !serverRunning.value &&
   draft.value.trim().length > 0
 );
 
@@ -155,6 +157,7 @@ async function resumeSession(): Promise<void> {
   error.value = "";
   notice.value = "";
   runtimeSessionId.value = "";
+  serverRunning.value = false;
   transcript.value = [];
   clearLiveTurn();
 
@@ -175,6 +178,7 @@ async function resumeSession(): Promise<void> {
     }
 
     runtimeSessionId.value = runtimeId;
+    serverRunning.value = result.running === true;
     notice.value = result.running === true
       ? "Session resumed. The gateway reports an active turn."
       : "Session resumed. You can send a prompt.";
@@ -228,6 +232,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       streamingText.value = "";
       reasoningText.value = "";
       thinkingText.value = "";
+      serverRunning.value = true;
       notice.value = "Assistant is responding…";
       break;
     }
@@ -334,6 +339,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       streamingText.value = "";
       reasoningText.value = "";
       thinkingText.value = "";
+      serverRunning.value = false;
       notice.value = "Response completed. Refreshing the server transcript…";
       void refreshTranscript();
       break;
@@ -341,6 +347,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
 
     case "message.done":
       if (streamingText.value || reasoningText.value) sealCurrentSegment();
+      serverRunning.value = false;
       notice.value = "Response finished. Refreshing the server transcript…";
       void refreshTranscript();
       break;
@@ -468,7 +475,7 @@ onUnmounted(() => {
       />
       <div class="chat-composer-footer">
         <span class="muted">
-          {{ runtimeSessionId ? "Connected to runtime session" : "Resume a session to enable chat" }}
+          {{ serverRunning ? "Assistant turn is active; wait for completion" : runtimeSessionId ? "Connected to runtime session" : "Resume a session to enable chat" }}
         </span>
         <button class="primary-button" type="submit" :disabled="!canSend">
           {{ sending ? "Sending…" : "Send" }}
