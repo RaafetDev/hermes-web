@@ -60,24 +60,20 @@ export class HermesHttpClient {
     this.fetcher = options.fetcher ?? fetch;
   }
 
-  async request<T>(
-    path: string,
-    init: RequestInit = {}
-  ): Promise<T> {
+  async requestRaw(path: string, init: RequestInit = {}): Promise<Response> {
     const url = applyProfileScope(
       this.options.endpoint.resolve(path),
       this.options.endpoint,
       this.options.profile
     );
     const headers = new Headers(init.headers);
-    headers.set("Accept", "application/json");
+    if (!headers.has("Accept")) headers.set("Accept", "*/*");
 
     if (this.options.authentication.mode === "token") {
       const token = this.options.authentication.accessToken;
       if (!token) throw new TypeError("Bearer token is required in token authentication mode");
       headers.set("Authorization", `Bearer ${token}`);
     } else {
-      // Upstream explicitly avoids Authorization in cookie-gated mode.
       headers.delete("Authorization");
     }
 
@@ -90,18 +86,8 @@ export class HermesHttpClient {
       headers,
       credentials: "include"
     });
-
-    if (response.status === 204) return undefined as T;
-
-    const contentType = response.headers.get("content-type") ?? "";
-    let body: unknown;
-    if (contentType.includes("application/json")) {
-      body = await response.json().catch(() => undefined);
-    } else {
-      body = await response.text().catch(() => "");
-    }
-
     if (!response.ok) {
+      const body = await response.text().catch(() => "");
       throw new HermesApiError(
         `Hermes dashboard request failed with HTTP ${response.status}`,
         response.status,
@@ -109,7 +95,19 @@ export class HermesHttpClient {
         body
       );
     }
+    return response;
+  }
 
-    return body as T;
+  async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+    const headers = new Headers(init.headers);
+    headers.set("Accept", "application/json");
+    const response = await this.requestRaw(path, { ...init, headers });
+    if (response.status === 204) return undefined as T;
+
+    const contentType = response.headers.get("content-type") ?? "";
+    if (contentType.includes("application/json")) {
+      return await response.json().catch(() => undefined) as T;
+    }
+    return await response.text().catch(() => "") as T;
   }
 }
