@@ -333,7 +333,7 @@ onMounted(() => { void load(); });
 .memory-provider-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .memory-badge { display: inline-flex; flex: 0 0 auto; padding: 4px 9px; border-radius: 999px; background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface-variant); font-size: 11px; text-transform: capitalize; }
 .memory-badge[data-tone="success"] { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
-.memory-badge[data-tone="warning"] { background: var(--md-sys-color-tertiary-container); color: var(--md-sys-color-on-tertiary-container); }
+.memory-badge[data-tone="warning"] { background: var(--md-sys-color-surface-container-high); color: var(--hermes-status-warning); }
 .memory-badge[data-tone="error"] { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
 .memory-badge[data-tone="info"] { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
 .memory-stats { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
