@@ -350,6 +350,7 @@ onUnmounted(() => { generation++; });
         <div class="models-provider-body">
           <p v-if="provider.warning" class="models-warning">{{ provider.warning }}</p>
           <p v-if="provider.auth_type" class="muted">Authentication: {{ provider.auth_type }}</p>
+          <p v-if="provider.limit?.resets_at" class="muted">Provider limit: {{ resetLabel(provider.limit.resets_at) }}</p>
           <div v-for="window in provider.usage?.windows ?? []" :key="window.label ?? window.scope ?? 'usage'" class="models-usage">
             <span>{{ window.label ?? window.scope ?? "Usage" }}</span><strong v-if="window.used_percent != null">{{ Math.trunc(window.used_percent) }}%</strong><span v-if="window.resets_at" class="muted">{{ resetLabel(window.resets_at) }}</span>
           </div>
@@ -362,7 +363,10 @@ onUnmounted(() => { generation++; });
                 <span v-if="modelCapabilities(provider, model)?.supports_reasoning ?? modelCapabilities(provider, model)?.reasoning">Reasoning</span>
                 <span v-if="modelCapabilities(provider, model)?.fast">Fast</span>
                 <span v-if="modelCapabilities(provider, model)?.daybreak">Daybreak eligible</span>
+                <span v-if="modelCapabilities(provider, model)?.can_disable_reasoning">Reasoning configurable</span>
+                <span v-if="modelCapabilities(provider, model)?.model_family">Family {{ modelCapabilities(provider, model)?.model_family }}</span>
                 <span v-if="modelCapabilities(provider, model)?.context_window">Context {{ contextLabel(modelCapabilities(provider, model)?.context_window) }}</span>
+                <span v-if="modelCapabilities(provider, model)?.max_output_tokens">Max output {{ contextLabel(modelCapabilities(provider, model)?.max_output_tokens) }}</span>
               </p>
             </div>
             <span v-if="activeProfile?.provider?.toLowerCase() === provider.slug.toLowerCase() && activeProfile?.model === model" class="models-badge is-primary">Profile default</span>
