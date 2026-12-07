@@ -122,3 +122,23 @@ export function normalizeGatewayMigrationPlan(value: unknown): SystemGatewayMigr
 export function normalizeGatewayMigrationStart(value: unknown): SystemGatewayMigrationStartResponse {
   const r=rec(value);return {ok:bool(r.ok)??false,pid:num(r.pid),name:str(r.name)};
 }
+
+export interface SystemCredentialPoolEntry {
+  index: number | null; label: string | null; token_preview: string | null;
+  auth_type: string | null; last_status: string | null;
+}
+export interface SystemCredentialPoolProvider { provider: string | null; entries: SystemCredentialPoolEntry[] | null }
+export interface SystemCredentialPoolResponse { providers: SystemCredentialPoolProvider[] | null }
+export interface SystemCredentialPoolAddRequest { provider: string; api_key: string; label: string | null }
+export interface SystemActionResponse { ok: boolean | null; name: string | null; pid: number | null; error: string | null; message: string | null }
+export function normalizeCredentialPool(value: unknown): SystemCredentialPoolResponse {
+  const r=rec(value);
+  return {providers:Array.isArray(r.providers)?r.providers.map(item=>{const p=rec(item);return {
+    provider:str(p.provider),entries:Array.isArray(p.entries)?p.entries.map(entry=>{const e=rec(entry);return {
+      index:num(e.index),label:str(e.label),token_preview:str(e.token_preview),auth_type:str(e.auth_type),last_status:str(e.last_status)
+    }}):null
+  }}):null};
+}
+export function normalizeSystemAction(value: unknown): SystemActionResponse {
+  const r=rec(value);return {ok:bool(r.ok),name:str(r.name),pid:num(r.pid),error:str(r.error),message:str(r.message)};
+}
