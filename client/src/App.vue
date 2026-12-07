@@ -198,6 +198,7 @@ async function validateCredentials(): Promise<void> {
   closeGatewaySocket();
   sessionService.value = null;
   cronService.value = null;
+  webhookService.value = null;
   activeView.value = "overview";
   authState.value = "connecting";
   authError.value = "";
