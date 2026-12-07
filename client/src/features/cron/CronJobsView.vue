@@ -9,6 +9,7 @@ import {
   type CronJob
 } from "@hermes-web/shared/types";
 import { HermesCronService } from "../../services/cron/cronService";
+import CronJobEditor from "./CronJobEditor.vue";
 
 const props = defineProps<{ service: HermesCronService }>();
 const jobs = ref<CronJob[]>([]);
@@ -17,7 +18,27 @@ const error = ref("");
 const notice = ref("");
 const busyIds = ref<Set<string>>(new Set());
 const selected = ref<CronJob | null>(null);
+const editorOpen = ref(false);
+const editorIsNew = ref(true);
+const editorJobId = ref<string | null>(null);
 const hasJobs = computed(() => jobs.value.length > 0);
+
+function openNewEditor(): void {
+  editorIsNew.value = true;
+  editorJobId.value = null;
+  editorOpen.value = true;
+}
+
+function openEditEditor(id: string): void {
+  editorIsNew.value = false;
+  editorJobId.value = id;
+  editorOpen.value = true;
+}
+
+async function onEditorSaved(): Promise<void> {
+  editorOpen.value = false;
+  await load();
+}
 
 function isBusy(id: string): boolean { return busyIds.value.has(id); }
 function setBusy(id: string, busy: boolean): void {
@@ -85,7 +106,10 @@ onMounted(() => void load());
         <h1>Cron jobs</h1>
         <p class="muted">Scheduled tasks configured in Hermes. Actions are sent to the connected dashboard.</p>
       </div>
-      <button class="control" type="button" :disabled="loading" @click="load">{{ loading ? "Refreshing…" : "Refresh" }}</button>
+      <div class="cron-heading-actions">
+        <button class="control" type="button" :disabled="loading" @click="load">{{ loading ? "Refreshing…" : "Refresh" }}</button>
+        <button class="primary-button" type="button" @click="openNewEditor">New job</button>
+      </div>
     </header>
 
     <p v-if="error" class="cron-error" role="alert">{{ error }}</p>
@@ -110,6 +134,7 @@ onMounted(() => void load());
           <span v-if="cronJobNextRunTime(job)" class="muted cron-next">Next: {{ cronJobNextRunTime(job) }}</span>
         </button>
         <div class="cron-actions">
+          <button class="control" type="button" :disabled="isBusy(job.id)" @click="openEditEditor(job.id)">Edit</button>
           <button v-if="cronJobDisplayState(job.state) === 'active'" class="control" type="button" :disabled="isBusy(job.id)" @click="runAction(job.id, 'pause')">Pause</button>
           <button v-else-if="cronJobDisplayState(job.state) === 'paused' || cronJobDisplayState(job.state) === 'error'" class="control" type="button" :disabled="isBusy(job.id)" @click="runAction(job.id, 'resume')">Resume</button>
           <button class="control" type="button" :disabled="isBusy(job.id)" @click="runAction(job.id, 'trigger')">Run now</button>
@@ -141,6 +166,15 @@ onMounted(() => void load());
       </div>
       </section>
     </div>
+
+    <CronJobEditor
+      v-if="editorOpen"
+      :service="service"
+      :is-new="editorIsNew"
+      :job-id="editorJobId"
+      @close="editorOpen = false"
+      @saved="onEditorSaved"
+    />
   </section>
 </template>
 
@@ -149,6 +183,7 @@ onMounted(() => void load());
 .cron-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .cron-heading h1 { margin: 0 0 6px; }
 .cron-heading p { margin: 0; }
+.cron-heading-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .cron-list { display: grid; gap: 12px; }
 .cron-card { display: grid; gap: 12px; }
 .cron-card-main { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px 12px; width: 100%; padding: 0; border: 0; background: transparent; text-align: start; cursor: pointer; }
