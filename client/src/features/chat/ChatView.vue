@@ -105,6 +105,73 @@ const canQueue = computed(() =>
   draft.value.trim().length > 0
 );
 
+function refreshPendingSends(): void {
+  if (!outboxReady.value) return;
+  pendingSends.value = sendStore.all().filter((row) =>
+    row.scope === props.scope &&
+    (!selectedSessionId.value || row.sessionId === selectedSessionId.value)
+  );
+}
+
+async function initializeOutbox(): Promise<boolean> {
+  if (outboxReady.value) return true;
+  if (outboxInitPromise) return outboxInitPromise;
+
+  outboxInitPromise = (async () => {
+    try {
+      await sendStore.initialize();
+      outboxReady.value = true;
+      refreshPendingSends();
+      if (!outboxDurable) {
+        notice.value = "IndexedDB is unavailable; pending sends are kept only for this tab.";
+      }
+      if (selectedSessionId.value && transcript.value.length) {
+        await reconcilePendingSends(transcript.value, selectedSessionId.value);
+      }
+      return true;
+    } catch (cause) {
+      error.value = cause instanceof Error
+        ? `Could not initialize the local send outbox: ${cause.message}`
+        : "Could not initialize the local send outbox.";
+      return false;
+    }
+  })();
+
+  return outboxInitPromise;
+}
+
+function submissionIdFromMessage(message: SessionMessage): string | null {
+  const metadata = message.display_metadata;
+  if (typeof metadata !== "object" || metadata === null || Array.isArray(metadata)) return null;
+  const value = (metadata as Record<string, unknown>).submission_id;
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+async function reconcilePendingSends(messages: readonly SessionMessage[], sessionId: string): Promise<void> {
+  if (!outboxReady.value) return;
+  const userMessages = messages.filter((message) => message.role?.toLowerCase() === "user");
+  const rowIds = new Set(userMessages.flatMap((message) =>
+    typeof message.id === "number" && Number.isSafeInteger(message.id) && message.id > 0
+      ? [message.id]
+      : []
+  ));
+  const submissionIds = new Set(userMessages.flatMap((message) => {
+    const submissionId = submissionIdFromMessage(message);
+    return submissionId ? [submissionId] : [];
+  }));
+  const scoped = sendStore.all().filter((row) =>
+    row.scope === props.scope && row.sessionId === sessionId
+  );
+  const confirmed = new Set([
+    ...pendingSendIdsConfirmedByRowIds(rowIds, scoped),
+    ...pendingSendIdsConfirmedBySubmissionIds(submissionIds, scoped)
+  ]);
+
+  // Persist each removal sequentially; every store write replaces the full receipt snapshot.
+  for (const id of confirmed) await sendStore.remove(id);
+  refreshPendingSends();
+}
+
 function nextLiveId(): string {
   liveRowCounter += 1;
   return `live-${liveRowCounter}`;
