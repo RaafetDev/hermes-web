@@ -140,3 +140,11 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `ui/billing/BillingPlanFormat.kt` | `shared/src/types/billing.ts` | IMPLEMENTED; helper tests | Opaque tier ID paid-plan detection, catalog price fallback and localized ISO cycle-end date |
 | `data/model/BillingModels.kt` | `shared/src/types/billing.ts` | IMPLEMENTED; DTO normalization tests | Subscription state, current plan, tiers, usage bars and mutation result shapes |
 | `data/ws/BillingRepository.kt`, `data/ws/contract/BillingVault.kt`, `data/ws/WsMethods.kt` | `client/src/services/billing/billingService.ts`, `shared/src/gateway/methods.ts` | IMPLEMENTED; RPC contract tests | Exact `subscription.state`, `usage.bars`, `subscription.preview`, `subscription.change`, `subscription.resume`, `subscription.upgrade`; legacy `credits.view` is excluded |
+## OAuth providers module mapping
+
+| Upstream source | Web equivalent | Port status | Notes |
+|---|---|---|---|
+| `ui/providers/ProvidersScreen.kt` | `client/src/features/providers/ProvidersView.vue` | IMPLEMENTATION_IN_PROGRESS | Connected/not-connected/external provider cards, PKCE dialog, device-code dialog, CLI instructions and disconnect; visual regression pending |
+| `ui/providers/ProvidersViewModel.kt` | `client/src/features/providers/ProvidersView.vue`, `client/src/services/providers/providersService.ts` | PARTIAL | SWR catalog, flow phase state, PKCE submit, device polling, cancellation and success refresh |
+| `data/model/OAuthProvider.kt` | `shared/src/types/oauthProviders.ts` | IMPLEMENTED; normalization tests | Includes lenient number/string timestamp decoding and defaults for missing status fields |
+| OAuth endpoints in `data/remote/HermesApiService.kt` | `client/src/services/providers/providersService.ts` | IMPLEMENTED; REST contract tests | GET catalog; DELETE disconnect; POST start/submit; GET poll; DELETE session cancel; all routes profile-scoped by exact REST allowlist |
