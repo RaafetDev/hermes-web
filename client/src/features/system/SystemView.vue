@@ -183,7 +183,8 @@ async function trackBackgroundAction(
   label: string,
   start: () => Promise<{ ok?: boolean | null; name?: string | null; message?: string | null }>,
   afterFinish?: () => Promise<void>,
-  rejectIfNotOk = false
+  rejectIfNotOk = false,
+  onAccepted?: () => void
 ): Promise<void> {
   if (action.value) return;
   action.value = label;
@@ -193,6 +194,7 @@ async function trackBackgroundAction(
   try {
     const started = await start();
     if (rejectIfNotOk && started.ok !== true) throw new Error(started.message || `${label} was rejected by the server.`);
+    onAccepted?.();
     if (!started.name) throw new Error(`${label} started but the server did not return an action name.`);
     notice.value = `${label} started; tracking server progress.`;
     let consecutiveFailures = 0;
@@ -325,9 +327,8 @@ function startRestore(): void {
   if (!file) return;
   restoreConfirmation.value = false;
   void trackBackgroundAction("Backup restore", () => props.service.importBackup(file, false), async () => {
-    selectedRestoreFile.value = null;
     await load();
-  }, true);
+  }, true, () => { selectedRestoreFile.value = null; });
 }
 
 async function createDebugShare(): Promise<void> {
