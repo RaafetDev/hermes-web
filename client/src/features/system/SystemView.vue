@@ -580,7 +580,7 @@ onUnmounted(() => { generation++; dismissActionProgress(); });
           <p>Redacted: {{ debugShare.redacted == null ? "Unknown" : debugShare.redacted ? "Yes" : "No" }}</p>
           <p v-if="debugShare.auto_delete_seconds != null">Auto-delete after {{ duration(debugShare.auto_delete_seconds) }}</p>
           <div v-for="(url,label) in debugShare.urls ?? {}" :key="label" class="system-platform">
-            <span>{{ label }}</span><a v-if="safeHttpUrl(url)" class="system-link" :href="safeHttpUrl(url)!" target="_blank" rel="noopener noreferrer">Open share ↗</a><span v-else class="muted">Invalid or unsupported URL</span>
+            <span>{{ label }}</span><a v-if="safeHttpUrl(url)" class="system-link" :href="safeHttpUrl(url) ?? ''" target="_blank" rel="noopener noreferrer">Open share ↗</a><span v-else class="muted">Invalid or unsupported URL</span>
           </div>
           <ul v-if="debugShare.failures?.length"><li v-for="(failure,index) in debugShare.failures" :key="index">{{ failure }}</li></ul>
         </div>
@@ -656,7 +656,7 @@ onUnmounted(() => { generation++; dismissActionProgress(); });
           <h3>Feature routing</h3>
           <div v-for="(feature, index) in portal.features" :key="index" class="system-platform"><span>{{ feature.label ?? "Feature" }}</span><span class="muted">{{ feature.state ?? "—" }}</span></div>
         </div>
-        <a v-if="safeHttpUrl(portal.subscription_url)" class="system-link" :href="safeHttpUrl(portal.subscription_url)!" target="_blank" rel="noopener noreferrer">Manage subscription ↗</a>
+        <a v-if="safeHttpUrl(portal.subscription_url)" class="system-link" :href="safeHttpUrl(portal.subscription_url) ?? ''" target="_blank" rel="noopener noreferrer">Manage subscription ↗</a>
       </section>
 
       <section v-if="curator" class="panel system-card">
