@@ -473,10 +473,10 @@ onUnmounted(() => {
         <dl class="skill-detail-list">
           <div v-if="selectedSkill.category"><dt>Category</dt><dd>{{ selectedSkill.category }}</dd></div>
           <div v-if="selectedSkill.source"><dt>Source</dt><dd>{{ selectedSkill.source }}</dd></div>
-          <div><dt>Lock status</dt><dd :class="selectedSkill.locked ? 'danger-text' : 'muted'">{{ selectedSkill.locked ? "Locked" : "Unlocked" }}</dd></div>
+          <div><dt>Lock status</dt><dd :class="selectedSkill.locked ? 'danger-text' : 'muted'">{{ selectedSkill.locked ? "Locked against agent edits" : "Unlocked" }}</dd></div>
           <div v-if="selectedSkill.description"><dt>Description</dt><dd>{{ selectedSkill.description }}</dd></div>
         </dl>
-        <div class="skill-lock-row"><div><strong>Lock skill</strong><p class="muted">Prevent changes to this skill through the managed skill controls.</p></div><input type="checkbox" :checked="selectedSkill.locked === true" :disabled="lockingSkillName === selectedSkill.name" @change="onLockChange"></div>
+        <div class="skill-lock-row"><div><strong>Lock skill against agent edits</strong><p class="muted">Prevents the agent from modifying or deleting this skill. Your own edits remain allowed.</p></div><input type="checkbox" :checked="selectedSkill.locked === true" :disabled="lockingSkillName === selectedSkill.name" @change="onLockChange"></div>
         <p v-if="lockingSkillName === selectedSkill.name" class="muted">Saving lock state…</p>
       </section>
     </div>
