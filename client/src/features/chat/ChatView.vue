@@ -86,7 +86,10 @@ const selectedSession = computed(() =>
   sessions.value.find((session) => session.id === selectedSessionId.value) ?? null
 );
 const hasUncertainReceipt = computed(() =>
-  pendingSends.value.some((receipt) => receipt.state === "UNKNOWN")
+  pendingSends.value.some((receipt) => receipt.state === "UNKNOWN" && !receipt.userOrderingReleased)
+);
+const hasPendingSubmission = computed(() =>
+  pendingSends.value.some((receipt) => receipt.state === "SENDING")
 );
 const canSend = computed(() =>
   Boolean(runtimeSessionId.value) &&
@@ -115,6 +118,69 @@ function refreshPendingSends(): void {
     row.scope === props.scope &&
     (!selectedSessionId.value || row.sessionId === selectedSessionId.value)
   );
+}
+
+/** Acknowledge uncertainty without claiming delivery or deleting the receipt. */
+async function acknowledgePendingSend(id: string): Promise<void> {
+  const snapshot = sendStore.all().find((row) => row.id === id);
+  if (
+    !snapshot ||
+    snapshot.state !== "UNKNOWN" ||
+    snapshot.userOrderingReleased ||
+    snapshot.scope !== props.scope ||
+    snapshot.sessionId !== selectedSessionId.value ||
+    !runtimeSessionId.value ||
+    props.gateway.status !== "ready" ||
+    serverRunning.value ||
+    sending.value ||
+    hasPendingSubmission.value
+  ) return;
+
+  if (!window.confirm(
+    "Delivery could not be confirmed. Continuing does not prove the message was delivered and may allow a later prompt to be sent. Continue?"
+  )) return;
+
+  await sendStore.update(id, (row) => ({ ...row, userOrderingReleased: true }));
+  refreshPendingSends();
+  notice.value = "Uncertain delivery acknowledged. The receipt remains until an exact server match or manual removal.";
+}
+
+/** Remove only the exact acknowledged UNKNOWN receipt; never delete a transcript row. */
+async function removeAcknowledgedPendingSend(snapshot: PendingSend): Promise<void> {
+  if (
+    snapshot.state !== "UNKNOWN" ||
+    !snapshot.userOrderingReleased ||
+    snapshot.scope !== props.scope ||
+    snapshot.sessionId !== selectedSessionId.value
+  ) return;
+
+  if (!window.confirm(
+    "Remove this local delivery receipt? This does not delete any message on the Hermes server and does not confirm whether it was delivered."
+  )) return;
+
+  const removed = await sendStore.dismissReleasedUnknown(snapshot);
+  refreshPendingSends();
+  if (!removed) {
+    error.value = "The receipt changed before it could be removed. Refresh the transcript and try again.";
+    return;
+  }
+  notice.value = "Local receipt removed. Server-side conversation history was not changed.";
+}
+
+/** Discard only known-unsent/non-uncertain local receipts. */
+async function discardPendingSend(id: string): Promise<void> {
+  const snapshot = sendStore.all().find((row) => row.id === id);
+  if (
+    !snapshot ||
+    snapshot.state === "SENDING" ||
+    snapshot.state === "UNKNOWN" ||
+    snapshot.scope !== props.scope ||
+    snapshot.sessionId !== selectedSessionId.value
+  ) return;
+
+  if (!window.confirm("Discard this pending local send receipt?")) return;
+  await sendStore.remove(id);
+  refreshPendingSends();
 }
 
 async function initializeOutbox(): Promise<boolean> {
@@ -722,14 +788,50 @@ onUnmounted(() => {
         </div>
         <p>{{ receipt.text }}</p>
         <small v-if="receipt.state === 'UNKNOWN'">
-          Delivery is uncertain. Hermes Web will not retry this automatically.
+          Delivery is uncertain. No automatic retry is allowed.
+          <template v-if="receipt.userOrderingReleased">
+            You acknowledged the uncertainty; this is not proof of delivery.
+          </template>
         </small>
         <small v-else-if="receipt.state === 'ACCEPTED'">
           Gateway accepted this prompt; waiting for an exact REST row receipt.
         </small>
         <small v-else-if="receipt.state === 'REJECTED'">
-          This prompt needs manual recovery. No automatic retry was attempted.
+          The gateway rejected this prompt or its previous attachment requires recovery.
         </small>
+        <small v-else-if="receipt.state === 'SENDING'">
+          Submission is in progress. A reload will conservatively recover it as UNKNOWN.
+        </small>
+        <small v-else>
+          This send is waiting for an explicit queue/recovery workflow. It will not be sent automatically by this web port.
+        </small>
+        <div class="chat-outbox-actions">
+          <button
+            v-if="receipt.state === 'UNKNOWN' && !receipt.userOrderingReleased"
+            class="control"
+            type="button"
+            :disabled="!runtimeSessionId || gateway.status !== 'ready' || serverRunning || sending || hasPendingSubmission"
+            @click="acknowledgePendingSend(receipt.id)"
+          >
+            Continue despite uncertainty
+          </button>
+          <button
+            v-else-if="receipt.state === 'UNKNOWN' && receipt.userOrderingReleased"
+            class="control"
+            type="button"
+            @click="removeAcknowledgedPendingSend(receipt)"
+          >
+            Remove local receipt
+          </button>
+          <button
+            v-else-if="receipt.state !== 'SENDING' && receipt.state !== 'UNKNOWN'"
+            class="control"
+            type="button"
+            @click="discardPendingSend(receipt.id)"
+          >
+            Discard receipt
+          </button>
+        </div>
       </article>
     </section>
 
@@ -839,6 +941,7 @@ onUnmounted(() => {
 .chat-outbox-row { padding: 10px; border-radius: var(--hermes-shape-medium); background: var(--md-sys-color-surface-container-low); }
 .chat-outbox-row p { margin: 7px 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
 .chat-outbox-row small { color: var(--md-sys-color-on-surface-variant); }
+.chat-outbox-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .chat-message-list { display: grid; gap: 10px; max-height: 60vh; overflow: auto; }
 .chat-placeholder { padding: 44px 14px; text-align: center; color: var(--md-sys-color-on-surface-variant); }
 .chat-placeholder h2 { margin: 0 0 8px; }
