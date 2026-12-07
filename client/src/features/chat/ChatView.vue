@@ -257,87 +257,111 @@ async function drainPendingQueue(): Promise<void> {
     sending.value
   ) return;
 
-  const rows = sendStore.all().filter((row) =>
-    row.scope === props.scope && row.sessionId === selectedSessionId.value
-  );
-  if (rows.some((row) => row.state === "SENDING")) return;
-  const next = rows.find((row) => row.state === "QUEUED");
-  if (!next) return;
-
+  const storedSessionId = selectedSessionId.value;
+  const runtimeId = runtimeSessionId.value;
   sending.value = true;
   error.value = "";
   notice.value = "";
-  let rpcStarted = false;
 
   try {
-    await sendStore.update(next.id, (row) => ({
-      ...row,
-      state: "SENDING",
-      mode: "QUEUE",
-      attempts: row.attempts + 1,
-      userOrderingReleased: false
-    }));
-    refreshPendingSends();
+    // QUEUED rows exist only after an explicit user recovery action in this web port.
+    // Once that action promotes a row, preserve FIFO order and drain one RPC at a time.
+    while (
+      selectedSessionId.value === storedSessionId &&
+      runtimeSessionId.value === runtimeId &&
+      props.gateway.status === "ready" &&
+      !serverRunning.value
+    ) {
+      const rows = sendStore.all().filter((row) =>
+        row.scope === props.scope && row.sessionId === storedSessionId
+      );
+      if (rows.some((row) => row.state === "SENDING")) break;
+      const next = rows.find((row) => row.state === "QUEUED");
+      if (!next) break;
 
-    rpcStarted = true;
-    const result = await submitPrompt(props.gateway, {
-      sessionId: runtimeSessionId.value,
-      text: next.text,
-      queued: true,
-      submissionId: props.gateway.capabilities.sessionAuthority ? next.id : undefined
-    });
-    const accepted = new Set(["streaming", "queued", "redirected", "steered"]);
-    const state: PendingSend["state"] = result.status && accepted.has(result.status)
-      ? "ACCEPTED"
-      : result.status === "rejected" ? "REJECTED" : "UNKNOWN";
-    const userRowId = typeof result.user_row_id === "number" &&
-      Number.isSafeInteger(result.user_row_id) && result.user_row_id > 0
-      ? result.user_row_id
-      : null;
+      // This web slice has no durable browser attachment snapshot/stager yet.
+      // Never send an attachment-only or attachment-bearing receipt as text.
+      if (next.requiresAttachmentRecovery || next.attachments.length > 0 || !next.text.trim()) {
+        error.value = "A queued receipt contains attachments or has no text. Attachment recovery is not implemented; it was not sent.";
+        break;
+      }
 
-    await sendStore.update(next.id, (row) => ({
-      ...row,
-      state,
-      userRowId,
-      requiresExactReconciliation: state !== "REJECTED",
-      refusalReason: null
-    }));
-    refreshPendingSends();
-
-    if (state === "ACCEPTED") {
-      notice.value = "Hermes accepted the manually retried queued prompt. Waiting for exact transcript reconciliation.";
-      await Promise.all([refreshTranscript(), loadSessions()]);
-    } else if (state === "REJECTED") {
-      notice.value = "Hermes rejected the retry. The receipt remains available for recovery.";
-    } else {
-      notice.value = "The retry result is uncertain. No further retry will happen automatically.";
-    }
-  } catch (cause) {
-    if (rpcStarted) {
+      let rpcStarted = false;
       try {
         await sendStore.update(next.id, (row) => ({
           ...row,
-          state: "UNKNOWN",
-          requiresExactReconciliation: true,
-          refusalReason: typeof cause === "object" && cause !== null
-            ? refusalReasonOf(cause as { data?: unknown })
-            : null
+          state: "SENDING",
+          mode: "QUEUE",
+          attempts: row.attempts + 1,
+          userOrderingReleased: false
         }));
         refreshPendingSends();
-      } catch {
-        error.value = "The retry may have reached Hermes, but its local receipt could not be updated. Do not assume it was not sent.";
-      }
-    } else {
-      // No RPC was started: restore the captured known-unsent state.
-      try {
-        await sendStore.update(next.id, () => next);
+
+        rpcStarted = true;
+        const result = await submitPrompt(props.gateway, {
+          sessionId: runtimeId,
+          text: next.text,
+          queued: true,
+          submissionId: props.gateway.capabilities.sessionAuthority ? next.id : undefined
+        });
+        const accepted = new Set(["streaming", "queued", "redirected", "steered"]);
+        const state: PendingSend["state"] = result.status && accepted.has(result.status)
+          ? "ACCEPTED"
+          : result.status === "rejected" ? "REJECTED" : "UNKNOWN";
+        const userRowId = typeof result.user_row_id === "number" &&
+          Number.isSafeInteger(result.user_row_id) && result.user_row_id > 0
+          ? result.user_row_id
+          : null;
+
+        await sendStore.update(next.id, (row) => ({
+          ...row,
+          state,
+          userRowId,
+          requiresExactReconciliation: state !== "REJECTED",
+          refusalReason: null
+        }));
         refreshPendingSends();
-      } catch {
-        error.value = "The retry was not sent, but the local receipt could not be restored.";
+
+        if (state === "ACCEPTED") {
+          notice.value = "Hermes accepted the queued prompt. Waiting for exact transcript reconciliation.";
+          await Promise.all([refreshTranscript(), loadSessions()]);
+          // If the gateway started a turn, wait for its terminal event before draining more.
+          continue;
+        }
+        if (state === "REJECTED") {
+          notice.value = "Hermes rejected the queued prompt. The receipt remains available for recovery.";
+        } else {
+          notice.value = "The queued prompt result is uncertain. No further retry will happen automatically.";
+        }
+        break;
+      } catch (cause) {
+        if (rpcStarted) {
+          try {
+            await sendStore.update(next.id, (row) => ({
+              ...row,
+              state: "UNKNOWN",
+              requiresExactReconciliation: true,
+              refusalReason: typeof cause === "object" && cause !== null
+                ? refusalReasonOf(cause as { data?: unknown })
+                : null
+            }));
+            refreshPendingSends();
+          } catch {
+            error.value = "The queued prompt may have reached Hermes, but its local receipt could not be updated. Do not assume it was not sent.";
+          }
+        } else {
+          try {
+            await sendStore.update(next.id, () => next);
+            refreshPendingSends();
+          } catch {
+            error.value = "The queued prompt was not sent, but its local receipt could not be restored.";
+          }
+        }
+        if (!error.value) {
+          error.value = cause instanceof Error ? cause.message : "The queued prompt failed; delivery may be uncertain.";
+        }
+        break;
       }
-    }
-    if (!error.value) {
-      error.value = cause instanceof Error ? cause.message : "The manual retry failed; delivery may be uncertain.";
     }
   } finally {
     sending.value = false;
@@ -861,6 +885,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       stopRequested.value = false;
       notice.value = "Response completed. Refreshing the server transcript…";
       void refreshTranscript(true);
+      void drainPendingQueue();
       break;
     }
 
@@ -870,6 +895,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       stopRequested.value = false;
       notice.value = "Response finished. Refreshing the server transcript…";
       void refreshTranscript(true);
+      void drainPendingQueue();
       break;
   }
 }
