@@ -75,12 +75,38 @@ export function mapUpstreamPath(path: string): string {
   if (path.startsWith(prefix)) {
     const relative = path.slice(prefix.length);
     const [area, feature] = relative.split("/");
+    if (relative === "ui/achievements/AchievementIcon.kt") return "shared/src/types/achievements.ts";
+    if (relative === "ui/billing/BillingPlanFormat.kt") return "shared/src/types/billing.ts";
+    if (relative === "data/model/OAuthProvider.kt") return "shared/src/types/oauthProviders.ts";
     if (area === "ui") {
       return feature === "common" ? "client/src/components/" : `client/src/features/${feature ?? "root"}/`;
     }
     if (area === "data") {
+      if (relative.startsWith("data/model/CronJob") || relative.startsWith("data/model/CronBlueprint")) {
+        return "shared/src/types/cron.ts";
+      }
+      if (relative === "data/model/Webhook.kt" || relative === "data/model/MessagingPlatform.kt") {
+        return "shared/src/types/webhooks.ts";
+      }
+      if (relative === "data/model/Profile.kt") return "shared/src/types/profiles.ts";
+      if (relative === "data/model/AnalyticsResponses.kt" || relative === "data/model/AnalyticsSummary.kt") {
+        return "shared/src/types/analytics.ts";
+      }
+      if (relative === "data/model/Achievement.kt") return "shared/src/types/achievements.ts";
+      if (relative === "data/model/LogResponse.kt") return "shared/src/types/logs.ts";
+      if (relative === "data/model/Pairing.kt") return "shared/src/types/pairing.ts";
+      if (relative === "data/model/EnvVarConfig.kt") return "shared/src/types/envVars.ts";
+      if (relative === "data/model/BillingModels.kt") return "shared/src/types/billing.ts";
+      if (relative === "data/ws/BillingRepository.kt" || relative === "data/ws/contract/BillingVault.kt") return "client/src/services/billing/billingService.ts";
+      if (relative === "data/remote/ProfileScopeInterceptor.kt") return "client/src/services/http/profileScope.ts";
+      if (relative === "data/session/ProfileSwitchCoordinator.kt" || relative === "data/local/AuthManager.kt") {
+        return "client/src/App.vue";
+      }
+      if (relative === "data/ws/WsProfileParams.kt" || relative === "data/ws/WsMethods.kt") {
+        return "shared/src/gateway/profileScope.ts";
+      }
       const targets: Record<string, string> = {
-        model: "shared/types/",
+        model: "shared/src/types/",
         ws: "shared/src/gateway/ + client/src/services/gateway/",
         remote: "client/src/services/http/ + server/src/services/upstream/",
         local: "client/src/services/storage/",
@@ -91,6 +117,9 @@ export function mapUpstreamPath(path: string): string {
         repository: "client/src/services/repositories/"
       };
       return targets[feature ?? ""] ?? "client/src/services/";
+    }
+    if (area === "util" && relative === "util/CronExpressionFormatter.kt") {
+      return "client/src/features/cron/cronExpression.ts";
     }
     const targets: Record<string, string> = {
       theme: "client/src/themes/",
