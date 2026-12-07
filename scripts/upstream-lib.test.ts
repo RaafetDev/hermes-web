@@ -106,3 +106,19 @@ test("maps analytics source models and UI to their web counterparts", () => {
     "client/src/features/analytics/"
   );
 });
+
+
+test("maps achievements models, icon rules and UI to their web counterparts", () => {
+  assert.equal(
+    mapUpstreamPath("app/src/main/java/com/m57/hermescontrol/data/model/Achievement.kt"),
+    "shared/src/types/achievements.ts"
+  );
+  assert.equal(
+    mapUpstreamPath("app/src/main/java/com/m57/hermescontrol/ui/achievements/AchievementsScreen.kt"),
+    "client/src/features/achievements/"
+  );
+  assert.equal(
+    mapUpstreamPath("app/src/main/java/com/m57/hermescontrol/ui/achievements/AchievementIcon.kt"),
+    "shared/src/types/achievements.ts"
+  );
+});
