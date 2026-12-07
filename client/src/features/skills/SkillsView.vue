@@ -283,6 +283,7 @@ function clearHubScan(): void {
 }
 function closeHubDetail(): void {
   selectedHubSkill.value = null;
+  isPreviewLoading.value = false;
   previewGeneration++;
   previewIdentifier.value = null;
   previewContent.value = null;
@@ -386,7 +387,7 @@ onUnmounted(() => {
         <button v-for="source in sources" :key="source" type="button" class="filter-chip" :class="{ selected: sourceFilter === source }" @click="sourceFilter = source">{{ source }}</button>
       </div>
       <div v-if="loading && !skills.length" class="panel skills-empty">Loading installed skills…</div>
-      <div v-else-if="error && !skills.length" class="panel skills-empty"><p>{{ error }}</p><button class="control" type="button" @click="loadSkills(true)">Retry</button></div>
+      <div v-else-if="error" class="panel skills-empty"><p>{{ error }}</p><button class="control" type="button" @click="loadSkills(true)">Retry</button></div>
       <div v-else-if="!filteredSkills.length" class="panel skills-empty">
         <h2>No skills found</h2><p class="muted">Adjust your filters or browse the Skills Hub to discover more.</p>
         <button class="primary-button" type="button" @click="setViewMode('hub')">Browse Skills Hub</button>
@@ -394,7 +395,7 @@ onUnmounted(() => {
       <div v-else class="skills-list">
         <article v-for="skill in filteredSkills" :key="skill.name" class="panel skill-card" @click="selectedSkill = skill">
           <div class="skill-card-main">
-            <div class="skill-title-row"><strong>{{ skill.name }}</strong><span class="source-badge" :class="sourceClass(skill.source)">{{ sourceLabel(skill.source) }}</span></div>
+            <div class="skill-title-row"><strong>{{ skill.name }}</strong><span v-if="skill.source" class="source-badge" :class="sourceClass(skill.source)">{{ sourceLabel(skill.source) }}</span></div>
             <span v-if="skill.category" class="muted skill-category">{{ skill.category }}</span>
             <p v-if="skill.description" class="skill-description">{{ skill.description }}</p>
           </div>
