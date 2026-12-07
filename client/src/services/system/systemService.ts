@@ -5,12 +5,12 @@ export interface HermesSystemServiceOptions {
   endpoint: HermesHttpClientOptions["endpoint"];
   authentication: HermesHttpClientOptions["authentication"];
   customHeaders?: Readonly<Record<string, string>>;
-  /** The upstream allowlist scopes /api/status; system stats and update checks are unscoped. */
+  /** The existing upstream allowlist scopes status, gateway, portal, curator and credential routes; host stats, update checks and action status are unscoped. */
   profile?: string | null;
   fetcher?: typeof fetch;
 }
 
-/** Read-only System transport. REST profile scoping follows the upstream allowlist: /api/status is scoped; system stats and update checks are not. */
+/** System REST transport. Profile query behavior is delegated to the source-derived REST allowlist. */
 export class HermesSystemService {
   private readonly client: HermesHttpClient;
   constructor(options: HermesSystemServiceOptions) { this.client = new HermesHttpClient(options); }
