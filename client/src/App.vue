@@ -274,7 +274,7 @@ function createAuthenticatedServices(endpoint: ServerEndpoint, credential: Authe
   providersService.value = new HermesProvidersService({ endpoint, authentication, profile: activeProfileId.value });
   systemService.value = new HermesSystemService({ endpoint, authentication, profile: activeProfileId.value });
   localModelsService.value = new HermesLocalModelsService({ endpoint, authentication });
-  modelsService.value = new HermesModelsService({ endpoint, authentication, profile: activeProfileId.value, getSocket: () => gatewaySocket.value });
+  modelsService.value = new HermesModelsService({ endpoint, authentication, profile: activeProfileId.value, getSocket: () => gatewaySocket });
 }
 
 async function switchActiveProfile(name: string): Promise<void> {
