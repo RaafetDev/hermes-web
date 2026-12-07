@@ -1,5 +1,5 @@
 import { HermesHttpClient, type HermesHttpClientOptions } from "../http/httpClient";
-import { normalizeSystemStats, normalizeSystemStatus, normalizeSystemUpdateCheck, normalizeSystemPortal, normalizeSystemCurator, normalizeGatewayMigrationPlan, normalizeGatewayMigrationStart, normalizeCredentialPool, normalizeSystemAction, normalizeSystemActionStatus, normalizeCheckpoints, normalizeHooks, normalizeDebugShare, type SystemDebugShareResponse, type SystemCheckpointsResponse, type SystemHooksResponse, type SystemHookCreateRequest, type SystemHookDeleteRequest, type SystemActionStatusResponse, type SystemCredentialPoolResponse, type SystemCredentialPoolAddRequest, type SystemActionResponse, type SystemStatsResponse, type SystemStatusResponse, type SystemUpdateCheckResponse, type SystemPortalResponse, type SystemCuratorResponse, type SystemGatewayMigrationPlan, type SystemGatewayMigrationStartResponse } from "@hermes-web/shared/types";
+import { normalizeSystemStats, normalizeSystemStatus, normalizeSystemUpdateCheck, normalizeSystemPortal, normalizeSystemCurator, normalizeGatewayMigrationPlan, normalizeGatewayMigrationStart, normalizeCredentialPool, normalizeSystemAction, normalizeSystemActionStatus, normalizeCheckpoints, normalizeHooks, normalizeDebugShare, normalizeUpdateReceipt, type SystemUpdateReceiptResponse, type SystemDebugShareResponse, type SystemCheckpointsResponse, type SystemHooksResponse, type SystemHookCreateRequest, type SystemHookDeleteRequest, type SystemActionStatusResponse, type SystemCredentialPoolResponse, type SystemCredentialPoolAddRequest, type SystemActionResponse, type SystemStatsResponse, type SystemStatusResponse, type SystemUpdateCheckResponse, type SystemPortalResponse, type SystemCuratorResponse, type SystemGatewayMigrationPlan, type SystemGatewayMigrationStartResponse } from "@hermes-web/shared/types";
 
 export interface HermesSystemServiceOptions {
   endpoint: HermesHttpClientOptions["endpoint"];
@@ -29,6 +29,12 @@ export class HermesSystemService {
   }
   restartGateway(): Promise<void> {
     return this.client.request("api/gateway/restart", { method: "POST" });
+  }
+  updateHermes(): Promise<SystemActionResponse> {
+    return this.client.request<unknown>("api/hermes/update", { method: "POST" }).then(normalizeSystemAction);
+  }
+  async getUpdateReceipt(): Promise<SystemUpdateReceiptResponse> {
+    return normalizeUpdateReceipt(await this.client.request<unknown>("api/hermes/update/receipt"));
   }
   async importBackup(file: File): Promise<SystemActionResponse> {
     const maxBytes = 100 * 1024 * 1024;
