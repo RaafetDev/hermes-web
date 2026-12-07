@@ -169,6 +169,6 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 
 | Web target | Android source | Ported behavior | Verification |
 |---|---|---|---|
-| `client/src/services/memory/memoryService.ts` | `data/remote/HermesApiService.kt` memory methods | GET `api/memory`, profile-scoped GET `api/learning/graph`, provider config GET/PUT, setup POST and reset POST | `memoryService.test.ts` verifies routes, methods, payloads, profile scope and omitted defaults |
+| `client/src/services/memory/memoryService.ts` | `data/remote/HermesApiService.kt` memory methods | Profile-scoped GET `api/memory`, `api/learning/graph`, provider config GET/PUT, setup POST and reset POST (matching the Android prefix/exact-path allowlist) | `memoryService.test.ts` verifies routes, methods, payloads, profile scope and omitted defaults |
 | `shared/src/types/memory.ts` | `data/model/MemoryResponse.kt`, `MemoryProvider.kt`, `LearningGraphModels.kt` | Memory/provider/setup/reset/learning graph DTOs | TypeScript typecheck and service normalizer tests |
 | `client/src/features/memory/MemoryView.vue` | `ui/memory/MemoryScreen.kt`, `MemoryViewModel.kt`, `ui/plugins/MemoryProviderDetailScreen.kt`, `MemoryProviderDetailViewModel.kt` | Active provider, built-in file sizes, provider detail/edit/setup, reset confirmation and learning graph events | CI build and unit tests; live provider setup remains unverified |
