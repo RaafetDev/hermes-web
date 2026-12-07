@@ -65,3 +65,11 @@ This document records capabilities declared or used by the upstream Android appl
 - Installed skill operations use the dashboard's profile-scoped REST endpoints; the browser does not read local Android skill files directly.
 - The installed skill editor operates on the server-provided content and requires an explicit save. Unsaved edits prompt before discard.
 - Hub search, source browsing, security scanning and install are not exposed in this stage. In particular, the install-time security scan workflow is intentionally not bypassed by a direct install action.
+
+
+## Model management
+
+- Android prefers the `model.options` WebSocket RPC and falls back to REST. This browser stage uses the source-defined REST fallback only; the shared WS-first catalog store and in-flight request deduplication are still pending.
+- Main model selection honors the server's `confirm_required` response and sends a second explicit `confirm_expensive_model: true` request only after user confirmation.
+- Auxiliary model assignments use the source's `scope=auxiliary` contract, including the `task=__reset__` reset operation.
+- The current MOA panel is read-only. Preset editing, pinned-model persistence and full capability-aware picker parity remain incomplete.

@@ -83,7 +83,7 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | authlogin | 10 | PARTIAL |
 | mcp | 9 | NOT_ANALYZED |
 | channels | 7 | NOT_ANALYZED |
-| model | 6 | NOT_ANALYZED |
+| model | 6 | IMPLEMENTATION_IN_PROGRESS |
 | plugins | 6 | NOT_ANALYZED |
 | profiles | 5 | NOT_ANALYZED |
 | achievements | 4 | NOT_ANALYZED |
@@ -274,3 +274,13 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | `ui/skills/components/InstalledSkillsView.kt`, `SkillCard.kt`, `SkillDetailDialog.kt`, `SkillEditorDialog.kt` | Installed skill cards, detail/lock view and SKILL.md editor | `client/src/features/skills/SkillsView.vue` | PARTIAL; details, editing, discard confirmation and uninstall confirmation ported; visual parity pending |
 | `data/model/Skill.kt`, `SkillContentResponse.kt`, `SaveSkillContentRequest.kt`, `ToggleSkillRequest.kt`, `LockSkillRequest.kt` | Installed skill and mutation wire DTOs | `shared/src/types/skills.ts` | IMPLEMENTED; optional Kotlin defaults normalized by the service |
 | `data/remote/HermesApiService.kt` skill methods | GET skills/content, PUT content/toggle/lock, POST hub uninstall | `client/src/services/skills/skillsService.ts` | IMPLEMENTED; route/body/profile contract tests |
+
+
+## Model management source review and web port
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `ui/model/ModelScreen.kt`, installed model settings and picker portions of `ModelViewModel.kt` | Main model, provider catalog, auxiliary task assignments, model info and MOA summary | `client/src/features/models/ModelsView.vue` | PARTIAL; catalog, main/aux assignment and read-only MOA summary ported; pinned model and MOA editor remain pending |
+| `data/model/ModelOption.kt`, `ModelInfoResponse.kt`, `ModelAssignment.kt` | Provider, usage, capability, model info, auxiliary assignment and MOA DTOs | `shared/src/types/models.ts` | IMPLEMENTED; Kotlin default/nullable values normalized in service |
+| `data/ws/ModelOptionsRepository.kt`, `ModelCatalogStore.kt` | WS-first catalog load, REST fallback, shared in-flight requests and DataScope cache | `client/src/services/models/modelService.ts` | PARTIAL; REST fallback route is ported; WS-first shared cache and DataScope fencing remain pending |
+| `data/remote/HermesApiService.kt` model methods | Model options/info, auxiliary/MOA config and model assignment | `client/src/services/models/modelService.ts` | IMPLEMENTED for inspected REST contracts; route/profile/body tests |

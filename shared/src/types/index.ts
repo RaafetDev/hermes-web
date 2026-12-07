@@ -22,3 +22,5 @@ export * from "./localModels.js";
 export * from "./memory.js";
 
 export * from "./skills.js";
+
+export * from "./models.js";
