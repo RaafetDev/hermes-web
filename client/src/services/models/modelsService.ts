@@ -73,7 +73,7 @@ export class HermesModelsService {
   async getModelInfo(profile = this.profile): Promise<ModelInfoResponse> {
     const query = new URLSearchParams();
     if (profile.trim()) query.set("profile", profile);
-    const suffix = query.size ? `?${query.toString()}` : "";
+    const suffix = query.toString() ? `?${query.toString()}` : "";
     return normalizeModelInfo(await this.client.request<unknown>(`api/model/info${suffix}`));
   }
   async getAuxiliaryModels(): Promise<AuxiliaryModelsResponse> {
