@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   mergeModelInfoCapabilities, normalizeAuxiliaryModels, normalizeModelAssignment,
-  normalizeModelOptions, normalizeMoaConfig
+  normalizeModelOptions, normalizeModelInfo, normalizeMoaConfig
 } from "./models";
 
 describe("model catalog normalization", () => {
@@ -24,8 +24,8 @@ describe("model catalog normalization", () => {
     const catalog = normalizeModelOptions({
       providers: [{ slug: "openai", name: "OpenAI", models: ["gpt-4.1"], capabilities: { "gpt-4.1": { fast: true, supports_tools: false } } }]
     }).providers;
-    const info = { model: "gpt-4.1", provider: "OPENAI", auto_context_length: 128000, config_context_length: 0, effective_context_length: 128000,
-      capabilities: { fast: null, reasoning: null, daybreak: null, can_disable_reasoning: null, supports_tools: true, supports_vision: true, supports_reasoning: true, context_window: 128000, max_output_tokens: 16000, model_family: "gpt" } };
+    const info = normalizeModelInfo({ model: "gpt-4.1", provider: "OPENAI", auto_context_length: 128000, config_context_length: 0, effective_context_length: 128000,
+      capabilities: { supports_tools: true, supports_vision: true, supports_reasoning: true, context_window: 128000, max_output_tokens: 16000, model_family: "gpt" } });
     expect(mergeModelInfoCapabilities(catalog, info)[0].capabilities?.["gpt-4.1"]).toMatchObject({
       fast: true, supports_tools: true, supports_vision: true, context_window: 128000, max_output_tokens: 16000
     });
