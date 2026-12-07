@@ -43,6 +43,8 @@ const hubScanLoading = ref(false);
 const hubScanError = ref("");
 const hubInstallingName = ref("");
 const updatingHub = ref(false);
+let hubPreviewGeneration = 0;
+let hubScanGeneration = 0;
 
 const categories = computed(() => extractSkillCategories(skills.value));
 const sources = computed(() => extractSkillSources(skills.value));
@@ -214,6 +216,8 @@ function clearHubSearch(): void {
 }
 
 async function openHubSkill(skill: HubSkill): Promise<void> {
+  const generation = ++hubPreviewGeneration;
+  hubScanGeneration++;
   selectedHubSkill.value = skill;
   hubPreviewContent.value = "";
   hubPreviewError.value = "";
@@ -223,26 +227,28 @@ async function openHubSkill(skill: HubSkill): Promise<void> {
   hubPreviewLoading.value = true;
   try {
     const preview = await props.service.previewHubSkill(skill.identifier);
-    if (selectedHubSkill.value?.identifier === skill.identifier) hubPreviewContent.value = preview.skill_md;
+    if (generation === hubPreviewGeneration && selectedHubSkill.value?.identifier === skill.identifier) hubPreviewContent.value = preview.skill_md;
   } catch (cause) {
-    hubPreviewError.value = cause instanceof Error ? cause.message : "Could not load skill preview";
+    if (generation === hubPreviewGeneration) hubPreviewError.value = cause instanceof Error ? cause.message : "Could not load skill preview";
   } finally {
-    hubPreviewLoading.value = false;
+    if (generation === hubPreviewGeneration) hubPreviewLoading.value = false;
   }
 }
 
 async function scanSelectedHubSkill(): Promise<void> {
   const identifier = selectedHubSkill.value?.identifier;
   if (!identifier || hubScanLoading.value) return;
+  const generation = ++hubScanGeneration;
   hubScanLoading.value = true;
   hubScanError.value = "";
   hubScan.value = null;
   try {
-    hubScan.value = await props.service.scanHubSkill(identifier);
+    const result = await props.service.scanHubSkill(identifier);
+    if (generation === hubScanGeneration && selectedHubSkill.value?.identifier === identifier) hubScan.value = result;
   } catch (cause) {
-    hubScanError.value = cause instanceof Error ? cause.message : "Security scan failed";
+    if (generation === hubScanGeneration) hubScanError.value = cause instanceof Error ? cause.message : "Security scan failed";
   } finally {
-    hubScanLoading.value = false;
+    if (generation === hubScanGeneration) hubScanLoading.value = false;
   }
 }
 
@@ -277,6 +283,8 @@ async function updateSkillsFromHub(): Promise<void> {
 }
 
 function closeHubSkill(): void {
+  hubPreviewGeneration++;
+  hubScanGeneration++;
   selectedHubSkill.value = null;
   hubPreviewContent.value = "";
   hubScan.value = null;
@@ -286,7 +294,8 @@ function closeHubSkill(): void {
 function scanTone(value: string | null | undefined): string {
   if (value === "safe" || value === "allow") return "success";
   if (value === "dangerous" || value === "block") return "error";
-  if (value === "warning" || value === "ask") return "warning";
+  if (value === "warning" || value === "ask" || value === "medium") return "warning";
+  if (value === "critical" || value === "high") return "error";
   return "neutral";
 }
 
