@@ -175,3 +175,13 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | `data/model/AnalyticsResponses.kt` | Usage, daily, model, auxiliary, skills, tools and capabilities DTOs | `shared/src/types/analytics.ts` | IMPLEMENTED; source-shaped DTOs |
 | `data/model/AnalyticsSummary.kt` | Summary, calendar series and positive-cost semantics | `shared/src/types/analytics.ts` | IMPLEMENTED; tests ported from AnalyticsSummaryTest.kt |
 | `data/remote/HermesApiService.kt` analytics methods | Usage and per-model analytics REST requests | `client/src/services/analytics/analyticsService.ts` | IMPLEMENTED; profile-scoped endpoint tests |
+
+
+## Achievements source review and web port
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `ui/achievements/AchievementsScreen.kt`, `AchievementsViewModel.kt` | Achievement discovery, filters, scan state and reset/rescan actions | `client/src/features/achievements/AchievementsView.vue` | PARTIAL; core interactions and scan polling ported; visual regression pending |
+| `ui/achievements/AchievementIcon.kt` | Exact icon-name to emoji mapping | `shared/src/types/achievements.ts` | IMPLEMENTED; mapping tests |
+| `data/model/Achievement.kt` | Achievement, recent unlock and scan response models | `shared/src/types/achievements.ts` | IMPLEMENTED; default-value normalization tests |
+| Achievement methods in `data/remote/HermesApiService.kt` | Plugin achievement REST calls | `client/src/services/achievements/achievementsService.ts` | IMPLEMENTED; profile-scoped endpoint tests |
