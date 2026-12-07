@@ -95,7 +95,7 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | cron | 3 | NOT_ANALYZED |
 | projects | 3 | NOT_ANALYZED |
 | connect | 2 | NOT_ANALYZED |
-| files | 2 | NOT_ANALYZED |
+| files | 2 | PARTIAL; FilesScreen, FilesViewModel, managed-file DTOs and upload/download API paths reviewed and mapped |
 | gateway | 2 | PARTIAL |
 | keys | 2 | NOT_ANALYZED |
 | landing | 2 | NOT_ANALYZED |
@@ -363,3 +363,12 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | `data/model/PluginInfo.kt` | Installed plugin, manifest, provider, catalog and install/update DTOs | `shared/src/types/plugins.ts` | IMPLEMENTED for fields used by the current view |
 | `data/ws/PluginManageRepository.kt`, `PluginManageModels.kt`, `contract/PluginsManageParams.kt` | Gateway RPC list/remove/settings/update-all/auto-update contracts | `client/src/services/plugins/pluginsService.ts`, `shared/src/types/plugins.ts` | IMPLEMENTED; RPC actions use the typed `plugins.manage` method and gateway profile decorator |
 | `data/remote/HermesApiService.kt` | Dashboard plugin REST lifecycle/catalog/provider/visibility contracts | `client/src/services/plugins/pluginsService.ts` | IMPLEMENTED; service tests cover paths, verbs, payloads and profile-scope classification |
+
+## Managed Files source review and web port
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `ui/files/FilesScreen.kt`, `FilesViewModel.kt` | Browse, breadcrumb navigation, create directory, upload, delete and read/open file | `client/src/features/files/FilesView.vue` | IMPLEMENTATION_IN_PROGRESS |
+| `data/model/ManagedFile.kt` | Managed file entry/list/read/action/create/delete wire DTOs | `shared/src/types/files.ts` | IMPLEMENTED for the fields consumed by the browser view |
+| `data/remote/HermesApiService.kt` managed files methods | GET list/read, POST mkdir/upload-stream, DELETE file | `client/src/services/files/filesService.ts` | IMPLEMENTED; service tests cover query encoding, multipart fields, delete body and upload ceiling |
+| `data/remote/GatewayFileClient.kt` | Gateway file download/stream endpoints for media and workspace attachments | Not used by the Files screen web download path | REVIEWED; browser file manager uses the same `/api/files/read` data-URL route as `FilesViewModel.downloadFile` |
