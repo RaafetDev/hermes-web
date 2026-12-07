@@ -192,3 +192,71 @@ export function normalizeDebugShare(value: unknown): SystemDebugShareResponse {
     redacted:bool(r.redacted),auto_delete_seconds:num(r.auto_delete_seconds)
   };
 }
+export interface SystemUpdateReceiptFollowup { step: string | null; reason: string | null }
+export interface SystemUpdateReceiptVersion { sha: string | null; version: string | null }
+export interface SystemUpdateReceiptFleetEntry { profile: string | null; pid: number | null; codeSha: string | null; state: string | null }
+export interface SystemUpdateReceiptStep { name: string | null; ok: boolean | null; detail: string | null; at: string | null }
+export interface SystemUpdateReceipt {
+  schema: number | null; startedAt: string | null; finishedAt: string | null; argv: string[] | null; pid: number | null;
+  outcome: string | null; preUpdate: SystemUpdateReceiptVersion | null; postUpdate: SystemUpdateReceiptVersion | null;
+  steps: SystemUpdateReceiptStep[] | null; skips: string[] | null; gatewayRestart: { at: string | null; ok: boolean | null } | null;
+  fleet: SystemUpdateReceiptFleetEntry[] | null; followups: SystemUpdateReceiptFollowup[] | null; userAction: Record<string, unknown> | null;
+}
+export interface SystemUpdateReceiptSummary {
+  outcome: string | null; preSha: string | null; postSha: string | null; postVersion: string | null;
+  fleetStates: string[] | null; followups: SystemUpdateReceiptFollowup[] | null; userAction: Record<string, unknown> | null;
+}
+export interface SystemUpdateReceiptResponse { receipt: SystemUpdateReceipt | null; summary: SystemUpdateReceiptSummary | null }
+function normalizeFollowups(value: unknown): SystemUpdateReceiptFollowup[] | null {
+  return Array.isArray(value)?value.map(item=>{const f=rec(item);return {step:str(f.step),reason:str(f.reason)}}):null;
+}
+function normalizeReceiptVersion(value: unknown): SystemUpdateReceiptVersion | null {
+  if(value==null)return null;const r=rec(value);return {sha:str(r.sha),version:str(r.version)};
+}
+export function normalizeUpdateReceipt(value: unknown): SystemUpdateReceiptResponse {
+  const r=rec(value), raw=r.receipt==null?null:rec(r.receipt), summaryRaw=r.summary==null?null:rec(r.summary);
+  const userAction=(v:unknown):Record<string,unknown>|null=>v==null?null:rec(v);
+  const full:SystemUpdateReceipt|null=raw?{
+    schema:num(raw.schema),startedAt:str(raw.startedAt),finishedAt:str(raw.finishedAt),
+    argv:Array.isArray(raw.argv)?raw.argv.filter((x):x is string=>typeof x==="string"):null,pid:num(raw.pid),outcome:str(raw.outcome),
+    preUpdate:normalizeReceiptVersion(raw.preUpdate),postUpdate:normalizeReceiptVersion(raw.postUpdate),
+    steps:Array.isArray(raw.steps)?raw.steps.map(item=>{const s=rec(item);return {name:str(s.name),ok:bool(s.ok),detail:str(s.detail),at:str(s.at)}}):null,
+    skips:Array.isArray(raw.skips)?raw.skips.filter((x):x is string=>typeof x==="string"):null,
+    gatewayRestart:raw.gatewayRestart==null?null:{at:str(rec(raw.gatewayRestart).at),ok:bool(rec(raw.gatewayRestart).ok)},
+    fleet:Array.isArray(raw.fleet)?raw.fleet.map(item=>{const f=rec(item);return {profile:str(f.profile),pid:num(f.pid),codeSha:str(f.codeSha),state:str(f.state)}}):null,
+    followups:normalizeFollowups(raw.followups),userAction:userAction(raw.userAction)
+  }:null;
+  const summary:SystemUpdateReceiptSummary|null=summaryRaw?{
+    outcome:str(summaryRaw.outcome),preSha:str(summaryRaw.preSha),postSha:str(summaryRaw.postSha),postVersion:str(summaryRaw.postVersion),
+    fleetStates:Array.isArray(summaryRaw.fleetStates)?summaryRaw.fleetStates.filter((x):x is string=>typeof x==="string"):null,
+    followups:normalizeFollowups(summaryRaw.followups),userAction:userAction(summaryRaw.userAction)
+  }:null;
+  return {receipt:full,summary};
+}
+export function formatUpdateReceiptLines(value: SystemUpdateReceiptResponse | null): string[] {
+  if(!value)return [];
+  const summary=value.summary,full=value.receipt;
+  if(!summary&&!full)return [];
+  const lines=["Update receipt"];
+  const outcome=summary?.outcome??full?.outcome;
+  if(outcome)lines.push("Outcome: "+outcome);
+  const pre=full?.preUpdate,post=full?.postUpdate;
+  if(pre||post){
+    const from=pre?.version??pre?.sha?.slice(0,8)??"?";
+    const to=post?.version??post?.sha?.slice(0,8)??"?";
+    lines.push("Version: "+from+" → "+to);
+  }else if(summary?.postVersion)lines.push("Version: → "+summary.postVersion);
+  const fleet=full?.fleet;
+  if(fleet?.length)lines.push("Fleet: "+fleet.map(item=>(item.profile??"?")+": "+(item.state??"?")).join(", "));
+  else if(summary?.fleetStates?.length)lines.push("Fleet: "+summary.fleetStates.join(", "));
+  const followups=(full?.followups??summary?.followups??[]).filter(item=>item.step!==null);
+  for(const item of followups)lines.push("Follow-up owed: "+item.step+(item.reason?.trim()?" — "+item.reason:""));
+  const action=full?.userAction??summary?.userAction;
+  if(action){
+    const step=typeof action.step==="string"&&action.step.trim()?action.step:null;
+    const reason=typeof action.reason==="string"&&action.reason.trim()?action.reason:null;
+    const detail=[step,reason].filter(Boolean).join(" — ");
+    lines.push(detail?"Action required from you: "+detail:"Action required from you");
+  }
+  return lines;
+}
