@@ -65,6 +65,7 @@ const deliveryOptions = computed(() => {
 });
 const deliveryLabels = computed(() => new Map([
   ["origin", "origin"],
+  ["local", "local"],
   ...deliveryTargets.value.map(item => [item.id, item.name?.trim() || item.id] as [string, string])
 ]));
 
@@ -112,6 +113,7 @@ function populateFromJob(job: CronJob): void {
 }
 
 async function loadEditor(): Promise<void> {
+  initialSnapshot.value = JSON.stringify(editor.value);
   loading.value = true;
   error.value = "";
   notice.value = "";
