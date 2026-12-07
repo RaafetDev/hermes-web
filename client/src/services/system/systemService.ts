@@ -30,6 +30,17 @@ export class HermesSystemService {
   restartGateway(): Promise<void> {
     return this.client.request("api/gateway/restart", { method: "POST" });
   }
+  async importBackup(file: File): Promise<SystemActionResponse> {
+    const maxBytes = 100 * 1024 * 1024;
+    if (file.size > maxBytes) throw new TypeError("Selected backup exceeds the 100 MiB upload limit");
+    const form = new FormData();
+    form.append("force", "false");
+    form.append("file", file, file.name);
+    return normalizeSystemAction(await this.client.request<unknown>("api/ops/import-upload", {
+      method: "POST",
+      body: form
+    }));
+  }
   async triggerBackup(): Promise<SystemActionResponse> {
     return normalizeSystemAction(await this.client.request<unknown>("api/ops/backup", {
       method: "POST",
