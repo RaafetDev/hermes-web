@@ -124,3 +124,11 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | `shared/src/types/sessions.ts` | `SessionListResponse.kt`, `SessionMessagesResponse.kt`, session model files | Session REST DTOs and branch metadata | IMPLEMENTED; source review partial |
 | `shared/src/types/sessionBranchTree.ts` | `SessionListResponse.kt`, upstream branch-tree logic | Branch lineage and group recency ordering | IMPLEMENTED; unit-tested |
 | `client/src/features/sessions/SessionHistoryView.vue` | `SessionsScreen.kt`, `SessionsViewModel.kt` | Searchable history, archived filter, branch list, read-only transcript and fenced pin/archive/delete actions | IMPLEMENTATION_IN_PROGRESS |
+
+
+## Verified icon implementation additions
+
+| Upstream source | Responsibility | Web target | Status |
+|---|---|---|---|
+| `ui/common/NeurologyIcon.kt` | Custom outlined Material Symbols Neurology path used by Memory navigation | `client/src/icons/neurology.ts`, `client/src/components/HermesNeurologyIcon.vue` | IMPLEMENTED; exact path, 960×960 viewport and +960 Y translation preserved; guarded by `neurology.test.ts` |
+| `res/drawable/ic_launcher_background.xml`, `ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml`, `mipmap-anydpi-v26/ic_launcher.xml` | Adaptive launcher icon layers | `client/public/hermes-icon.svg` and browser favicon | IMPLEMENTED; source geometry and colors ported; screenshot comparison pending |
