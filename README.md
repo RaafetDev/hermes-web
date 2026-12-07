@@ -36,6 +36,7 @@ A full web-platform port of [Hermes Mobile](https://github.com/Hy4ri/hermes-mobi
 - [Platform differences](docs/PLATFORM_DIFFERENCES.md)
 - [Upstream sync](docs/UPSTREAM_SYNC.md)
 - [System screen porting record](docs/SYSTEM_PORTING.md)
+- [Local models porting record](docs/LOCAL_MODELS_PORTING.md)
 
 ## Implemented foundation
 
