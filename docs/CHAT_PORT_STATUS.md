@@ -34,6 +34,7 @@ The upstream `ui/chat/` package contains 189 Kotlin source files. The 8,899-line
 - Selecting an existing session sends `session.resume` with `source: "desktop"`, then binds the returned runtime `session_id`.
 - Text prompts can be sent after the gateway reaches `ready`.
 - The active turn can be interrupted using `session.interrupt` with the runtime `session_id`; the UI waits for the terminal event rather than assuming the turn has already stopped.
+- A prompt can be submitted with `queued: true` while the server reports an active turn, matching the upstream queue flag.
 - Basic `message.start`, `message.delta`, `message.token`, `message.interim`, thinking/reasoning, tool start/progress/complete and terminal message events are displayed.
 - The existing `StreamSegmentGate` is used for stamped delta overlap, duplicate and gap handling.
 - `client/src/features/chat/streamingBuffer.ts` ports the upstream 33 ms cumulative buffer behavior for token, thinking and reasoning streams, with dedicated deterministic unit tests.
