@@ -61,5 +61,6 @@ describe("HermesCronService", () => {
     expect(cronJobLastRunStatus({ id: "4", name: "D", last_status: "success" })).toBe("success");
     expect(cronJobNextRunTime({ id: "5", name: "E", next_run_at: "tomorrow" })).toBe("tomorrow");
     expect(cronJobScheduleText({ id: "6", name: "F", schedule: { display: "0 9 * * *" } })).toBe("0 9 * * *");
+    expect(cronJobScheduleText({ id: "7", name: "G", schedule: 12345 })).toBe("12345");
   });
 });
