@@ -243,3 +243,13 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 |---|---|---|---|
 | `ui/common/NeurologyIcon.kt` | Custom outlined Material Symbols Neurology path used by Memory navigation | `client/src/icons/neurology.ts`, `client/src/components/HermesNeurologyIcon.vue` | IMPLEMENTED; exact path, 960×960 viewport and +960 Y translation preserved; guarded by `neurology.test.ts` |
 | `res/drawable/ic_launcher_background.xml`, `ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml`, `mipmap-anydpi-v26/ic_launcher.xml` | Adaptive launcher icon layers | `client/public/hermes-icon.svg` and browser favicon | IMPLEMENTED; source geometry and colors ported; screenshot comparison pending |
+
+
+## Local models source review and web port
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `ui/localmodels/LocalModelsScreen.kt` | Managed llama.cpp runtime, host hardware, staged models, active/recent jobs and download controls | `client/src/features/localModels/LocalModelsView.vue` | PARTIAL; runtime/hardware/model/job display and pause/resume UI ported; visual comparison pending |
+| `ui/localmodels/LocalModelsViewModel.kt` | Concurrent status/hardware/job reads, HTTP 404 availability handling, 3-second visible-screen polling and pause/resume actions | `client/src/features/localModels/LocalModelsView.vue`, `client/src/services/localModels/localModelsService.ts` | PARTIAL; source routes and polling cadence ported; host integration verification pending |
+| `data/model/LocalModels.kt` | Local runtime, hardware, staged model, job and job-action wire DTOs | `shared/src/types/localModels.ts` | IMPLEMENTED; types mirror source defaults and nullable fields |
+| `data/remote/HermesApiService.kt` (local-model methods) | Status/hardware/jobs GET and download pause/resume POST contracts | `client/src/services/localModels/localModelsService.ts` | IMPLEMENTED; route and JSON-body contract tests |
