@@ -50,7 +50,7 @@ The upstream `ui/chat/` package contains 189 Kotlin source files. The 8,899-line
 1. Draft-session model/profile settings and project/CWD staging are not implemented; the basic immediate session-create path and GUI-source fallback are implemented.
 2. The full `ChatWsEventReducer` has not been ported. Reply failures, interrupt sentinels, retained failures, sealed reasoning, usage snapshots, tool-risk metadata, clarify/approval flows, subagents, reactions, todos, background completions and many other events are incomplete.
 3. `ReplayTracker` and per-session sequence replay are not wired into the web chat lifecycle. A disconnect can therefore require a manual transcript refresh.
-4. The browser view does not implement the Android `ChatSendStore` durable receipt lifecycle, uncertain-send reconciliation, queue draining, explicit retry, ordering fences or exact row/submission identity matching.
+4. The browser now persists send receipts and reconciles exact row/submission IDs, but it does not yet implement user-driven retry/dismissal actions, queue draining, released-ordering fences, or all Android durable-alias reconciliation behavior.
 5. Image/file attachment staging, gateway-visible upload paths, image bytes, voice input and file attachments are not implemented in the composer.
 6. The UI is a basic responsive web surface, not a complete port of the 189-file Compose chat UI, its component hierarchy, interactions, or accessibility behavior.
 7. No live Hermes Dashboard integration test has been performed. CI validates static types/build/tests only; it does not prove gateway interoperability.
@@ -60,7 +60,7 @@ The upstream `ui/chat/` package contains 189 Kotlin source files. The 8,899-line
 1. Port the remaining `ChatStreamingController` lifecycle and transition behavior around the now-ported `StreamingBuffer`.
 2. Port `ChatWsEventReducer` in bounded event groups, using the upstream reducer tests as behavioral fixtures.
 3. Add replay/sequence reconciliation using `session.events.since` and the existing gateway transport.
-4. Add explicit user-driven recovery actions and safe queue draining around the now-persisted pending-send receipt model; never automatically retry UNKNOWN receipts.
+4. Add explicit user-driven recovery actions and safe queue draining around the persisted pending-send receipt model; never automatically retry UNKNOWN receipts.
 5. Port draft-session model/profile settings and project/CWD staging around the existing session-create path.
 6. Port attachment staging/upload and the remaining composer controls.
 7. Add component/integration tests and verify against a real compatible Hermes Dashboard before advancing feature status.
