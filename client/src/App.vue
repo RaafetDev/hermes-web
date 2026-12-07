@@ -54,6 +54,8 @@ import ToolsetsView from "./features/toolsets/ToolsetsView.vue";
 import { HermesToolsetsService } from "./services/toolsets/toolsetsService";
 import PluginsView from "./features/plugins/PluginsView.vue";
 import { HermesPluginsService } from "./services/plugins/pluginsService";
+import FilesView from "./features/files/FilesView.vue";
+import { HermesFilesService } from "./services/files/filesService";
 
 const storedTheme = localStorage.getItem("hermes-theme");
 const storedMode = localStorage.getItem("hermes-mode");
@@ -100,8 +102,9 @@ const systemService = shallowRef<HermesSystemService | null>(null);
 const mcpService = shallowRef<HermesMcpService | null>(null);
 const toolsetsService = shallowRef<HermesToolsetsService | null>(null);
 const pluginsService = shallowRef<HermesPluginsService | null>(null);
+const filesService = shallowRef<HermesFilesService | null>(null);
 const pairingRefreshKey = ref(0);
-const activeView = ref<"overview" | "sessions" | "chat" | "localModels" | "memory" | "skills" | "models" | "cron" | "webhooks" | "profiles" | "analytics" | "achievements" | "logs" | "pairing" | "keys" | "billing" | "providers" | "system" | "mcp" | "toolsets" | "plugins">("overview");
+const activeView = ref<"overview" | "sessions" | "chat" | "localModels" | "memory" | "skills" | "models" | "cron" | "webhooks" | "profiles" | "analytics" | "achievements" | "logs" | "pairing" | "keys" | "billing" | "providers" | "system" | "mcp" | "toolsets" | "plugins" | "files">("overview");
 const gatewayStatus = ref<GatewayConnectionStatus>("disconnected");
 const gatewayEventCount = ref(0);
 const serverRequestCount = ref(0);
@@ -301,6 +304,7 @@ function createAuthenticatedServices(endpoint: ServerEndpoint, credential: Authe
   mcpService.value = new HermesMcpService({ endpoint, authentication, profile: activeProfileId.value });
   toolsetsService.value = new HermesToolsetsService({ endpoint, authentication, profile: activeProfileId.value });
   pluginsService.value = new HermesPluginsService({ endpoint, authentication, profile: activeProfileId.value, gateway: () => gatewaySocket });
+  filesService.value = new HermesFilesService({ endpoint, authentication });
 }
 
 async function switchActiveProfile(name: string): Promise<void> {
@@ -424,6 +428,7 @@ onUnmounted(() => {
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'system' }" type="button" :disabled="!systemService" @click="activeView = 'system'">System</button>
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'mcp' }" type="button" :disabled="!mcpService" @click="activeView = 'mcp'">MCP servers</button>
          <button class="nav-item" :class="{ 'nav-item-active': activeView === 'toolsets' }" type="button" :disabled="!toolsetsService" @click="activeView = 'toolsets'">Toolsets</button>
+         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'files' }" type="button" :disabled="!filesService" @click="activeView = 'files'">Files</button>
          <button class="nav-item" :class="{ 'nav-item-active': activeView === 'plugins' }" type="button" :disabled="!pluginsService || gatewayStatus !== 'ready'" @click="activeView = 'plugins'">Plugins</button>
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'sessions' }" type="button" :disabled="!sessionService" @click="activeView = 'sessions'">Sessions</button>
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'chat' }" type="button" :disabled="!sessionService || !gatewaySocket || gatewayStatus !== 'ready'" @click="activeView = 'chat'">Chat</button>
@@ -450,7 +455,7 @@ onUnmounted(() => {
 
     <main class="main-area">
       <header class="topbar">
-        <div class="topbar-title">{{ activeView === "overview" ? "Overview" : activeView === "sessions" ? "Session history" : activeView === "chat" ? "Chat" : activeView === "localModels" ? "Local models" : activeView === "memory" ? "Memory" : activeView === "skills" ? "Skills" : activeView === "models" ? "Models" : activeView === "cron" ? "Cron jobs" : activeView === "webhooks" ? "Webhooks" : activeView === "profiles" ? "Profiles" : activeView === "analytics" ? "Analytics" : activeView === "achievements" ? "Achievements" : activeView === "logs" ? "Logs" : activeView === "pairing" ? "Pairing" : activeView === "keys" ? "Environment keys" : activeView === "billing" ? "Billing & plan" : activeView === "system" ? "System" : activeView === "mcp" ? "MCP servers" : activeView === "toolsets" ? "Toolsets" : activeView === "plugins" ? "Plugins" : "Providers" }}</div>
+        <div class="topbar-title">{{ activeView === "overview" ? "Overview" : activeView === "sessions" ? "Session history" : activeView === "chat" ? "Chat" : activeView === "localModels" ? "Local models" : activeView === "memory" ? "Memory" : activeView === "skills" ? "Skills" : activeView === "models" ? "Models" : activeView === "cron" ? "Cron jobs" : activeView === "webhooks" ? "Webhooks" : activeView === "profiles" ? "Profiles" : activeView === "analytics" ? "Analytics" : activeView === "achievements" ? "Achievements" : activeView === "logs" ? "Logs" : activeView === "pairing" ? "Pairing" : activeView === "keys" ? "Environment keys" : activeView === "billing" ? "Billing & plan" : activeView === "system" ? "System" : activeView === "mcp" ? "MCP servers" : activeView === "toolsets" ? "Toolsets" : activeView === "plugins" ? "Plugins" : activeView === "files" ? "Files" : "Providers" }}</div>
         <div class="control-row">
           <span v-if="profileService" class="muted">Profile: {{ activeProfileId }}</span>
           <span class="muted"><span class="status-dot" :class="{ 'status-success': gatewayStatus === 'ready' }"></span>{{ connectionLabel }}</span>
@@ -461,6 +466,8 @@ onUnmounted(() => {
         <McpServersView v-if="activeView === 'mcp' && mcpService" :service="mcpService" />
          <ToolsetsView v-else-if="activeView === 'toolsets' && toolsetsService" :service="toolsetsService" />
          <PluginsView v-else-if="activeView === 'plugins' && pluginsService" :service="pluginsService" />
+         <FilesView v-else-if="activeView === 'files' && filesService" :service="filesService" />
+         <section v-else-if="activeView === 'files' && !filesService" class="panel"><h2>Connect to Hermes first</h2><p class="muted">Authenticate with a dashboard to browse managed files.</p></section>
          <section v-else-if="activeView === 'plugins' && !pluginsService" class="panel"><h2>Connect to Hermes first</h2><p class="muted">Authenticate with a dashboard to manage plugins.</p></section>
          <section v-else-if="activeView === 'toolsets' && !toolsetsService" class="panel"><h2>Connect to Hermes first</h2><p class="muted">Authenticate with a dashboard to manage toolsets.</p></section>
         <section v-else-if="activeView === 'mcp' && !mcpService" class="panel"><h2>Connect to Hermes first</h2><p class="muted">Authenticate with a dashboard to manage MCP servers.</p></section>

@@ -271,3 +271,11 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `client/src/services/plugins/pluginsService.ts` | `HermesApiService.kt`, `PluginManageRepository.kt`, `PluginRemovalRepository.kt` | REST installed/catalog reads, install, update with capability consent, enable/disable, visibility, rescan, provider save and env secret update; `plugins.manage` RPC list/remove/settings/update-all/auto-update | `pluginsService.test.ts` verifies REST routes and profile scope plus RPC action params |
 | `shared/src/types/plugins.ts` | `PluginInfo.kt`, `PluginManageModels.kt` | Installed/catalog plugin DTOs, settings schema, server rows, update results, auto-update and update-all summaries | TypeScript typecheck |
 | `client/src/features/plugins/PluginsView.vue` | `PluginsScreen.kt`, `CatalogPluginsView.kt`, `PluginDetailDialog.kt` | Installed/catalog tabs, search/tier/status filters, install, toggle, update consent, uninstall, visibility, update-all review, provider choices and schema-driven settings | CI typecheck/build/tests; exact Android visual parity and complete orphan plugin handling remain |
+
+## Managed Files
+
+| Web target | Android source | Ported behavior | Verification |
+|---|---|---|---|
+| `client/src/services/files/filesService.ts` | Managed-file methods in `HermesApiService.kt` | GET `/api/files` and `/api/files/read`, POST `/api/files/mkdir`, multipart POST `/api/files/upload-stream`, DELETE `/api/files` | `filesService.test.ts` verifies encoded paths, folder body, multipart path/overwrite/file, delete body and 100 MiB rejection |
+| `shared/src/types/files.ts` | `ManagedFile.kt` | Managed file entry, list/read/action, mkdir and delete DTOs | TypeScript typecheck |
+| `client/src/features/files/FilesView.vue` | `FilesScreen.kt`, `FilesViewModel.kt` | Breadcrumbs, directory navigation, create folder, upload, download, file delete confirmation and scope-owned state reset when service changes | CI typecheck/build/tests; upload progress and browser streaming download remain platform differences |

@@ -93,3 +93,9 @@ This document records capabilities declared or used by the upstream Android appl
 - Installed/catalog and plugin lifecycle operations use the dashboard REST routes; the profile query is applied only to routes confirmed by the upstream `ProfileScopeInterceptor`.
 - Plugin removal, settings persistence, update-all and auto-update use the gateway `plugins.manage` RPC. The active profile is attached by the shared gateway profile decorator.
 - Plugin settings marked as secrets are written through the environment API and are not placed in the ordinary plugin settings RPC payload. Capability-expanding updates stop for explicit user review before the consent flag is sent.
+
+## Managed Files browser behavior
+
+- The browser uses the standard authenticated REST client for managed-file endpoints; `/api/files` is not in the upstream profile-scoped REST allowlist. The view resets its directory state when the authenticated service changes, preventing paths from the previous connection/profile context from being reused.
+- Upload uses the upstream multipart `upload-stream` contract (`path`, `overwrite`, `file`) and enforces the Android source ceiling of 100 MiB. Fetch does not expose upload progress percentage.
+- File downloads use `/api/files/read` and decode the returned base64 data URL into a browser Blob, matching the Android FilesViewModel read/open path. This is not constant-memory streaming; a future browser streaming download requires the gateway managed-file token/session semantics to be ported rather than guessing at a token.

@@ -30,3 +30,5 @@ export * from "./mcp.js";
 export * from "./toolsets.js";
 
 export * from "./plugins.js";
+
+export * from "./files.js";
