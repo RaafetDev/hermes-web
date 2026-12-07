@@ -11,6 +11,9 @@ describe("HermesSystemService", () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(json({ os: "Linux", cpu_percent: 12.5 }))
       .mockResolvedValueOnce(json({ gateway_running: true }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
       .mockResolvedValueOnce(json({ logged_in: true }))
       .mockResolvedValueOnce(json({ enabled: true, paused: false, min_idle_hours: 2.5 }))
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
@@ -18,6 +21,9 @@ describe("HermesSystemService", () => {
     const service = new HermesSystemService({ endpoint, authentication: { mode: "cookie" }, profile: "work", fetcher });
     await service.getSystemStats();
     await service.getStatus();
+    await service.startGateway();
+    await service.restartGateway();
+    await service.stopGateway();
     await service.getPortal();
     await service.getCurator();
     await service.setCuratorPaused(true);
@@ -28,6 +34,9 @@ describe("HermesSystemService", () => {
     })).toEqual([
       ["/prefix/api/system/stats", "", "GET", null],
       ["/prefix/api/status", "?profile=work", "GET", null],
+      ["/prefix/api/gateway/start", "?profile=work", "POST", null],
+      ["/prefix/api/gateway/restart", "?profile=work", "POST", null],
+      ["/prefix/api/gateway/stop", "?profile=work", "POST", null],
       ["/prefix/api/portal", "?profile=work", "GET", null],
       ["/prefix/api/curator", "?profile=work", "GET", null],
       ["/prefix/api/curator/paused", "?profile=work", "PUT", { paused: true }],
