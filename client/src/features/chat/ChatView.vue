@@ -140,9 +140,13 @@ async function acknowledgePendingSend(id: string): Promise<void> {
     "Delivery could not be confirmed. Continuing does not prove the message was delivered and may allow a later prompt to be sent. Continue?"
   )) return;
 
-  await sendStore.update(id, (row) => ({ ...row, userOrderingReleased: true }));
-  refreshPendingSends();
-  notice.value = "Uncertain delivery acknowledged. The receipt remains until an exact server match or manual removal.";
+  try {
+    await sendStore.update(id, (row) => ({ ...row, userOrderingReleased: true }));
+    refreshPendingSends();
+    notice.value = "Uncertain delivery acknowledged. The receipt remains until an exact server match or manual removal.";
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not persist the acknowledgement.";
+  }
 }
 
 /** Remove only the exact acknowledged UNKNOWN receipt; never delete a transcript row. */
@@ -158,7 +162,13 @@ async function removeAcknowledgedPendingSend(snapshot: PendingSend): Promise<voi
     "Remove this local delivery receipt? This does not delete any message on the Hermes server and does not confirm whether it was delivered."
   )) return;
 
-  const removed = await sendStore.dismissReleasedUnknown(snapshot);
+  let removed = false;
+  try {
+    removed = await sendStore.dismissReleasedUnknown(snapshot);
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not remove the local receipt.";
+    return;
+  }
   refreshPendingSends();
   if (!removed) {
     error.value = "The receipt changed before it could be removed. Refresh the transcript and try again.";
@@ -179,8 +189,12 @@ async function discardPendingSend(id: string): Promise<void> {
   ) return;
 
   if (!window.confirm("Discard this pending local send receipt?")) return;
-  await sendStore.remove(id);
-  refreshPendingSends();
+  try {
+    await sendStore.remove(id);
+    refreshPendingSends();
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not discard the local receipt.";
+  }
 }
 
 async function initializeOutbox(): Promise<boolean> {
