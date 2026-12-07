@@ -196,6 +196,58 @@ async function trackAction(name: string): Promise<void> {
     }
   }
 }
+async function createHook(): Promise<void> {
+  if (!hookCommand.value.trim() || hookBusy.value) return;
+  hookBusy.value = true;
+  error.value = "";
+  const parsedTimeout = hookTimeout.value.trim() ? Number.parseInt(hookTimeout.value, 10) : null;
+  try {
+    await props.service.createHook({
+      event: hookEvent.value,
+      command: hookCommand.value,
+      matcher: hookMatcher.value.trim() ? hookMatcher.value : null,
+      timeout: parsedTimeout == null ? null : Number.isFinite(parsedTimeout) ? parsedTimeout : 30,
+      approve: hookApprove.value
+    });
+    hookCommand.value = "";
+    hookMatcher.value = "";
+    hookTimeout.value = "";
+    hooks.value = await props.service.getHooks();
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not create shell hook.";
+  } finally { hookBusy.value = false; }
+}
+function requestHookRemoval(hook: SystemHookEntry): void {
+  if (!hook.event || !hook.command) return;
+  hookRemoveTarget.value = { event: hook.event, command: hook.command };
+}
+async function removeHook(): Promise<void> {
+  const target = hookRemoveTarget.value;
+  if (!target || hookBusy.value) return;
+  hookBusy.value = true;
+  hookRemoveTarget.value = null;
+  error.value = "";
+  try {
+    await props.service.deleteHook(target);
+    hooks.value = await props.service.getHooks();
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not delete shell hook.";
+  } finally { hookBusy.value = false; }
+}
+async function pruneCheckpoints(): Promise<void> {
+  if (pruneBusy.value) return;
+  pruneBusy.value = true;
+  pruneConfirmOpen.value = false;
+  error.value = "";
+  try {
+    const result = await props.service.pruneCheckpoints();
+    if (!result.ok) throw new Error(result.error ?? "Checkpoint pruning was rejected.");
+    if (!result.name) throw new Error("Checkpoint pruning was accepted but no action name was returned.");
+    void trackAction(result.name);
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not prune checkpoints.";
+  } finally { pruneBusy.value = false; }
+}
 async function runSystemOperation(operation: "doctor" | "security-audit" | "prompt-size" | "dump" | "config-migrate" | "update-skills"): Promise<void> {
   if (operationStarting.value) return;
   operationStarting.value = operation;
