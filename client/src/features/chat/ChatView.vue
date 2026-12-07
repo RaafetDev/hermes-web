@@ -12,7 +12,7 @@ import type { HermesGatewaySocket } from "../../services/gateway/gatewaySocket";
 import type { ParsedGatewayEvent } from "../../services/gateway/eventParser";
 import { StreamSegmentGate } from "../../services/gateway/streamSegmentGate";
 import type { HermesSessionService } from "../../services/sessions/sessionService";
-import { submitPrompt } from "./chatService";
+import { interruptSession, submitPrompt } from "./chatService";
 import { StreamingBuffer } from "./streamingBuffer";
 
 const props = defineProps<{
@@ -30,6 +30,7 @@ const sessionsLoading = ref(false);
 const resuming = ref(false);
 const sending = ref(false);
 const serverRunning = ref(false);
+const stopRequested = ref(false);
 const draft = ref("");
 const error = ref("");
 const notice = ref("");
@@ -171,6 +172,7 @@ async function createNewSession(): Promise<void> {
   notice.value = "";
   runtimeSessionId.value = "";
   serverRunning.value = false;
+  stopRequested.value = false;
   transcript.value = [];
   clearLiveTurn();
 
@@ -235,6 +237,7 @@ async function resumeSession(): Promise<void> {
 
     runtimeSessionId.value = runtimeId;
     serverRunning.value = result.running === true;
+    stopRequested.value = false;
     notice.value = result.running === true
       ? "Session resumed. The gateway reports an active turn."
       : "Session resumed. You can send a prompt.";
@@ -244,6 +247,25 @@ async function resumeSession(): Promise<void> {
     error.value = cause instanceof Error ? cause.message : "Could not resume this session.";
   } finally {
     resuming.value = false;
+  }
+}
+
+async function stopCurrentTurn(): Promise<void> {
+  if (!runtimeSessionId.value || !serverRunning.value || stopRequested.value) return;
+  if (props.gateway.status !== "ready") {
+    error.value = "The gateway connection is not ready; the interrupt request was not sent.";
+    return;
+  }
+
+  stopRequested.value = true;
+  error.value = "";
+  notice.value = "Interrupt request sent. Waiting for the gateway's terminal event…";
+  try {
+    const result = await interruptSession(props.gateway, runtimeSessionId.value);
+    if (result.status) notice.value = `Gateway interrupt status: ${result.status}. Waiting for the terminal event…`;
+  } catch (cause) {
+    stopRequested.value = false;
+    error.value = cause instanceof Error ? cause.message : "Could not interrupt the active turn.";
   }
 }
 
@@ -292,6 +314,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       reasoningText.value = "";
       thinkingText.value = "";
       serverRunning.value = true;
+      stopRequested.value = false;
       notice.value = "Assistant is responding…";
       break;
     }
@@ -418,6 +441,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       reasoningBuffer.clear();
       thinkingBuffer.clear();
       serverRunning.value = false;
+      stopRequested.value = false;
       notice.value = "Response completed. Refreshing the server transcript…";
       void refreshTranscript(true);
       break;
@@ -426,6 +450,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
     case "message.done":
       if (streamingText.value || reasoningText.value) sealCurrentSegment();
       serverRunning.value = false;
+      stopRequested.value = false;
       notice.value = "Response finished. Refreshing the server transcript…";
       void refreshTranscript(true);
       break;
@@ -558,6 +583,9 @@ onUnmounted(() => {
         <span class="muted">
           {{ serverRunning ? "Assistant turn is active; wait for completion" : runtimeSessionId ? "Connected to runtime session" : "Resume a session to enable chat" }}
         </span>
+        <button v-if="serverRunning" class="control" type="button" :disabled="stopRequested || gateway.status !== 'ready'" @click="stopCurrentTurn">
+          {{ stopRequested ? "Stopping…" : "Stop" }}
+        </button>
         <button class="primary-button" type="submit" :disabled="!canSend">
           {{ sending ? "Sending…" : "Send" }}
         </button>
