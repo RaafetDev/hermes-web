@@ -84,3 +84,13 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `data/remote/ProfileScopeInterceptor.kt` | `client/src/services/http/profileScope.ts`, `client/src/services/http/httpClient.ts` | IMPLEMENTED; allowlist tests | Exact REST prefixes/exact paths and explicit query override behavior ported |
 | `data/ws/WsProfileParams.kt`, `data/ws/WsMethods.kt` | `shared/src/gateway/profileScope.ts`, `client/src/services/gateway/gatewaySocket.ts` | IMPLEMENTED; method allowlist tests | Exact profile-scoped RPC allowlist; only allowlisted methods receive active profile, explicit profile wins |
 | `data/remote/HermesApiService.kt` profile methods | `client/src/services/profiles/profileService.ts` | IMPLEMENTED; endpoint tests | Profile CRUD basics, soul/model/description updates, auto-description and setup command |
+
+
+## Analytics module mapping
+
+| Upstream source | Web equivalent | Port status | Notes |
+|---|---|---|---|
+| `ui/analytics/AnalyticsScreen.kt`, `AnalyticsViewModel.kt` | `client/src/features/analytics/AnalyticsView.vue` | IMPLEMENTATION_IN_PROGRESS | Overview, Models, Skills and Tools tabs; 7/30/90-day selection, per-section stale cache and independent refresh; Android visual regression pending |
+| `data/model/AnalyticsResponses.kt` | `shared/src/types/analytics.ts` | IMPLEMENTED; typed DTOs | Usage, daily, model, auxiliary, skills, tools and detailed model capability response schemas |
+| `data/model/AnalyticsSummary.kt` | `shared/src/types/analytics.ts` | IMPLEMENTED; source-parity tests | Distinct valid active days, calendar gap fill bounded to 365 days, positive-only estimated/actual cost, input/output-only token total |
+| `data/remote/HermesApiService.kt` analytics methods | `client/src/services/analytics/analyticsService.ts` | IMPLEMENTED; endpoint tests | GET usage and model analytics with selected days; active profile query injected by the exact REST scope allowlist |
