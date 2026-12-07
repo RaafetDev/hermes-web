@@ -1,0 +1,138 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from "vue";
+import type { HermesSystemService } from "../../services/system/systemService";
+import type { SystemStatsResponse, SystemStatusResponse, SystemUpdateCheckResponse } from "@hermes-web/shared/types";
+
+const props = defineProps<{ service: HermesSystemService }>();
+const stats = ref<SystemStatsResponse | null>(null);
+const status = ref<SystemStatusResponse | null>(null);
+const update = ref<SystemUpdateCheckResponse | null>(null);
+const loading = ref(false);
+const checkingUpdate = ref(false);
+const error = ref("");
+const updateMessage = ref("");
+let generation = 0;
+
+const gatewayLabel = computed(() => status.value?.gateway_running === true ? "Running" : status.value?.gateway_running === false ? "Stopped" : "Unknown");
+
+function bytes(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return "—";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let amount = value, unit = 0;
+  while (Math.abs(amount) >= 1024 && unit < units.length - 1) { amount /= 1024; unit++; }
+  return `${amount.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
+}
+function duration(value: number | null | undefined): string {
+  if (value == null || value < 0 || !Number.isFinite(value)) return "—";
+  const total = Math.floor(value), days = Math.floor(total / 86400), hours = Math.floor(total % 86400 / 3600), minutes = Math.floor(total % 3600 / 60);
+  return [days ? `${days}d` : "", hours ? `${hours}h` : "", `${minutes}m`].filter(Boolean).join(" ");
+}
+function metric(value: number | null | undefined): string { return value == null ? "—" : `${Math.round(value)}%`; }
+function pressureLabel(value: string | null | undefined): string {
+  if (!value) return "Not reported";
+  return value === "unknown" ? "Unknown (sample unavailable or stale)" : value;
+}
+
+async function load(): Promise<void> {
+  const current = ++generation;
+  loading.value = true;
+  error.value = "";
+  const [host, gateway, updateCheck] = await Promise.allSettled([
+    props.service.getSystemStats(), props.service.getStatus(), props.service.checkForUpdate(false)
+  ]);
+  if (current !== generation) return;
+  if (host.status === "fulfilled") stats.value = host.value;
+  if (gateway.status === "fulfilled") status.value = gateway.value;
+  if (updateCheck.status === "fulfilled") update.value = updateCheck.value;
+  const failures = [host, gateway].filter((result) => result.status === "rejected");
+  if (failures.length === 2 && !stats.value && !status.value) {
+    error.value = failures.map(result => result.status === "rejected" ? result.reason instanceof Error ? result.reason.message : "Request failed" : "").join("; ");
+  }
+  loading.value = false;
+}
+async function checkUpdate(): Promise<void> {
+  checkingUpdate.value = true;
+  updateMessage.value = "";
+  try {
+    update.value = await props.service.checkForUpdate(true);
+    updateMessage.value = update.value.message ?? (update.value.update_available ? "An update is available." : "No update is reported.");
+  } catch (cause) {
+    updateMessage.value = cause instanceof Error ? cause.message : "Update check failed.";
+  } finally { checkingUpdate.value = false; }
+}
+watch(() => props.service, () => { stats.value = null; status.value = null; update.value = null; void load(); });
+onMounted(() => void load());
+</script>
+
+<template>
+  <section class="system-page">
+    <header class="system-heading">
+      <div><h1>System</h1><p class="muted">Host diagnostics and gateway status reported by the connected Hermes dashboard.</p></div>
+      <button class="control" type="button" :disabled="loading" @click="load">{{ loading ? "Refreshing…" : "Refresh" }}</button>
+    </header>
+    <p v-if="error" class="system-error" role="alert">{{ error }}</p>
+    <div class="system-grid">
+      <section class="panel system-card">
+        <div class="system-card-title"><h2>Host</h2><span class="muted">{{ stats?.platform ?? stats?.os ?? "—" }}</span></div>
+        <div v-if="!stats && loading" class="system-state">Loading host statistics…</div>
+        <div v-else-if="!stats" class="system-state">Host statistics are unavailable.</div>
+        <template v-else>
+          <dl class="system-details">
+            <div v-if="stats.os"><dt>Operating system</dt><dd>{{ stats.os }}<span v-if="stats.os_release"> {{ stats.os_release }}</span></dd></div>
+            <div v-if="stats.arch"><dt>Architecture</dt><dd>{{ stats.arch }}</dd></div>
+            <div v-if="stats.hostname"><dt>Hostname</dt><dd>{{ stats.hostname }}</dd></div>
+            <div v-if="stats.python_version"><dt>Python</dt><dd>{{ stats.python_version }}<span v-if="stats.python_impl"> ({{ stats.python_impl }})</span></dd></div>
+            <div v-if="stats.hermes_version"><dt>Hermes version</dt><dd>{{ stats.hermes_version }}</dd></div>
+          </dl>
+          <div class="system-metrics">
+            <article><span>CPU</span><strong>{{ metric(stats.cpu_percent) }}</strong><small>{{ stats.cpu_count ?? "—" }} cores</small></article>
+            <article><span>Memory</span><strong>{{ metric(stats.memory?.percent) }}</strong><small>{{ bytes(stats.memory?.used) }} / {{ bytes(stats.memory?.total) }}</small></article>
+            <article><span>Disk</span><strong>{{ metric(stats.disk?.percent) }}</strong><small>{{ bytes(stats.disk?.used) }} / {{ bytes(stats.disk?.total) }}</small></article>
+          </div>
+          <dl class="system-details">
+            <div v-if="stats.uptime_seconds != null"><dt>Uptime</dt><dd>{{ duration(stats.uptime_seconds) }}</dd></div>
+            <div v-if="stats.load_avg?.length"><dt>Load average</dt><dd>{{ stats.load_avg.map(n => n.toFixed(2)).join(", ") }}</dd></div>
+            <div v-if="stats.process?.pid != null"><dt>Gateway process ID</dt><dd>{{ stats.process.pid }}</dd></div>
+          </dl>
+          <p v-if="stats.psutil === false" class="system-warning">Install the psutil extra on the host to provide CPU, memory and disk metrics.</p>
+        </template>
+      </section>
+
+      <section class="panel system-card">
+        <div class="system-card-title"><h2>Gateway</h2><span class="system-status" :class="status?.gateway_running === true ? 'is-running' : status?.gateway_running === false ? 'is-stopped' : ''">{{ gatewayLabel }}</span></div>
+        <div v-if="!status && loading" class="system-state">Loading gateway status…</div>
+        <div v-else-if="!status" class="system-state">Gateway status is unavailable.</div>
+        <template v-else>
+          <dl class="system-details">
+            <div v-if="status.version"><dt>Version</dt><dd>{{ status.version }}</dd></div>
+            <div v-if="status.active_sessions != null"><dt>Active sessions</dt><dd>{{ status.active_sessions }}</dd></div>
+            <div v-if="status.gateway_pid != null"><dt>Process ID</dt><dd>{{ status.gateway_pid }}</dd></div>
+            <div v-if="status.auth_required != null"><dt>Authentication required</dt><dd>{{ status.auth_required ? "Yes" : "No" }}</dd></div>
+          </dl>
+          <div v-if="status.gateway_platforms && Object.keys(status.gateway_platforms).length" class="system-platforms">
+            <h3>Connected platforms</h3>
+            <div v-for="(platform, name) in status.gateway_platforms" :key="name" class="system-platform">
+              <span>{{ name }}</span><span class="muted">{{ platform?.state ?? "Unknown" }}</span>
+            </div>
+          </div>
+          <div v-if="status.memory || status.disk" class="system-pressure">
+            <h3>Host pressure (advisory)</h3>
+            <p v-if="status.memory">Memory: <strong>{{ pressureLabel(status.memory.pressure) }}</strong><span v-if="status.memory.system_available_mb != null"> · {{ status.memory.system_available_mb }} MB available</span></p>
+            <p v-if="status.disk">Disk: <strong>{{ pressureLabel(status.disk.pressure) }}</strong><span v-if="status.disk.used_percent != null"> · {{ metric(status.disk.used_percent) }} used</span></p>
+          </div>
+        </template>
+        <div class="system-update">
+          <div><h3>Hermes updates</h3><p class="muted">{{ update?.message ?? (update?.update_available ? `${update.behind ?? "A"} commits behind` : "Update status not checked yet.") }}</p></div>
+          <button class="control" type="button" :disabled="checkingUpdate" @click="checkUpdate">{{ checkingUpdate ? "Checking…" : "Check updates" }}</button>
+        </div>
+        <p v-if="updateMessage" class="system-update-message" role="status">{{ updateMessage }}</p>
+        <p v-if="update?.update_available && update.behind != null" class="muted">{{ update.behind }} commits behind upstream.</p>
+      </section>
+    </div>
+    <p class="system-footnote">This is the first read-only System slice. Gateway controls, backup/restore, credentials, curator, portal, hooks, checkpoints, and operation workflows remain in the parity backlog.</p>
+  </section>
+</template>
+
+<style scoped>
+.system-page{display:grid;gap:14px}.system-heading,.system-card-title,.system-update{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.system-heading h1,.system-card h2,.system-card h3{margin:0}.system-heading p{margin:5px 0 0}.system-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.system-card{padding:16px;display:grid;align-content:start;gap:14px;min-width:0}.system-card-title{align-items:center}.system-card-title h2{font-size:var(--md-sys-typescale-title-large-font-size)}.system-details{margin:0;display:grid;gap:9px}.system-details div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--md-sys-color-outline-variant);padding-bottom:7px}.system-details dt{color:var(--md-sys-color-on-surface-variant)}.system-details dd{margin:0;text-align:end;overflow-wrap:anywhere}.system-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.system-metrics article{display:grid;gap:4px;padding:12px;border-radius:var(--md-sys-shape-corner-medium);background:var(--md-sys-color-surface-container)}.system-metrics strong{font-size:1.35rem}.system-metrics small,.system-metrics span{color:var(--md-sys-color-on-surface-variant)}.system-status{padding:4px 9px;border-radius:999px;background:var(--md-sys-color-surface-container-high);font-size:var(--md-sys-typescale-label-medium-font-size)}.system-status.is-running{color:var(--hermes-status-success)}.system-status.is-stopped{color:var(--hermes-status-error)}.system-state,.system-footnote,.system-error{color:var(--md-sys-color-on-surface-variant)}.system-warning{margin:0;padding:10px;border-radius:var(--md-sys-shape-corner-medium);background:color-mix(in srgb,var(--hermes-status-warning) 12%,transparent)}.system-platforms,.system-pressure{display:grid;gap:8px}.system-platforms h3,.system-pressure h3,.system-update h3{font-size:var(--md-sys-typescale-title-medium-font-size)}.system-platform{display:flex;justify-content:space-between;gap:10px}.system-pressure p,.system-update p{margin:4px 0 0}.system-update{align-items:center;border-top:1px solid var(--md-sys-color-outline-variant);padding-top:12px}.system-update-message{margin:0;color:var(--md-sys-color-primary)}.system-footnote{margin:0;font-size:var(--md-sys-typescale-body-small-font-size)}.system-error{margin:0;color:var(--hermes-status-error)}@media(max-width:760px){.system-grid{grid-template-columns:1fr}}@media(max-width:480px){.system-heading,.system-update{align-items:stretch;flex-direction:column}.system-metrics{grid-template-columns:1fr}.system-details div{align-items:flex-start;flex-direction:column}.system-details dd{text-align:start}}
+</style>
