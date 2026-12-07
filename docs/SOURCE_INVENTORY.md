@@ -89,7 +89,7 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | achievements | 4 | NOT_ANALYZED |
 | analytics | 4 | NOT_ANALYZED |
 | billing | 4 | NOT_ANALYZED |
-| toolsets | 4 | NOT_ANALYZED |
+| toolsets | 4 | PARTIAL; list/detail UI and provider lifecycle contracts reviewed and mapped |
 | config | 3 | NOT_ANALYZED |
 | connectors | 3 | NOT_ANALYZED |
 | cron | 3 | NOT_ANALYZED |
@@ -343,3 +343,13 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | `ui/mcp/components/CatalogSection.kt` | Catalog search, installed state, required environment prompts and install | `client/src/features/mcp/McpServersView.vue` | PARTIAL; search, installed state, env prompt and install flows ported |
 | `data/model/McpServer.kt` | Server, test, add, catalog and install DTOs; plugin ownership and tool-count semantics | `shared/src/types/mcp.ts` | IMPLEMENTED for the core slice; runtime OAuth/replace-env DTOs pending |
 | `data/remote/HermesApiService.kt` MCP methods | Server list/toggle/test/delete/add and catalog list/install routes | `client/src/services/mcp/mcpService.ts` | IMPLEMENTED; route/method/body/profile contract tests added |
+
+
+## Toolsets source review and web port
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `ui/toolsets/ToolsetsScreen.kt`, `ToolsetsViewModel.kt` | Search/filter list, enabled toggle, tool chips and scope-aware state | `client/src/features/toolsets/ToolsetsView.vue` | IMPLEMENTATION_IN_PROGRESS |
+| `ui/toolsets/ToolsetDetailScreen.kt`, `ToolsetDetailViewModel.kt` | Provider selection, env-key save/reveal/clear and post-setup action log | `client/src/features/toolsets/ToolsetsView.vue` | IMPLEMENTATION_IN_PROGRESS |
+| `data/model/Toolset.kt`, `ToolsetConfig.kt` | Toolset list, provider matrix, readiness and mutation DTOs | `shared/src/types/toolsets.ts` | IMPLEMENTED for fields consumed by the view |
+| `data/remote/HermesApiService.kt` | Toolsets list/toggle/config/provider/env/post-setup and env reveal/delete REST contracts | `client/src/services/toolsets/toolsetsService.ts` | IMPLEMENTED; service contract tests cover routes, methods, bodies and profile scope |
