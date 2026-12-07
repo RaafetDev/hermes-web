@@ -361,6 +361,14 @@ async function downloadBackup(): Promise<void> {
     backupMessage.value = cause instanceof Error ? cause.message : "Backup download failed.";
   } finally { backupDownloading.value = false; }
 }
+async function copyShareUrl(url: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(url);
+    shareMessage.value = "Share URL copied.";
+  } catch {
+    shareMessage.value = "Clipboard access is unavailable in this browser context.";
+  }
+}
 async function createDebugShare(): Promise<void> {
   if (sharing.value) return;
   sharing.value = true;
@@ -579,7 +587,7 @@ onUnmounted(() => { generation++; dismissActionProgress(); });
           <p>Redacted: {{ debugShare.redacted == null ? "Unknown" : debugShare.redacted ? "Yes" : "No" }}</p>
           <p v-if="debugShare.auto_delete_seconds != null">Auto-delete after {{ duration(debugShare.auto_delete_seconds) }}</p>
           <div v-for="(url,label) in debugShare.urls ?? {}" :key="label" class="system-platform">
-            <span>{{ label }}</span><a v-if="safeHttpUrl(url)" class="system-link" :href="safeHttpUrl(url) ?? ''" target="_blank" rel="noopener noreferrer">Open share ↗</a><span v-else class="muted">Invalid or unsupported URL</span>
+            <span>{{ label }}</span><div v-if="safeHttpUrl(url)" class="system-curator-actions"><a class="system-link" :href="safeHttpUrl(url) ?? ''" target="_blank" rel="noopener noreferrer">Open share ↗</a><button class="control" type="button" @click="copyShareUrl(url)">Copy</button></div><span v-else class="muted">Invalid or unsupported URL</span>
           </div>
           <ul v-if="debugShare.failures?.length"><li v-for="(failure,index) in debugShare.failures" :key="index">{{ failure }}</li></ul>
         </div>
