@@ -48,8 +48,8 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 
 | Upstream source | Web equivalent | Port status | Notes |
 |---|---|---|---|
-| `ui/cron/CronJobsScreen.kt` | `client/src/features/cron/CronJobsView.vue` | IMPLEMENTATION_IN_PROGRESS | List, empty/loading/error states, status badges, details and implemented actions; source editor dialog not yet ported |
-| `ui/cron/CronJobsViewModel.kt` | `client/src/features/cron/CronJobsView.vue`, `client/src/services/cron/cronService.ts` | PARTIAL | Load, pause, resume, trigger, stop/cancel and delete; SWR cache, scope-fencing, cron.changed listener and editor workflows remain |
+| `ui/cron/CronJobsScreen.kt` | `client/src/features/cron/CronJobsView.vue` | IMPLEMENTATION_IN_PROGRESS | List, empty/loading/error states, status badges, details, editor and server-backed actions; component visual regression pending |
+| `ui/cron/CronJobsViewModel.kt` | `client/src/features/cron/CronJobsView.vue`, `client/src/features/cron/CronJobEditor.vue`, `client/src/services/cron/cronService.ts` | PARTIAL | Load, CRUD, pause/resume, trigger, stop/cancel, blueprint workflow and monitor rollback; profile-scope SWR/event refresh and background notifications remain |
 | `ui/cron/CronJobDisplayState.kt` | `shared/src/types/cron.ts` | IMPLEMENTED; unit-tested | Exact active/completed/error mapping and unknown-state fallback to paused |
 | `data/model/CronJob.kt`, `CronJobRequests.kt`, `CronBlueprint.kt` | `shared/src/types/cron.ts` | IMPLEMENTED; contract tests | DTO fields and request envelopes mapped from kotlinx.serialization source |
 | `data/remote/HermesApiService.kt` cron declarations | `client/src/services/cron/cronService.ts` | IMPLEMENTED; endpoint tests | Exact REST paths, verbs, profile query and JSON request envelope |
@@ -62,3 +62,13 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `ui/cron/CronJobsScreen.kt` (`CronJobEditorDialog`, `BlueprintSlotField`, `DeliverField`, `MonitorModeSection`) | `client/src/features/cron/CronJobEditor.vue` | IMPLEMENTATION_IN_PROGRESS | Create/edit form, blueprint slots, delivery targets, no-agent/monitor mutual exclusion, run continuity, validation and save rollback; component-level UI tests and visual comparison pending |
 | `ui/cron/CronJobsViewModel.kt` (`saveEditor`, `createNewJobWithMonitor`, `mapCronSaveError`) | `client/src/features/cron/CronJobEditor.vue`, `client/src/services/cron/cronService.ts` | PARTIAL | Source payload shape and monitor follow-up update/rollback ported; profile scope/cache and event invalidation pending |
 | `util/CronExpressionFormatter.kt` | `client/src/features/cron/cronExpression.ts` | IMPLEMENTED; unit-tested | Parser and human-readable output behavior ported; source test cases copied into `cronExpression.test.ts` |
+
+
+## Webhooks module mapping
+
+| Upstream source | Web equivalent | Port status | Notes |
+|---|---|---|---|
+| `ui/webhooks/WebhooksScreen.kt` | `client/src/features/webhooks/WebhooksView.vue` | IMPLEMENTATION_IN_PROGRESS | Global status, search, subscription cards, detail, create and delete dialogs, per-subscription toggle; visual regression pending |
+| `ui/webhooks/WebhooksViewModel.kt` | `client/src/features/webhooks/WebhooksView.vue` | PARTIAL | Profile-fenced global toggle, cache partition by profile, create/toggle/delete and reload; profile context currently defaults to Android's `default` because web profile picker is not ported |
+| `data/model/Webhook.kt`, `MessagingPlatform.kt` | `shared/src/types/webhooks.ts` | IMPLEMENTED; type and request contract tests | Subscription DTO, create/delete/toggle DTOs and profile-aware platform update response |
+| `data/remote/HermesApiService.kt` webhook declarations | `client/src/services/webhooks/webhookService.ts` | IMPLEMENTED; endpoint tests | Exact GET/POST/PUT/DELETE paths and request payloads; global toggle deliberately uses configurePlatform rather than legacy enable endpoint |
