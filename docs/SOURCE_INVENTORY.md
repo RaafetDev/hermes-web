@@ -194,3 +194,12 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | `ui/logs/LogsScreen.kt`, `LogsViewModel.kt` | Filtered server logs, local search, polling, export and auto-scroll | `client/src/features/logs/LogsView.vue` | PARTIAL; core behavior ported; Android visual comparison pending |
 | `data/model/LogResponse.kt` | Current and legacy log line response fields | `shared/src/types/logs.ts` | IMPLEMENTED; fallback tests |
 | `getLogs` in `data/remote/HermesApiService.kt` | Server-side log filters | `client/src/services/logs/logsService.ts` | IMPLEMENTED; profile-scoped endpoint tests |
+
+
+## Pairing source review and web port
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `ui/pairing/PairingScreen.kt`, `PairingViewModel.kt` | Pending and approved pairing requests and management actions | `client/src/features/pairing/PairingView.vue` | PARTIAL; core request management and change-event refresh ported; visual parity pending |
+| `data/model/Pairing.kt` | Pairing request/response and action payloads | `shared/src/types/pairing.ts` | IMPLEMENTED; normalization and key tests |
+| Pairing endpoints in `data/remote/HermesApiService.kt`, `ChangeEvents.PAIRING` | Pairing REST actions and live change notification | `client/src/services/pairing/pairingService.ts`, `client/src/App.vue` | IMPLEMENTED; profile-scoped contract tests and event wiring |
