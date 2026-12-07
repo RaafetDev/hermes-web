@@ -87,7 +87,7 @@ function normalizePendingSend(value: unknown): PendingSend | null {
 }
 
 function quarantineLegacyAttachments(row: PendingSend): PendingSend {
-  if (row.attachments.some((attachment) => !attachment.uri.startsWith("file:"))) {
+  if (row.attachments.some((attachment) => !attachment.uri.toLowerCase().startsWith("file:"))) {
     return { ...row, state: "REJECTED", requiresAttachmentRecovery: true };
   }
   return row;
