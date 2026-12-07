@@ -23,6 +23,19 @@ describe("HermesMemoryService", () => {
     expect(second.searchParams.get("profile")).toBe("work");
   });
 
+  it("normalizes omitted Kotlin default collections and optional fields", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ active: "builtin" }))
+      .mockResolvedValueOnce(json({ nodes: [{ id: "n1", label: "Skill", kind: "skill" }] }));
+    const service = new HermesMemoryService({ endpoint, authentication: { mode: "cookie" }, fetcher });
+    await expect(service.getMemory()).resolves.toMatchObject({ active: "builtin", providers: [], builtin_files: null });
+    await expect(service.getLearningGraph()).resolves.toMatchObject({
+      nodes: [{ id: "n1", label: "Skill", kind: "skill", useCount: 0, pinned: false, timestamp: null }],
+      edges: [],
+      memory: []
+    });
+  });
+
   it("uses exact provider config, update, setup and reset methods and bodies", async () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValue(json({ ok: true }));
