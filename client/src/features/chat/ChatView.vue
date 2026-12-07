@@ -11,8 +11,8 @@ import { mobileGatewayMethods } from "../../services/gateway/methods";
 import type { HermesGatewaySocket } from "../../services/gateway/gatewaySocket";
 import type { ParsedGatewayEvent } from "../../services/gateway/eventParser";
 import { StreamSegmentGate } from "../../services/gateway/streamSegmentGate";
-import type { HermesSessionService } from "../../services/sessions/sessionService";
-import { createSubmissionId, interruptSession, submitPrompt } from "./chatService";
+import type { HermesSessionService, StagedChatAttachment } from "../../services/sessions/sessionService";
+import { createSubmissionId, interruptSession, submitPrompt, type PromptImageRef } from "./chatService";
 import { StreamingBuffer } from "./streamingBuffer";
 import { applyToolOutputRisk } from "./toolRisk";
 import { classifySlashCommand } from "./slashCommands";
@@ -23,7 +23,8 @@ import {
   pendingSendIdsConfirmedBySubmissionIds,
   refusalReasonOf,
   type BusySendMode,
-  type PendingSend
+  type PendingSend,
+  type PendingSendAttachment
 } from "./pendingSendStore";
 
 const props = defineProps<{
@@ -46,6 +47,8 @@ const stopRequested = ref(false);
 const outboxReady = ref(false);
 const pendingSends = ref<PendingSend[]>([]);
 const draft = ref("");
+const pendingAttachments = ref<File[]>([]);
+const fileInput = ref<HTMLInputElement | null>(null);
 const error = ref("");
 const notice = ref("");
 const streamingText = ref("");
@@ -104,7 +107,7 @@ const canSend = computed(() =>
   !sending.value &&
   !resuming.value &&
   !serverRunning.value &&
-  draft.value.trim().length > 0
+  (draft.value.trim().length > 0 || pendingAttachments.value.length > 0)
 );
 const canQueue = computed(() =>
   Boolean(runtimeSessionId.value) &&
@@ -114,7 +117,7 @@ const canQueue = computed(() =>
   !sending.value &&
   !resuming.value &&
   serverRunning.value &&
-  draft.value.trim().length > 0
+  (draft.value.trim().length > 0 || pendingAttachments.value.length > 0)
 );
 const canSubmitSlashCommand = computed(() =>
   draft.value.trim().startsWith("/") &&
