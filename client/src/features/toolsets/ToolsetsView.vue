@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import type { HermesToolset, ToolsetConfig, ToolsetProvider } from "@hermes-web/shared/types";
+import type { HermesToolset, ToolsetConfig, ToolsetEnvVar, ToolsetProvider } from "@hermes-web/shared/types";
 import { HermesToolsetsService } from "../../services/toolsets/toolsetsService";
 const props=defineProps<{service:HermesToolsetsService}>();
 const rows=ref<HermesToolset[]>([]), loading=ref(false), error=ref(""), notice=ref(""), query=ref(""), filter=ref("all");
