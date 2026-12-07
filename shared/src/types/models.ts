@@ -125,3 +125,43 @@ export function mergeModelInfoCapabilities(providers: ModelProvider[], info: Mod
   });
   return changed?merged:providers;
 }
+
+/** Mirrors kotlinx.serialization with encodeDefaults=false and explicitNulls=false for MOA writes. */
+export function serializeMoaConfig(value: MoaConfigResponse): Record<string, unknown> {
+  const slot = (item: MoaModelSlot): Record<string, unknown> => {
+    const result: Record<string, unknown> = { provider: item.provider, model: item.model };
+    if (item.reasoning_effort !== null) result.reasoning_effort = item.reasoning_effort;
+    if (item.enabled !== true) result.enabled = item.enabled;
+    return result;
+  };
+  const preset = (item: MoaConfigPreset): Record<string, unknown> => {
+    const result: Record<string, unknown> = {
+      reference_models: item.reference_models.map(slot),
+      aggregator: slot(item.aggregator)
+    };
+    if (item.reference_temperature !== null) result.reference_temperature = item.reference_temperature;
+    if (item.aggregator_temperature !== null) result.aggregator_temperature = item.aggregator_temperature;
+    if (item.reference_timeout !== null) result.reference_timeout = item.reference_timeout;
+    if (item.degraded_reference_policy !== "loud") result.degraded_reference_policy = item.degraded_reference_policy;
+    if (item.fanout !== null) result.fanout = item.fanout;
+    if (item.max_tokens !== 4096) result.max_tokens = item.max_tokens;
+    if (item.enabled !== true) result.enabled = item.enabled;
+    return result;
+  };
+  const result: Record<string, unknown> = {};
+  if (value.default_preset !== "") result.default_preset = value.default_preset;
+  if (value.active_preset !== "") result.active_preset = value.active_preset;
+  if (Object.keys(value.presets).length) result.presets = Object.fromEntries(Object.entries(value.presets).map(([key, item]) => [key, preset(item)]));
+  if (value.reference_models.length) result.reference_models = value.reference_models.map(slot);
+  if (value.aggregator.provider !== "" || value.aggregator.model !== "" || value.aggregator.reasoning_effort !== null || value.aggregator.enabled !== true) {
+    result.aggregator = slot(value.aggregator);
+  }
+  if (value.reference_temperature !== null) result.reference_temperature = value.reference_temperature;
+  if (value.aggregator_temperature !== null) result.aggregator_temperature = value.aggregator_temperature;
+  if (value.reference_timeout !== null) result.reference_timeout = value.reference_timeout;
+  if (value.degraded_reference_policy !== "loud") result.degraded_reference_policy = value.degraded_reference_policy;
+  if (value.fanout !== null) result.fanout = value.fanout;
+  if (value.max_tokens !== 4096) result.max_tokens = value.max_tokens;
+  if (value.enabled !== true) result.enabled = value.enabled;
+  return result;
+}
