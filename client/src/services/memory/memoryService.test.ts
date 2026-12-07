@@ -8,7 +8,7 @@ const json = (value: unknown) => new Response(JSON.stringify(value), {
 });
 
 describe("HermesMemoryService", () => {
-  it("keeps memory global while profile-scoping the learning graph", async () => {
+  it("profile-scopes memory and learning graph routes according to the Android interceptor", async () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(json({ providers: [] }))
       .mockResolvedValueOnce(json({ nodes: [], edges: [], memory: [] }));
@@ -18,7 +18,7 @@ describe("HermesMemoryService", () => {
     const first = new URL(String(fetcher.mock.calls[0]![0]));
     const second = new URL(String(fetcher.mock.calls[1]![0]));
     expect(first.pathname).toBe("/proxy/api/memory");
-    expect(first.searchParams.has("profile")).toBe(false);
+    expect(first.searchParams.get("profile")).toBe("work");
     expect(second.pathname).toBe("/proxy/api/learning/graph");
     expect(second.searchParams.get("profile")).toBe("work");
   });
