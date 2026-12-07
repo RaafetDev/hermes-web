@@ -63,5 +63,6 @@ describe("HermesModelsService", () => {
       ["/base/api/model/moa", "?profile=work", "PUT"]
     ]);
     expect(JSON.parse(String(fetcher.mock.calls[3][1]?.body))).toEqual({ scope: "main", provider: "openai", model: "gpt-4.1" });
+    expect(JSON.parse(String(fetcher.mock.calls[4][1]?.body))).toEqual({ default_preset: "balanced", active_preset: "balanced" });
   });
 });
