@@ -692,6 +692,29 @@ onUnmounted(() => {
     <p v-if="error" class="chat-error" role="alert">{{ error }}</p>
     <p v-if="notice" class="chat-notice" aria-live="polite">{{ notice }}</p>
 
+    <section v-if="pendingSends.length" class="panel chat-outbox">
+      <header>
+        <strong>Pending send receipts</strong>
+        <span class="muted">{{ outboxDurable ? "IndexedDB · this browser profile" : "Memory only · this tab" }}</span>
+      </header>
+      <article v-for="receipt in pendingSends" :key="receipt.id" class="chat-outbox-row">
+        <div>
+          <strong>{{ receipt.state }}</strong>
+          <span class="muted">{{ receipt.mode }} · {{ new Date(receipt.createdAt).toLocaleString() }}</span>
+        </div>
+        <p>{{ receipt.text }}</p>
+        <small v-if="receipt.state === 'UNKNOWN'">
+          Delivery is uncertain. Hermes Web will not retry this automatically.
+        </small>
+        <small v-else-if="receipt.state === 'ACCEPTED'">
+          Gateway accepted this prompt; waiting for an exact REST row receipt.
+        </small>
+        <small v-else-if="receipt.state === 'REJECTED'">
+          This prompt needs manual recovery. No automatic retry was attempted.
+        </small>
+      </article>
+    </section>
+
     <section class="panel chat-transcript">
       <div v-if="!selectedSessionId" class="chat-placeholder">
         <h2>Select a session</h2>
@@ -793,6 +816,11 @@ onUnmounted(() => {
 .chat-error { color: var(--md-sys-color-error); font-size: 12px; }
 .chat-notice { color: var(--md-sys-color-on-surface-variant); font-size: 12px; }
 .chat-transcript { min-height: 300px; }
+.chat-outbox { display: grid; gap: 10px; }
+.chat-outbox > header, .chat-outbox-row > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 11px; }
+.chat-outbox-row { padding: 10px; border-radius: var(--hermes-shape-medium); background: var(--md-sys-color-surface-container-low); }
+.chat-outbox-row p { margin: 7px 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+.chat-outbox-row small { color: var(--md-sys-color-on-surface-variant); }
 .chat-message-list { display: grid; gap: 10px; max-height: 60vh; overflow: auto; }
 .chat-placeholder { padding: 44px 14px; text-align: center; color: var(--md-sys-color-on-surface-variant); }
 .chat-placeholder h2 { margin: 0 0 8px; }
