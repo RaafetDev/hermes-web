@@ -1,5 +1,5 @@
 import { HermesHttpClient, type HermesHttpClientOptions } from "../http/httpClient";
-import { normalizeSystemStats, normalizeSystemStatus, normalizeSystemUpdateCheck, type SystemStatsResponse, type SystemStatusResponse, type SystemUpdateCheckResponse } from "@hermes-web/shared/types";
+import { normalizeSystemStats, normalizeSystemStatus, normalizeSystemUpdateCheck, normalizeSystemPortal, normalizeSystemCurator, type SystemStatsResponse, type SystemStatusResponse, type SystemUpdateCheckResponse, type SystemPortalResponse, type SystemCuratorResponse } from "@hermes-web/shared/types";
 
 export interface HermesSystemServiceOptions {
   endpoint: HermesHttpClientOptions["endpoint"];
