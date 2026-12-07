@@ -1,0 +1,298 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from "vue";
+import type { Skill } from "@hermes-web/shared/types";
+import { HermesSkillsService } from "../../services/skills/skillsService";
+import { extractSkillCategories, extractSkillSources, filterSkills, type SkillStatusFilter } from "./skillFilters";
+
+const props = defineProps<{ service: HermesSkillsService }>();
+const skills = ref<Skill[]>([]);
+const query = ref("");
+const selectedStatus = ref<SkillStatusFilter>("all");
+const selectedCategory = ref<string | null>(null);
+const sourceFilter = ref<string | null>(null);
+const loading = ref(true);
+const error = ref("");
+const notice = ref("");
+const selectedSkillName = ref("");
+const editorSkillName = ref("");
+const editorContent = ref("");
+const originalContent = ref("");
+const loadingContent = ref(false);
+const savingContent = ref(false);
+const editorError = ref("");
+const showDiscardConfirm = ref(false);
+const uninstallTarget = ref("");
+const uninstalling = ref(false);
+const busySkills = ref(new Set<string>());
+const lockingSkillName = ref("");
+
+const categories = computed(() => extractSkillCategories(skills.value));
+const sources = computed(() => extractSkillSources(skills.value));
+const filteredSkills = computed(() => filterSkills(skills.value, {
+  query: query.value,
+  status: selectedStatus.value,
+  category: selectedCategory.value,
+  source: sourceFilter.value
+}));
+const selectedSkill = computed(() => skills.value.find(skill => skill.name === selectedSkillName.value) ?? null);
+const editorDirty = computed(() => editorContent.value !== originalContent.value);
+
+async function load(): Promise<void> {
+  loading.value = true;
+  error.value = "";
+  try {
+    skills.value = await props.service.getSkills();
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Failed to load installed skills";
+  } finally {
+    loading.value = false;
+  }
+}
+
+function setBusy(name: string, busy: boolean): void {
+  const next = new Set(busySkills.value);
+  if (busy) next.add(name); else next.delete(name);
+  busySkills.value = next;
+}
+
+async function toggleSkill(skill: Skill): Promise<void> {
+  if (busySkills.value.has(skill.name)) return;
+  const target = !skill.enabled;
+  skills.value = skills.value.map(item => item.name === skill.name ? { ...item, enabled: target } : item);
+  setBusy(skill.name, true);
+  try {
+    await props.service.toggleSkill(skill.name, target);
+  } catch (cause) {
+    skills.value = skills.value.map(item => item.name === skill.name ? { ...item, enabled: skill.enabled } : item);
+    notice.value = `Could not ${target ? "enable" : "disable"} ${skill.name}: ${cause instanceof Error ? cause.message : "Unknown error"}`;
+  } finally {
+    setBusy(skill.name, false);
+  }
+}
+
+async function toggleLock(skill: Skill): Promise<void> {
+  if (lockingSkillName.value) return;
+  const target = skill.locked !== true;
+  lockingSkillName.value = skill.name;
+  error.value = "";
+  try {
+    const result = await props.service.lockSkill(skill.name, target);
+    if (!result.ok || result.name !== skill.name) throw new Error("The server did not confirm the skill lock change");
+    skills.value = skills.value.map(item => item.name === skill.name ? { ...item, locked: result.locked } : item);
+    notice.value = result.locked ? `${skill.name} is locked` : `${skill.name} is unlocked`;
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not update skill lock";
+  } finally {
+    lockingSkillName.value = "";
+  }
+}
+
+async function openEditor(name: string): Promise<void> {
+  editorSkillName.value = name;
+  editorContent.value = "";
+  originalContent.value = "";
+  editorError.value = "";
+  loadingContent.value = true;
+  try {
+    const result = await props.service.getSkillContent(name);
+    if (editorSkillName.value !== name) return;
+    editorContent.value = result.content ?? "";
+    originalContent.value = result.content ?? "";
+  } catch (cause) {
+    editorError.value = cause instanceof Error ? cause.message : "Failed to load skill content";
+  } finally {
+    loadingContent.value = false;
+  }
+}
+
+async function saveEditor(): Promise<void> {
+  if (!editorSkillName.value || savingContent.value) return;
+  savingContent.value = true;
+  editorError.value = "";
+  try {
+    await props.service.saveSkillContent(editorSkillName.value, editorContent.value);
+    notice.value = `Saved ${editorSkillName.value}`;
+    editorSkillName.value = "";
+  } catch (cause) {
+    editorError.value = cause instanceof Error ? cause.message : "Failed to save skill content";
+  } finally {
+    savingContent.value = false;
+  }
+}
+
+function requestCloseEditor(): void {
+  if (editorDirty.value) showDiscardConfirm.value = true;
+  else editorSkillName.value = "";
+}
+
+async function confirmUninstall(): Promise<void> {
+  if (!uninstallTarget.value || uninstalling.value) return;
+  uninstalling.value = true;
+  error.value = "";
+  try {
+    await props.service.uninstallSkill(uninstallTarget.value);
+    notice.value = `Uninstalled ${uninstallTarget.value}`;
+    uninstallTarget.value = "";
+    selectedSkillName.value = "";
+    await load();
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Failed to uninstall skill";
+  } finally {
+    uninstalling.value = false;
+  }
+}
+
+function clearFilters(): void {
+  query.value = "";
+  selectedStatus.value = "all";
+  selectedCategory.value = null;
+  sourceFilter.value = null;
+}
+
+onMounted(() => { void load(); });
+</script>
+
+<template>
+  <section class="skills-page">
+    <header class="skills-heading">
+      <div><h1>Skills</h1><p class="muted">Installed skills, availability, locks and editable SKILL.md content</p></div>
+      <button class="control" type="button" :disabled="loading" @click="load">Refresh</button>
+    </header>
+    <p v-if="notice" class="skills-notice" role="status">{{ notice }}</p>
+    <div v-if="error" class="panel skills-error" role="alert">{{ error }}</div>
+
+    <section class="panel skills-filter-panel">
+      <label class="skills-search"><span>Search installed skills</span><input v-model="query" class="field-input" type="search" placeholder="Search by name or description…" /></label>
+      <div class="skills-filter-row">
+        <span class="muted">Status</span>
+        <button v-for="option in [{value:'all',label:'All'},{value:'enabled',label:'Enabled'},{value:'disabled',label:'Disabled'}]" :key="option.value" class="skills-chip" :aria-pressed="selectedStatus === option.value" type="button" @click="selectedStatus = option.value as SkillStatusFilter">{{ option.label }}</button>
+      </div>
+      <div v-if="categories.length" class="skills-filter-row">
+        <span class="muted">Category</span>
+        <button class="skills-chip" :aria-pressed="selectedCategory === null" type="button" @click="selectedCategory = null">All</button>
+        <button v-for="category in categories" :key="category" class="skills-chip" :aria-pressed="selectedCategory === category" type="button" @click="selectedCategory = category">{{ category }}</button>
+      </div>
+      <div v-if="sources.length" class="skills-filter-row">
+        <span class="muted">Source</span>
+        <button class="skills-chip" :aria-pressed="sourceFilter === null" type="button" @click="sourceFilter = null">All</button>
+        <button v-for="source in sources" :key="source" class="skills-chip" :aria-pressed="sourceFilter === source" type="button" @click="sourceFilter = source">{{ source }}</button>
+      </div>
+      <div class="skills-filter-footer"><span class="muted">{{ filteredSkills.length }} of {{ skills.length }} skills</span><button class="text-control" type="button" @click="clearFilters">Clear filters</button></div>
+    </section>
+
+    <div v-if="loading && !skills.length" class="panel skills-state">Loading installed skills…</div>
+    <div v-else-if="error && !skills.length" class="panel skills-state"><button class="control" type="button" @click="load">Retry</button></div>
+    <div v-else-if="!filteredSkills.length" class="panel skills-state">
+      <h2>{{ skills.length ? "No matching skills" : "No installed skills" }}</h2>
+      <p class="muted">{{ skills.length ? "Try changing your search or filters." : "Hub browsing and installation are not included in this installed-skills port yet." }}</p>
+      <button v-if="skills.length" class="control" type="button" @click="clearFilters">Clear filters</button>
+    </div>
+    <div v-else class="skills-list">
+      <article v-for="skill in filteredSkills" :key="skill.name" class="panel skill-card">
+        <div class="skill-card-main" role="button" tabindex="0" @click="selectedSkillName = skill.name" @keydown.enter="selectedSkillName = skill.name">
+          <div class="skill-card-title"><strong>{{ skill.name }}</strong><span class="skill-source" :data-source="skill.source || 'unknown'">{{ skill.source || "unknown" }}</span></div>
+          <small v-if="skill.category" class="muted">{{ skill.category }}</small>
+          <p v-if="skill.description" class="muted">{{ skill.description }}</p>
+          <div class="skill-card-meta">
+            <span class="skill-state" :data-enabled="skill.enabled">{{ skill.enabled ? "Enabled" : "Disabled" }}</span>
+            <span v-if="skill.pinned" class="muted">Pinned</span>
+            <span v-if="skill.locked" class="skill-locked">Locked</span>
+          </div>
+        </div>
+        <div class="skill-card-actions">
+          <label class="skill-toggle"><input type="checkbox" :checked="skill.enabled" :disabled="busySkills.has(skill.name)" @change="toggleSkill(skill)" /><span>Enabled</span></label>
+          <button class="control" type="button" @click="openEditor(skill.name)">Edit</button>
+          <button v-if="skill.source === 'hub'" class="control danger-control" type="button" :disabled="uninstalling" @click="uninstallTarget = skill.name">Uninstall</button>
+        </div>
+      </article>
+    </div>
+    <p class="muted skills-footnote">This stage ports installed-skill management. Hub search, security scanning, preview and installation remain separate work.</p>
+
+    <div v-if="selectedSkill" class="skills-overlay" @click.self="selectedSkillName = ''">
+      <section class="panel skills-dialog" role="dialog" aria-modal="true" :aria-label="selectedSkill.name + ' details'">
+        <header class="skills-dialog-heading"><div><h2>{{ selectedSkill.name }}</h2><p class="muted">{{ selectedSkill.description || "No description provided." }}</p></div><button class="control" type="button" @click="selectedSkillName = ''">Close</button></header>
+        <dl class="skill-detail-list">
+          <div><dt>Source</dt><dd>{{ selectedSkill.source || "Unknown" }}</dd></div>
+          <div><dt>Category</dt><dd>{{ selectedSkill.category || "—" }}</dd></div>
+          <div><dt>State</dt><dd>{{ selectedSkill.enabled ? "Enabled" : "Disabled" }}</dd></div>
+          <div><dt>Pinned</dt><dd>{{ selectedSkill.pinned == null ? "Unknown" : selectedSkill.pinned ? "Yes" : "No" }}</dd></div>
+          <div><dt>Lock</dt><dd>{{ selectedSkill.locked == null ? "Not reported" : selectedSkill.locked ? "Locked" : "Unlocked" }}</dd></div>
+        </dl>
+        <div v-if="selectedSkill.linked_files?.length" class="skill-linked-files"><strong>Linked files</strong><code v-for="file in selectedSkill.linked_files" :key="file">{{ file }}</code></div>
+        <div class="skills-dialog-actions"><button class="control" type="button" :disabled="lockingSkillName === selectedSkill.name" @click="toggleLock(selectedSkill)">{{ lockingSkillName === selectedSkill.name ? "Saving…" : selectedSkill.locked ? "Unlock skill" : "Lock skill" }}</button><button class="primary-button" type="button" @click="openEditor(selectedSkill.name)">Edit content</button></div>
+      </section>
+    </div>
+
+    <div v-if="editorSkillName" class="skills-overlay" @click.self="requestCloseEditor">
+      <section class="panel skills-editor" role="dialog" aria-modal="true" :aria-label="'Edit ' + editorSkillName">
+        <header class="skills-dialog-heading"><div><h2>Edit {{ editorSkillName }}</h2><p class="muted">Edit the complete skill content (SKILL.md)</p></div><button class="control" type="button" :disabled="savingContent" @click="requestCloseEditor">Close</button></header>
+        <div v-if="loadingContent" class="skills-state">Loading skill content…</div>
+        <div v-else-if="editorError && !originalContent" class="skills-error" role="alert">{{ editorError }}</div>
+        <template v-else>
+          <textarea v-model="editorContent" class="field-input skills-editor-text" spellcheck="false" :disabled="savingContent" placeholder="Skill content…" />
+          <p v-if="editorError" class="skills-error" role="alert">{{ editorError }}</p>
+          <footer class="skills-editor-footer"><span class="muted">{{ editorDirty ? "Unsaved changes" : "No unsaved changes" }}</span><button class="primary-button" type="button" :disabled="savingContent || !editorDirty" @click="saveEditor">{{ savingContent ? "Saving…" : "Save changes" }}</button></footer>
+        </template>
+      </section>
+    </div>
+
+    <div v-if="showDiscardConfirm" class="skills-overlay">
+      <section class="panel skills-confirm" role="dialog" aria-modal="true"><h2>Discard changes?</h2><p class="muted">Your unsaved skill edits will be lost.</p><div class="skills-dialog-actions"><button class="control" type="button" @click="showDiscardConfirm = false">Keep editing</button><button class="danger-control" type="button" @click="showDiscardConfirm = false; editorSkillName = ''">Discard</button></div></section>
+    </div>
+
+    <div v-if="uninstallTarget" class="skills-overlay">
+      <section class="panel skills-confirm" role="dialog" aria-modal="true"><h2>Uninstall {{ uninstallTarget }}?</h2><p class="muted">This removes the hub-installed skill from the active profile.</p><div class="skills-dialog-actions"><button class="control" type="button" :disabled="uninstalling" @click="uninstallTarget = ''">Cancel</button><button class="danger-control" type="button" :disabled="uninstalling" @click="confirmUninstall">{{ uninstalling ? "Uninstalling…" : "Confirm uninstall" }}</button></div></section>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.skills-page { display: grid; gap: 14px; }
+.skills-heading, .skills-filter-footer, .skill-card-title, .skill-card-meta, .skill-card-actions, .skills-dialog-heading, .skills-dialog-actions, .skills-editor-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.skills-heading h1 { margin: 0 0 6px; }
+.skills-heading p { margin: 0; }
+.skills-filter-panel { display: grid; gap: 10px; }
+.skills-search { display: grid; gap: 6px; }
+.skills-search span { color: var(--md-sys-color-on-surface-variant); font-size: 12px; }
+.skills-filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.skills-filter-row > .muted { min-width: 58px; font-size: 11px; }
+.skills-chip { padding: 6px 10px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: 999px; background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface-variant); cursor: pointer; font-size: 11px; }
+.skills-chip[aria-pressed="true"] { border-color: transparent; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.skills-filter-footer { justify-content: flex-start; font-size: 11px; }
+.text-control { border: 0; padding: 0; background: none; color: var(--md-sys-color-primary); cursor: pointer; }
+.skills-list { display: grid; gap: 10px; }
+.skill-card { display: grid; gap: 12px; }
+.skill-card-main { min-width: 0; cursor: pointer; }
+.skill-card-title { justify-content: flex-start; flex-wrap: wrap; }
+.skill-card-title strong { font-size: 15px; }
+.skill-card-main p { margin: 6px 0; }
+.skill-source, .skill-state, .skill-locked { display: inline-flex; padding: 3px 8px; border-radius: 999px; background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface-variant); font-size: 10px; text-transform: capitalize; }
+.skill-state[data-enabled="true"] { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.skill-locked { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
+.skill-card-meta { justify-content: flex-start; font-size: 11px; }
+.skill-card-actions { justify-content: flex-start; flex-wrap: wrap; border-top: 1px solid var(--md-sys-color-outline-variant); padding-top: 10px; }
+.skill-toggle { display: flex; align-items: center; gap: 6px; margin-inline-end: auto; font-size: 12px; }
+.skill-toggle input { width: 18px; height: 18px; accent-color: var(--md-sys-color-primary); }
+.danger-control { border: 1px solid var(--md-sys-color-error); border-radius: 999px; padding: 8px 13px; background: transparent; color: var(--md-sys-color-error); cursor: pointer; }
+.skills-footnote { margin: 0; font-size: 11px; }
+.skills-state { padding: 24px; display: grid; gap: 8px; justify-items: center; text-align: center; }
+.skills-state h2, .skills-state p { margin: 0; }
+.skills-notice { margin: 0; color: var(--md-sys-color-on-surface-variant); }
+.skills-error { color: var(--hermes-status-error); }
+.skills-overlay { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: rgb(0 0 0 / 48%); }
+.skills-dialog, .skills-editor, .skills-confirm { width: min(680px, 100%); max-height: 90vh; overflow: auto; display: grid; gap: 14px; }
+.skills-confirm { width: min(420px,100%); }
+.skills-dialog-heading { align-items: flex-start; }
+.skills-dialog-heading h2 { margin: 0 0 4px; }
+.skills-dialog-heading p { margin: 0; }
+.skill-detail-list { display: grid; gap: 8px; margin: 0; }
+.skill-detail-list > div { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--md-sys-color-outline-variant); }
+.skill-detail-list dt { color: var(--md-sys-color-on-surface-variant); }
+.skill-detail-list dd { margin: 0; text-align: end; }
+.skill-linked-files { display: grid; gap: 6px; }
+.skill-linked-files code { padding: 6px 8px; border-radius: 6px; background: var(--md-sys-color-surface-container-high); overflow-wrap: anywhere; }
+.skills-dialog-actions { justify-content: flex-start; flex-wrap: wrap; }
+.skills-editor-text { min-height: 48vh; resize: vertical; font-family: var(--hermes-font-mono); font-size: 12px; line-height: 1.5; white-space: pre; }
+.skills-editor-footer { justify-content: space-between; }
+@media (max-width: 600px) { .skills-heading { align-items: flex-start; } .skill-card-actions { gap: 8px; } .skills-dialog-heading { flex-direction: column; } }
+</style>
