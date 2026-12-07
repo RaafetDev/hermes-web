@@ -77,9 +77,9 @@ function normalizePendingSend(value: unknown): PendingSend | null {
     mode: value.mode as BusySendMode,
     state,
     createdAt: typeof value.createdAt === "number" ? value.createdAt : 0,
-    attempts: typeof value.attempts === "number" && Number.isSafeInteger(value.attempts) ? value.attempts : 0,
+    attempts: typeof value.attempts === "number" && Number.isSafeInteger(value.attempts) && value.attempts >= 0 ? value.attempts : 0,
     requiresAttachmentRecovery: value.requiresAttachmentRecovery === true,
-    userRowId: typeof value.userRowId === "number" && Number.isSafeInteger(value.userRowId) ? value.userRowId : null,
+    userRowId: typeof value.userRowId === "number" && Number.isSafeInteger(value.userRowId) && value.userRowId > 0 ? value.userRowId : null,
     requiresExactReconciliation: value.requiresExactReconciliation === true,
     userOrderingReleased: value.userOrderingReleased === true,
     refusalReason: typeof value.refusalReason === "string" ? value.refusalReason : null
