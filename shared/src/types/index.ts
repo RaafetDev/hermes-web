@@ -5,3 +5,5 @@ export * from "./serialization.js";
 export * from "./sessionBranchTree.js";
 
 export * from "./profiles.js";
+
+export * from "./analytics.js";
