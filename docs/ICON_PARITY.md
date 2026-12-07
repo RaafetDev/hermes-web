@@ -49,7 +49,7 @@ The source registry defines these icons. The web port must bundle matching Mater
 | Plugins | `Icons.Filled.Extension` |
 | Configuration | `Icons.Filled.Code` |
 | Connectors | `Icons.Filled.Power` |
-| Memory | Custom `NeurologyIcon` vector |
+| Memory | Custom `NeurologyIcon` vector | `client/src/components/HermesNeurologyIcon.vue` | IMPLEMENTED; exact path and transform test |
 | Models | `Icons.Filled.Psychology` |
 | Local models | `Icons.Filled.Memory` |
 | Pairing | `Icons.Filled.Devices` |
@@ -64,6 +64,8 @@ The source registry defines these icons. The web port must bundle matching Mater
 | Files | `Icons.Filled.Folder` |
 | Achievements | `Icons.Filled.EmojiEvents` |
 | Settings | `Icons.Filled.Settings` |
+
+The custom Memory icon is now ported byte-for-byte at the path-data level: `client/src/icons/neurology.ts` contains the exact `PATH` string, original 960×960 viewport and +960 Y translation from `NeurologyIcon.kt`; `client/src/components/HermesNeurologyIcon.vue` renders it with `currentColor`. `client/src/icons/neurology.test.ts` guards the coordinate system and path signature.
 
 This manifest is not a claim that the corresponding web screens are implemented. It is the exact source icon inventory to use as those screens are ported.
 
