@@ -171,7 +171,7 @@ onUnmounted(() => {
           <h2>Host hardware</h2>
           <dl>
             <div v-if="hardware.gpuName"><dt>GPU</dt><dd>{{ hardware.gpuName }}</dd></div>
-            <div v-if="hardware.vramTotalBytes > 0"><dt>{{ hardware.uma ? "Unified memory" : "VRAM" }}</dt><dd>{{ formatBytes(hardware.vramUsedBytes ?? 0) }} / {{ formatBytes(hardware.vramTotalBytes) }}</dd></div>
+            <div v-if="hardware.vramTotalBytes > 0"><dt>{{ hardware.uma ? "Unified memory" : "VRAM" }}</dt><dd>{{ hardware.vramUsedBytes == null ? formatBytes(hardware.vramTotalBytes) : formatBytes(hardware.vramUsedBytes) + " / " + formatBytes(hardware.vramTotalBytes) }}</dd></div>
             <div v-if="hardware.vramTotalBytes > 0"><dt>Usable VRAM</dt><dd>{{ formatBytes(hardware.vramUsableBytes) }}</dd></div>
             <div v-if="hardware.gpuUtilPercent != null"><dt>GPU utilization</dt><dd>{{ hardware.gpuUtilPercent }}%</dd></div>
             <div><dt>RAM available</dt><dd>{{ formatBytes(hardware.ramAvailableBytes) }} / {{ formatBytes(hardware.ramTotalBytes) }}</dd></div>
