@@ -20,7 +20,7 @@ test("maps networking and models to shared/client/server boundaries", () => {
   );
   assert.equal(
     mapUpstreamPath("app/src/main/java/com/m57/hermescontrol/data/model/Session.kt"),
-    "shared/types/"
+    "shared/src/types/"
   );
 });
 
@@ -48,5 +48,21 @@ test("maps Cron source models and schedule formatting to their exact web modules
   assert.equal(
     mapUpstreamPath("app/src/main/java/com/m57/hermescontrol/util/CronExpressionFormatter.kt"),
     "client/src/features/cron/cronExpression.ts"
+  );
+});
+
+
+test("maps webhook source models and management UI to their exact web modules", () => {
+  assert.equal(
+    mapUpstreamPath("app/src/main/java/com/m57/hermescontrol/data/model/Webhook.kt"),
+    "shared/src/types/webhooks.ts"
+  );
+  assert.equal(
+    mapUpstreamPath("app/src/main/java/com/m57/hermescontrol/data/model/MessagingPlatform.kt"),
+    "shared/src/types/webhooks.ts"
+  );
+  assert.equal(
+    mapUpstreamPath("app/src/main/java/com/m57/hermescontrol/ui/webhooks/WebhooksScreen.kt"),
+    "client/src/features/webhooks/"
   );
 });
