@@ -331,3 +331,15 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | `data/model/ActionResponse.kt`, `DebugShareResponse.kt` | Backup archive/action response and debug-share URLs/failures/redaction/expiry DTOs | `shared/src/types/system.ts` | IMPLEMENTED for fields used by the web view |
 | `data/remote/HermesApiService.kt` (backup/import/debug-share methods) | POST backup with JSON body; streamed GET download; multipart import with `force` and `file`; debug-share POST with redaction flag | `client/src/services/system/systemService.ts`, `client/src/services/http/httpClient.ts` | IMPLEMENTED; stream response is not buffered, multipart body leaves Content-Type boundary to browser, active profile is applied |
 | `util/StreamingUriRequestBody.kt` | 100 MiB maximum restore upload and streaming request behavior | `client/src/services/system/systemService.ts` | 100 MiB limit enforced before upload; browser upload progress percentage remains unavailable |
+
+
+## MCP servers source review and web port
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `ui/mcp/McpServersScreen.kt` | Installed/catalog tabs, search/filter, add/import actions, server list and details | `client/src/features/mcp/McpServersView.vue` | PARTIAL; installed and catalog tabs/search/filter/add controls ported; JSON import and details/RTL parity remain pending |
+| `ui/mcp/McpServersViewModel.kt` | Load/toggle/test/test-all/delete/add, catalog load/install and form normalization | `client/src/services/mcp/mcpService.ts`, `client/src/features/mcp/McpServersView.vue` | PARTIAL; core REST management and catalog workflows ported; OAuth, raw config env edit, JSON import and WS runtime status pending |
+| `ui/mcp/components/AddServerSection.kt`, `ServerCard.kt` | HTTP/STDIO add forms, auth modes, server status, toggle/test/delete actions, plugin ownership | `client/src/features/mcp/McpServersView.vue` | PARTIAL; HTTP/STDIO form, header/OAuth auth selection, plugin-owned read-only controls and test results ported |
+| `ui/mcp/components/CatalogSection.kt` | Catalog search, installed state, required environment prompts and install | `client/src/features/mcp/McpServersView.vue` | PARTIAL; search, installed state, env prompt and install flows ported |
+| `data/model/McpServer.kt` | Server, test, add, catalog and install DTOs; plugin ownership and tool-count semantics | `shared/src/types/mcp.ts` | IMPLEMENTED for the core slice; runtime OAuth/replace-env DTOs pending |
+| `data/remote/HermesApiService.kt` MCP methods | Server list/toggle/test/delete/add and catalog list/install routes | `client/src/services/mcp/mcpService.ts` | IMPLEMENTED; route/method/body/profile contract tests added |

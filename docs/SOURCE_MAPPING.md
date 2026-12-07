@@ -245,3 +245,12 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `client/src/services/http/httpClient.ts` | Retrofit `@Streaming` download behavior and upstream auth/profile interceptors | Authenticated `requestStream` returns a response body without parsing/buffering it; profile scope and bearer/cookie auth are retained | Stream service test verifies a readable response body and profile query |
 | `client/src/services/system/systemService.ts` | `HermesApiService.kt`, `ActionResponse.kt`, `DebugShareResponse.kt` | Backup POST with `{}`, download GET with archive query, multipart restore with `force=false`/file and active profile, debug-share POST with redact flag | Service tests assert route, method, query and multipart fields |
 | `client/src/features/system/SystemView.vue` | `OperationsSection.kt`, `SystemViewModel.kt` | Backup creation, streamed file save with 404 retry, 100 MiB restore picker/confirmation/action tracking, redacted debug-share links/failures/copy | CI typecheck/build/tests; download requires browser File System Access API; upload progress indicator and fallback for unsupported browsers remain |
+
+
+## MCP server management core
+
+| Web target | Android source | Ported behavior | Verification |
+|---|---|---|---|
+| `client/src/services/mcp/mcpService.ts` | `data/remote/HermesApiService.kt` MCP methods | GET server list/catalog; PUT enabled; POST test/add/catalog install; DELETE server | `mcpService.test.ts` verifies route, method, JSON bodies and profile query scope |
+| `shared/src/types/mcp.ts` | `data/model/McpServer.kt` | Installed server, tool test, add request, catalog entry/env and install request DTOs | TypeScript typecheck |
+| `client/src/features/mcp/McpServersView.vue` | `McpServersScreen.kt`, `McpServersViewModel.kt`, AddServerSection/CatalogSection/ServerCard | HTTP/STDIO add, auth mode, installed filtering, plugin-owned restrictions, test/test-all, delete confirmation, catalog search and env-backed install | CI typecheck/build/tests; runtime WS status, OAuth and raw-config env edit remain pending |
