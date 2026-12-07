@@ -2,7 +2,7 @@
 
 ## Source of truth
 
-The web design system is derived from the upstream Compose implementation at commit `d6ebc909c5fd7f76fe6224970bf4ac0415594e36`, not from generic Material defaults.
+The web design system is derived from the upstream Compose implementation at commit `e08fedf5532fecc3ffda0dad072de21c646caefb`, not from generic Material defaults.
 
 Primary sources:
 - `DESIGN.md`
