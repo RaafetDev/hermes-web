@@ -9,3 +9,5 @@ export * from "./profiles.js";
 export * from "./analytics.js";
 
 export * from "./achievements.js";
+
+export * from "./logs.js";
