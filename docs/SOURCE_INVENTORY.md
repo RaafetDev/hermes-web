@@ -267,3 +267,14 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | `data/ws/ModelOptionsRepository.kt`, `ModelCatalogStore.kt` | WebSocket model.options RPC, REST fallback, scope-partitioned cache, TTL and in-flight deduplication | `client/src/services/models/modelsService.ts` | PARTIAL; RPC/REST/cache implemented in per-service cache, not shared cross-screen store |
 | `data/model/ModelOption.kt`, `ModelInfoResponse.kt`, `ModelAssignment.kt` | Provider catalog, capabilities, model info, auxiliary and MOA DTOs | `shared/src/types/models.ts` | IMPLEMENTED; normalization and capability merge tests |
 | Model-related routes in `data/remote/HermesApiService.kt` and profile update route | Model options/info/assignment/MOA and profile model update | `client/src/services/models/modelsService.ts`, `client/src/services/profiles/profileService.ts` | IMPLEMENTED; exact route and profile-scope tests |
+
+## Skills
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `ui/skills/SkillsScreen.kt`, `SkillsViewModel.kt` | Installed/Hub view state, cache, filtering, mutations, previews, scans and editor state | `client/src/features/skills/SkillsView.vue` | PARTIAL; workflows ported, UI/accessibility parity pending |
+| `ui/skills/components/InstalledSkillsView.kt`, `SkillCard.kt`, `SkillDetailDialog.kt`, `SkillEditorDialog.kt` | Installed skill cards, detail/lock and content editing | `client/src/features/skills/SkillsView.vue` | IMPLEMENTED; web dialogs differ in layout |
+| `ui/skills/components/HubBrowseView.kt`, `HubSkillCard.kt`, `SkillScanViews.kt`, `SkillScanPresentation.kt` | Hub discovery, preview, scan and scan-result presentation | `client/src/features/skills/SkillsView.vue` | IMPLEMENTED; responsive web composition |
+| `data/model/Skill.kt` and related skill DTOs | Installed skill, Hub, scan, content and lock payloads | `shared/src/types/skills.ts` | IMPLEMENTED; normalizer tests |
+| Skill endpoints in `data/remote/HermesApiService.kt` | Skills actions, Hub search/install/update and content APIs | `client/src/services/skills/skillsService.ts` | IMPLEMENTED; exact route/body/profile tests |
+| `data/local/SwrCache.kt` | DataScope-keyed stale-while-revalidate cache | `client/src/services/skills/skillsService.ts` | PARTIAL; five-minute cache is scoped to the authenticated profile service instance |
