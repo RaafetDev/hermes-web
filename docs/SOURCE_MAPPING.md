@@ -200,3 +200,12 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `client/src/services/skills/skillsService.ts` | `data/remote/HermesApiService.kt` Hub methods | Profile-scoped search/sources/preview/scan/install/uninstall/update endpoints | `skillsService.test.ts` |
 | `shared/src/types/skills.ts` | `data/model/Skill.kt`, `SkillHubPreviewResponse.kt` | Hub skill, installed entry, source, preview and scan DTOs | TypeScript typecheck |
 | `client/src/features/skills/SkillsView.vue` | `ui/skills/components/HubBrowseView.kt`, `HubSkillCard.kt`, `SkillScanPresentation.kt`, `SkillScanViews.kt` | Featured/source landing, search, preview, scan findings/policy, install and update-from-Hub | CI build and tests; forced pre-scan gate not implemented |
+
+
+## System host and gateway slice
+
+| Web target | Android source | Ported behavior | Verification |
+|---|---|---|---|
+| `client/src/services/system/systemService.ts` | `data/remote/HermesApiService.kt` System methods | GET `api/system/stats`, `api/status`, `api/portal`, `api/curator`; POST gateway start/stop/restart and curator run; PUT curator paused with `{ paused }` | `systemService.test.ts` covers exact read paths, HTTP methods and pause body |
+| `shared/src/types/system.ts` | `data/model/SystemStatsResponse.kt`, `StatusResponse.kt`, `PortalResponse.kt`, `CuratorResponse.kt` | Nullable host metrics, gateway/platform status, portal features and curator configuration | TypeScript typecheck |
+| `client/src/features/system/SystemView.vue` | `ui/system/SystemScreen.kt`, `SystemViewModel.kt`, Host/Portal/Curator/Gateway sections | Host metadata/resources, gateway state/platforms/actions, portal login/provider/features/subscription URL, curator status/pause/resume/run | CI typecheck/build and service tests; live dashboard and Android visual comparison pending |
