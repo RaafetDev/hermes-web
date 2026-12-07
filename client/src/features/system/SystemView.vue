@@ -81,7 +81,7 @@ async function load(): Promise<void> {
   error.value = "";
   const [hostResult, statusResult, portalResult, curatorResult, credentialsResult, checkpointsResult, hooksResult, migrationResult] = await Promise.allSettled([
     props.service.getHostStats(), props.service.getStatus(), props.service.getPortal(), props.service.getCurator(),
-    props.service.getCredentials(), props.service.getCheckpoints(), props.service.getHooks()
+    props.service.getCredentials(), props.service.getCheckpoints(), props.service.getHooks(), props.service.getGatewayMigrationPlan()
   ]);
   if (generation !== requestGeneration) return;
   if (hostResult.status === "fulfilled") stats.value = hostResult.value;
@@ -91,6 +91,7 @@ async function load(): Promise<void> {
   if (credentialsResult.status === "fulfilled") { credentials.value = credentialsResult.value.providers ?? []; credentialsLoaded.value = true; }
   if (checkpointsResult.status === "fulfilled") checkpoints.value = checkpointsResult.value;
   if (hooksResult.status === "fulfilled") hooks.value = hooksResult.value;
+  if (migrationResult.status === "fulfilled") migrationPlan.value = migrationResult.value;
   const failures = [hostResult, statusResult, portalResult, curatorResult, credentialsResult, checkpointsResult, hooksResult].filter(result => result.status === "rejected");
   if (failures.length === 7) {
     error.value = failures[0]?.status === "rejected" && failures[0].reason instanceof Error
@@ -173,7 +174,8 @@ function receiptLines(value: UpdateReceiptResponse | null): string[] {
 async function trackBackgroundAction(
   label: string,
   start: () => Promise<{ ok?: boolean | null; name?: string | null; message?: string | null }>,
-  afterFinish?: () => Promise<void>
+  afterFinish?: () => Promise<void>,
+  rejectIfNotOk = false
 ): Promise<void> {
   if (action.value) return;
   action.value = label;
@@ -182,7 +184,7 @@ async function trackBackgroundAction(
   notice.value = "";
   try {
     const started = await start();
-    if (started.ok === false) throw new Error(started.message || `${label} was rejected by the server.`);
+    if (rejectIfNotOk && started.ok === false) throw new Error(started.message || `${label} was rejected by the server.`);
     if (!started.name) throw new Error(`${label} started but the server did not return an action name.`);
     notice.value = `${label} started; tracking server progress.`;
     let consecutiveFailures = 0;
@@ -219,10 +221,11 @@ function applyUpdate(): void {
 
 function startMigration(): void {
   migrationConfirmation.value = false;
+  if (!migrationPlan.value || migrationPlan.value.already_multiplexed || migrationPlan.value.blockers.length) return;
   void trackBackgroundAction("Gateway migration", () => props.service.startGatewayMigration(), async () => {
     migrationPlan.value = await props.service.getGatewayMigrationPlan();
     status.value = await props.service.getStatus();
-  });
+  }, true);
 }
 
 async function addCredential(): Promise<void> {
