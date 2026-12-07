@@ -87,3 +87,9 @@ This document records capabilities declared or used by the upstream Android appl
 - Toolset enablement and provider selection use the dashboard REST contracts with the active profile query applied by the shared HTTP client.
 - Provider secrets are never read as part of the configuration response. The browser requests reveal explicitly, hides revealed values on toolset navigation, and offers clear/save actions through the server's environment-key endpoints.
 - Provider post-setup runs as a server action; the browser polls its action status and displays the returned log lines. This is not a local browser process.
+
+## Plugin management
+
+- Installed/catalog and plugin lifecycle operations use the dashboard REST routes; the profile query is applied only to routes confirmed by the upstream `ProfileScopeInterceptor`.
+- Plugin removal, settings persistence, update-all and auto-update use the gateway `plugins.manage` RPC. The active profile is attached by the shared gateway profile decorator.
+- Plugin settings marked as secrets are written through the environment API and are not placed in the ordinary plugin settings RPC payload. Capability-expanding updates stop for explicit user review before the consent flag is sent.

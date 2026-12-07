@@ -84,7 +84,7 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | mcp | 9 | NOT_ANALYZED |
 | channels | 7 | NOT_ANALYZED |
 | model | 6 | IMPLEMENTATION_IN_PROGRESS |
-| plugins | 6 | NOT_ANALYZED |
+| plugins | 6 | PARTIAL; installed/catalog screens, plugin management RPC models and REST contracts reviewed |
 | profiles | 5 | NOT_ANALYZED |
 | achievements | 4 | NOT_ANALYZED |
 | analytics | 4 | NOT_ANALYZED |
@@ -353,3 +353,13 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | `ui/toolsets/ToolsetDetailScreen.kt`, `ToolsetDetailViewModel.kt` | Provider selection, env-key save/reveal/clear and post-setup action log | `client/src/features/toolsets/ToolsetsView.vue` | IMPLEMENTATION_IN_PROGRESS |
 | `data/model/Toolset.kt`, `ToolsetConfig.kt` | Toolset list, provider matrix, readiness and mutation DTOs | `shared/src/types/toolsets.ts` | IMPLEMENTED for fields consumed by the view |
 | `data/remote/HermesApiService.kt` | Toolsets list/toggle/config/provider/env/post-setup and env reveal/delete REST contracts | `client/src/services/toolsets/toolsetsService.ts` | IMPLEMENTED; service contract tests cover routes, methods, bodies and profile scope |
+
+## Plugin management source review and web port
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `ui/plugins/PluginsScreen.kt`, `PluginsViewModel.kt` | Installed/catalog tabs, plugin lifecycle, update consent, update-all, providers and visibility | `client/src/features/plugins/PluginsView.vue` | IMPLEMENTATION_IN_PROGRESS |
+| `ui/plugins/components/CatalogPluginsView.kt`, `PluginDetailDialog.kt` | Catalog search/tier/install, detail metadata and typed settings schema | `client/src/features/plugins/PluginsView.vue` | PARTIAL; schema fields are editable and saveable |
+| `data/model/PluginInfo.kt` | Installed plugin, manifest, provider, catalog and install/update DTOs | `shared/src/types/plugins.ts` | IMPLEMENTED for fields used by the current view |
+| `data/ws/PluginManageRepository.kt`, `PluginManageModels.kt`, `contract/PluginsManageParams.kt` | Gateway RPC list/remove/settings/update-all/auto-update contracts | `client/src/services/plugins/pluginsService.ts`, `shared/src/types/plugins.ts` | IMPLEMENTED; RPC actions use the typed `plugins.manage` method and gateway profile decorator |
+| `data/remote/HermesApiService.kt` | Dashboard plugin REST lifecycle/catalog/provider/visibility contracts | `client/src/services/plugins/pluginsService.ts` | IMPLEMENTED; service tests cover paths, verbs, payloads and profile-scope classification |
