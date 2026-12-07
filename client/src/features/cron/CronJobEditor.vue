@@ -135,18 +135,14 @@ async function loadEditor(): Promise<void> {
   }
 }
 
-function setField<K extends keyof EditorState>(key: K, value: EditorState[K]): void {
-  editor.value = { ...editor.value, [key]: value };
-  if (key === "schedule") scheduleError.value = null;
-  if (key === "prompt" || key === "skills" || key === "script") promptError.value = false;
-  if (key === "monitor_script" && typeof value === "string" && value.trim()) {
-    editor.value.monitor_url = "";
-    editor.value.monitorMode = "script";
-  }
-  if (key === "monitor_url" && typeof value === "string" && value.trim()) {
-    editor.value.monitor_script = "";
-    editor.value.monitorMode = "url";
-  }
+function setNoAgent(value: boolean): void {
+  editor.value = {
+    ...editor.value,
+    no_agent: value,
+    monitorMode: value ? "off" : editor.value.monitorMode,
+    monitor_script: value ? "" : editor.value.monitor_script,
+    monitor_url: value ? "" : editor.value.monitor_url
+  };
 }
 
 function selectBlueprint(key: string): void {
@@ -264,7 +260,7 @@ async function save(): Promise<void> {
         try {
           await props.service.updateCronJob(created.id, { updates: monitorUpdates });
         } catch (cause) {
-          await props.service.deleteCronJob(created.id);
+          await props.service.deleteCronJob(created.id).catch(() => undefined);
           throw cause;
         }
       }
@@ -334,6 +330,10 @@ onMounted(() => void loadEditor());
           <p v-if="selectedBlueprint?.description" class="muted">{{ selectedBlueprint.description }}</p>
         </template>
 
+        <datalist id="cron-delivery-options">
+          <option v-for="option in deliveryOptions" :key="option" :value="option">{{ deliveryLabels.get(option) }}</option>
+        </datalist>
+
         <template v-if="selectedBlueprint">
           <div v-for="field in selectedBlueprint.fields ?? []" :key="field.name" class="field">
             <label class="field-label" :for="'blueprint-' + field.name">{{ fieldLabel(field) }}</label>
@@ -367,25 +367,22 @@ onMounted(() => void loadEditor());
           </label>
           <label class="field">
             <span class="field-label">Schedule (cron expression)</span>
-            <input v-model="editor.schedule" class="field-input" type="text" placeholder="0 9 * * *" :aria-invalid="scheduleError !== null" />
+            <input v-model="editor.schedule" class="field-input" type="text" placeholder="0 9 * * *" :aria-invalid="scheduleError !== null" @input="scheduleError = null" />
             <small v-if="scheduleError !== null" class="cron-editor-error">{{ scheduleError || "A schedule is required." }}</small>
           </label>
           <label class="field">
             <span class="field-label">Prompt</span>
-            <textarea v-model="editor.prompt" class="field-input cron-editor-textarea" :aria-invalid="promptError" />
+            <textarea v-model="editor.prompt" class="field-input cron-editor-textarea" :aria-invalid="promptError" @input="promptError = false"></textarea>
             <small v-if="promptError" class="cron-editor-error">A prompt, skill, or script is required for a new job.</small>
           </label>
           <label class="field">
             <span class="field-label">Delivery target</span>
             <input v-model="editor.deliver" class="field-input" list="cron-delivery-options" />
-            <datalist id="cron-delivery-options">
-              <option v-for="option in deliveryOptions" :key="option" :value="option">{{ deliveryLabels.get(option) }}</option>
-            </datalist>
             <small class="muted">Choose a target or enter the server-supported target value.</small>
           </label>
           <label class="field">
             <span class="field-label">Skills (one per line)</span>
-            <textarea v-model="editor.skills" class="field-input cron-editor-textarea cron-editor-textarea-small" />
+            <textarea v-model="editor.skills" class="field-input cron-editor-textarea cron-editor-textarea-small" @input="promptError = false"></textarea>
           </label>
           <label class="field">
             <span class="field-label">Model</span>
@@ -401,7 +398,7 @@ onMounted(() => void loadEditor());
           </label>
           <label class="field">
             <span class="field-label">Script path</span>
-            <input v-model="editor.script" class="field-input" type="text" />
+            <input v-model="editor.script" class="field-input" type="text" @input="promptError = false" />
           </label>
           <label class="field">
             <span class="field-label">Working directory</span>
@@ -424,7 +421,7 @@ onMounted(() => void loadEditor());
             </select>
           </label>
           <label class="cron-editor-check">
-            <input v-model="editor.no_agent" type="checkbox" @change="toggleNoAgent" />
+            <input :checked="editor.no_agent" type="checkbox" @change="setNoAgent(($event.target as HTMLInputElement).checked)" />
             <span>No agent (script-only job)</span>
           </label>
           <label class="cron-editor-check">
