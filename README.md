@@ -43,7 +43,7 @@ A full web-platform port of [Hermes Mobile](https://github.com/Hy4ri/hermes-mobi
 - Browser WebSocket JSON-RPC transport with the 102 method constants extracted from the Android client, request correlation and incoming-frame classification.
 - Session history list/search, archived filter, branch lineage, read-only transcript inspection, and pin/archive/delete actions protected by the upstream mutation-snapshot fence.
 - Seven source-derived theme presets and shared design tokens.
-- Initial read-only System overview for host metrics, gateway status and update checks; remaining System administration workflows are explicitly tracked.
+- Initial System overview for host metrics, gateway status, portal information and curator pause/resume; remaining System administration workflows are explicitly tracked.
 - Production single-origin Docker image with a container smoke test.
 
 The session transcript is currently read-only: sending chat messages, live event reducers, reconnect/replay, project grouping, bulk cleanup, and the remaining feature screens are not yet complete. Unit tests validate individual modules; they do not imply full feature parity. See [FEATURE_PARITY.md](docs/FEATURE_PARITY.md) for exact status.
