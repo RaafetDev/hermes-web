@@ -1,0 +1,58 @@
+export interface SystemMemoryStats { total: number | null; available: number | null; used: number | null; percent: number | null }
+export interface SystemDiskStats { total: number | null; used: number | null; free: number | null; percent: number | null }
+export interface SystemProcessStats { pid: number | null; rss: number | null; create_time: number | null; num_threads: number | null }
+export interface SystemStatsResponse {
+  os: string | null; os_release: string | null; os_version: string | null; platform: string | null;
+  arch: string | null; hostname: string | null; python_version: string | null; python_impl: string | null;
+  hermes_version: string | null; cpu_count: number | null; cpu_percent: number | null; psutil: boolean | null;
+  load_avg: number[] | null; uptime_seconds: number | null; memory: SystemMemoryStats | null;
+  disk: SystemDiskStats | null; process: SystemProcessStats | null;
+}
+export interface SystemPlatformStatus { state: string | null; error_code: string | null }
+export interface SystemMemoryPressure {
+  pressure: string | null; gateway_rss_mb: number | null; system_total_mb: number | null;
+  system_available_mb: number | null; swap_used_mb: number | null; sampled_at: string | null;
+  last_boot_unclean: boolean | null; last_boot_suspected_oom: boolean | null; boot_id: string | null;
+}
+export interface SystemDiskPressure { pressure: string | null; total_mb: number | null; free_mb: number | null; used_percent: number | null }
+export interface SystemStatusResponse {
+  version: string | null; gateway_running: boolean | null; active_sessions: number | null; auth_required: boolean | null;
+  gateway_platforms: Record<string, SystemPlatformStatus | null> | null; gatewaySharedWith: string[] | null;
+  memory: SystemMemoryPressure | null; disk: SystemDiskPressure | null; gateway_pid: number | null;
+}
+export interface SystemUpdateCheckResponse {
+  install_method: string | null; current_version: string | null; behind: number | null;
+  update_available: boolean | null; can_apply: boolean | null; update_command: string | null; message: string | null;
+}
+type Rec = Record<string, unknown>;
+const rec = (v: unknown): Rec => typeof v === "object" && v !== null && !Array.isArray(v) ? v as Rec : {};
+const str = (v: unknown): string | null => typeof v === "string" ? v : null;
+const num = (v: unknown): number | null => typeof v === "number" && Number.isFinite(v) ? v : null;
+const bool = (v: unknown): boolean | null => typeof v === "boolean" ? v : null;
+const nums = (v: unknown): number[] | null => Array.isArray(v) ? v.filter((x): x is number => typeof x === "number" && Number.isFinite(x)) : null;
+
+export function normalizeSystemStats(value: unknown): SystemStatsResponse {
+  const r=rec(value), m=r.memory == null ? null : rec(r.memory), d=r.disk == null ? null : rec(r.disk), p=r.process == null ? null : rec(r.process);
+  return {
+    os:str(r.os), os_release:str(r.os_release), os_version:str(r.os_version), platform:str(r.platform), arch:str(r.arch),
+    hostname:str(r.hostname), python_version:str(r.python_version), python_impl:str(r.python_impl), hermes_version:str(r.hermes_version),
+    cpu_count:num(r.cpu_count), cpu_percent:num(r.cpu_percent), psutil:bool(r.psutil), load_avg:nums(r.load_avg), uptime_seconds:num(r.uptime_seconds),
+    memory:m?{total:num(m.total),available:num(m.available),used:num(m.used),percent:num(m.percent)}:null,
+    disk:d?{total:num(d.total),used:num(d.used),free:num(d.free),percent:num(d.percent)}:null,
+    process:p?{pid:num(p.pid),rss:num(p.rss),create_time:num(p.create_time),num_threads:num(p.num_threads)}:null
+  };
+}
+export function normalizeSystemStatus(value: unknown): SystemStatusResponse {
+  const r=rec(value), platforms=r.gateway_platforms == null ? null : rec(r.gateway_platforms), m=r.memory == null ? null : rec(r.memory), d=r.disk == null ? null : rec(r.disk);
+  return {
+    version:str(r.version), gateway_running:bool(r.gateway_running), active_sessions:num(r.active_sessions), auth_required:bool(r.auth_required),
+    gateway_platforms:platforms?Object.fromEntries(Object.entries(platforms).map(([k,v])=>{const p=rec(v);return [k,v==null?null:{state:str(p.state),error_code:str(p.error_code)}]})):null,
+    gatewaySharedWith:Array.isArray(r.gateway_shared_with)?r.gateway_shared_with.filter((x):x is string=>typeof x==="string"):null,
+    memory:m?{pressure:str(m.pressure),gateway_rss_mb:num(m.gateway_rss_mb),system_total_mb:num(m.system_total_mb),system_available_mb:num(m.system_available_mb),swap_used_mb:num(m.swap_used_mb),sampled_at:str(m.sampled_at),last_boot_unclean:bool(m.last_boot_unclean),last_boot_suspected_oom:bool(m.last_boot_suspected_oom),boot_id:str(m.boot_id)}:null,
+    disk:d?{pressure:str(d.pressure),total_mb:num(d.total_mb),free_mb:num(d.free_mb),used_percent:num(d.used_percent)}:null,
+    gateway_pid:num(r.gateway_pid)
+  };
+}
+export function normalizeSystemUpdateCheck(value: unknown): SystemUpdateCheckResponse {
+  const r=rec(value); return {install_method:str(r.install_method),current_version:str(r.current_version),behind:num(r.behind),update_available:bool(r.update_available),can_apply:bool(r.can_apply),update_command:str(r.update_command),message:str(r.message)};
+}
