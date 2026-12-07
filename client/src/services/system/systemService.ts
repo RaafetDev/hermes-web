@@ -1,5 +1,5 @@
 import { HermesHttpClient, type HermesHttpClientOptions } from "../http/httpClient";
-import { normalizeSystemStats, normalizeSystemStatus, normalizeSystemUpdateCheck, normalizeSystemPortal, normalizeSystemCurator, normalizeGatewayMigrationPlan, normalizeGatewayMigrationStart, normalizeCredentialPool, normalizeSystemAction, type SystemCredentialPoolResponse, type SystemCredentialPoolAddRequest, type SystemActionResponse, type SystemStatsResponse, type SystemStatusResponse, type SystemUpdateCheckResponse, type SystemPortalResponse, type SystemCuratorResponse, type SystemGatewayMigrationPlan, type SystemGatewayMigrationStartResponse } from "@hermes-web/shared/types";
+import { normalizeSystemStats, normalizeSystemStatus, normalizeSystemUpdateCheck, normalizeSystemPortal, normalizeSystemCurator, normalizeGatewayMigrationPlan, normalizeGatewayMigrationStart, normalizeCredentialPool, normalizeSystemAction, normalizeSystemActionStatus, type SystemActionStatusResponse, type SystemCredentialPoolResponse, type SystemCredentialPoolAddRequest, type SystemActionResponse, type SystemStatsResponse, type SystemStatusResponse, type SystemUpdateCheckResponse, type SystemPortalResponse, type SystemCuratorResponse, type SystemGatewayMigrationPlan, type SystemGatewayMigrationStartResponse } from "@hermes-web/shared/types";
 
 export interface HermesSystemServiceOptions {
   endpoint: HermesHttpClientOptions["endpoint"];
@@ -29,6 +29,15 @@ export class HermesSystemService {
   }
   restartGateway(): Promise<void> {
     return this.client.request("api/gateway/restart", { method: "POST" });
+  }
+  async runCurator(): Promise<SystemActionResponse> {
+    return normalizeSystemAction(await this.client.request<unknown>("api/curator/run", { method: "POST" }));
+  }
+  async getActionStatus(name: string, lines = 200): Promise<SystemActionStatusResponse> {
+    if (!name.trim()) throw new TypeError("Action name is required");
+    if (!Number.isInteger(lines) || lines < 1) throw new TypeError("Action log line count must be a positive integer");
+    const query = new URLSearchParams({ lines: String(lines) });
+    return normalizeSystemActionStatus(await this.client.request<unknown>(`api/actions/${encodeURIComponent(name)}/status?${query.toString()}`));
   }
   async getCredentialPool(): Promise<SystemCredentialPoolResponse> {
     return normalizeCredentialPool(await this.client.request<unknown>("api/credentials/pool"));
