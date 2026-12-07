@@ -296,12 +296,20 @@ onMounted(() => { void load(); });
 <template>
   <section class="skills-page">
     <header class="skills-heading">
-      <div><h1>Skills</h1><p class="muted">Installed skills, availability, locks and editable SKILL.md content</p></div>
-      <button class="control" type="button" :disabled="loading" @click="load">Refresh</button>
+      <div><h1>Skills</h1><p class="muted">{{ mode === "installed" ? "Installed skills, availability, locks and editable SKILL.md content" : "Browse, preview, scan and install skills from configured sources" }}</p></div>
+      <div class="skills-heading-actions">
+        <button v-if="mode === 'installed'" class="control" type="button" :disabled="updatingHub" @click="updateSkillsFromHub">{{ updatingHub ? "Updating…" : "Update from Hub" }}</button>
+        <button class="control" type="button" :disabled="mode === 'installed' ? loading : hubSourcesLoading" @click="mode === 'installed' ? load() : loadHubSources()">Refresh</button>
+      </div>
     </header>
+    <div class="skills-mode-tabs">
+      <button class="skills-chip" :aria-pressed="mode === 'installed'" type="button" @click="setMode('installed')">Installed</button>
+      <button class="skills-chip" :aria-pressed="mode === 'hub'" type="button" @click="setMode('hub')">Hub</button>
+    </div>
     <p v-if="notice" class="skills-notice" role="status">{{ notice }}</p>
     <div v-if="error" class="panel skills-error" role="alert">{{ error }}</div>
 
+    <template v-if="mode === 'installed'">
     <section class="panel skills-filter-panel">
       <label class="skills-search"><span>Search installed skills</span><input v-model="query" class="field-input" type="search" placeholder="Search by name or description…" /></label>
       <div class="skills-filter-row">
@@ -347,7 +355,89 @@ onMounted(() => { void load(); });
         </div>
       </article>
     </div>
-    <p class="muted skills-footnote">This stage ports installed-skill management. Hub search, security scanning, preview and installation remain separate work.</p>
+    <p class="muted skills-footnote">Installed-skill management and profile-scoped controls.</p>
+    </template>
+
+    <template v-else>
+      <section class="panel skills-filter-panel hub-search-panel">
+        <label class="skills-search"><span>Search the skills hub</span><input v-model="hubQuery" class="field-input" type="search" placeholder="Search skills by name or description…" @keydown.enter.prevent="searchHub" /></label>
+        <div class="hub-search-actions">
+          <button class="primary-button" type="button" :disabled="hubSearchLoading || !hubQuery.trim()" @click="searchHub">{{ hubSearchLoading ? "Searching…" : "Search" }}</button>
+          <button v-if="hubQuery" class="control" type="button" @click="clearHubSearch">Clear search</button>
+        </div>
+      </section>
+      <div v-if="hubSourcesLoading" class="panel skills-state">Loading Hub sources…</div>
+      <div v-else-if="hubSourcesError" class="panel skills-error" role="alert">{{ hubSourcesError }} <button class="control" type="button" @click="loadHubSources">Retry</button></div>
+      <section v-else-if="hubSources.length" class="panel hub-sources">
+        <strong>Configured sources</strong>
+        <div class="hub-source-list">
+          <span v-for="source in hubSources" :key="source.id" class="hub-source-chip" :data-tone="source.rate_limited ? 'warning' : source.available === false ? 'error' : 'neutral'">
+            {{ source.label || source.id }}
+            <small v-if="source.rate_limited">Rate limited</small>
+            <small v-else-if="source.available === false">Offline</small>
+            <small v-else-if="source.searchable === false">Via index</small>
+          </span>
+        </div>
+      </section>
+      <div v-if="hubSearchError" class="panel skills-error" role="alert">{{ hubSearchError }} <button class="control" type="button" @click="searchHub">Retry</button></div>
+      <div v-if="hubSearchLoading" class="panel skills-state">Searching Hub sources…</div>
+      <template v-else-if="hubQuery.trim()">
+        <section class="skills-hub-results">
+          <h2>Search results <span class="muted">({{ hubResults.length }})</span></h2>
+          <div v-if="!hubResults.length && !hubSearchError" class="panel skills-state">No matching skills found.</div>
+          <article v-for="skill in hubResults" :key="skill.identifier || skill.name" class="panel hub-skill-card">
+            <button class="hub-skill-info" type="button" @click="openHubSkill(skill)">
+              <strong>{{ skill.name }}</strong>
+              <small class="muted">{{ skill.category || "Uncategorized" }} · {{ skill.source || "Unknown source" }}</small>
+              <span class="muted">{{ skill.description || "No description available." }}</span>
+              <small v-if="skill.trust_level" class="muted">Trust: {{ skill.trust_level }}</small>
+            </button>
+            <button class="primary-button" type="button" :disabled="hubInstallingName === skill.name" @click="installHubSkill(skill)">{{ hubInstallingName === skill.name ? "Installing…" : "Install" }}</button>
+          </article>
+        </section>
+      </template>
+      <template v-else>
+        <section class="skills-hub-results">
+          <h2>Featured skills</h2>
+          <div v-if="!hubFeatured.length && !hubSourcesLoading" class="panel skills-state">No featured skills are available from the configured sources.</div>
+          <article v-for="skill in hubFeatured" :key="skill.identifier || skill.name" class="panel hub-skill-card">
+            <button class="hub-skill-info" type="button" @click="openHubSkill(skill)">
+              <strong>{{ skill.name }}</strong>
+              <small class="muted">{{ skill.category || "Uncategorized" }} · {{ skill.source || "Unknown source" }}</small>
+              <span class="muted">{{ skill.description || "No description available." }}</span>
+            </button>
+            <button class="primary-button" type="button" :disabled="hubInstallingName === skill.name" @click="installHubSkill(skill)">{{ hubInstallingName === skill.name ? "Installing…" : "Install" }}</button>
+          </article>
+        </section>
+      </template>
+    </template>
+
+    <div v-if="selectedHubSkill" class="skills-overlay" @click.self="closeHubSkill">
+      <section class="panel skills-dialog hub-skill-dialog" role="dialog" aria-modal="true" :aria-label="selectedHubSkill.name + ' Hub details'">
+        <header class="skills-dialog-heading"><div><h2>{{ selectedHubSkill.name }}</h2><p class="muted">{{ selectedHubSkill.category || "Uncategorized" }} · {{ selectedHubSkill.source || "Unknown source" }}<span v-if="selectedHubSkill.trust_level"> · Trust: {{ selectedHubSkill.trust_level }}</span></p></div><button class="control" type="button" @click="closeHubSkill">Close</button></header>
+        <p>{{ selectedHubSkill.description || "No description available." }}</p>
+        <div v-if="hubPreviewLoading" class="skills-state">Loading full SKILL.md preview…</div>
+        <p v-if="hubPreviewError" class="skills-error" role="alert">{{ hubPreviewError }}</p>
+        <pre v-if="hubPreviewContent" class="hub-preview-content">{{ hubPreviewContent }}</pre>
+        <div v-if="selectedHubSkill.tags?.length" class="hub-tag-list"><span v-for="tag in selectedHubSkill.tags" :key="tag" class="skills-chip">{{ tag }}</span></div>
+        <section v-if="selectedHubSkill.identifier" class="hub-scan-section">
+          <div class="skills-dialog-actions"><button class="control" type="button" :disabled="hubScanLoading" @click="scanSelectedHubSkill">{{ hubScanLoading ? "Scanning…" : "Run security scan" }}</button><span class="muted">Scan result is advisory; the server remains authoritative during installation.</span></div>
+          <div v-if="hubScanError" class="skills-error" role="alert">{{ hubScanError }}</div>
+          <div v-if="hubScan" class="hub-scan-result">
+            <div class="hub-scan-header"><strong :data-tone="scanTone(hubScan.verdict)">{{ (hubScan.verdict || "unknown").toUpperCase() }}</strong><span class="skills-chip" :data-tone="scanTone(hubScan.policy)">{{ hubScan.policy || "No policy" }}</span></div>
+            <p>{{ hubScan.summary || hubScan.policy_reason || "No scan summary provided." }}</p>
+            <p v-if="hubScan.policy_reason" class="muted">{{ hubScan.policy_reason }}</p>
+            <div class="hub-severity-list"><span v-for="severity in ['critical','high','medium','low']" :key="severity" v-if="hubScan.severity_counts[severity]">{{ hubScan.severity_counts[severity] }} {{ severity }}</span></div>
+            <article v-for="(finding, index) in hubScan.findings" :key="index" class="hub-finding">
+              <div><strong :data-tone="scanTone(finding.severity)">{{ finding.severity }}</strong> · {{ finding.category }}<code v-if="finding.file">{{ finding.file }}<span v-if="finding.line">:{{ finding.line }}</span></code></div>
+              <p>{{ finding.description }}</p>
+            </article>
+            <p v-if="!hubScan.findings.length" class="muted">No findings reported.</p>
+          </div>
+        </section>
+        <footer class="skills-dialog-actions"><button class="primary-button" type="button" :disabled="hubInstallingName === selectedHubSkill.name" @click="installHubSkill(selectedHubSkill)">{{ hubInstallingName === selectedHubSkill.name ? "Installing…" : "Install skill" }}</button></footer>
+      </section>
+    </div>
 
     <div v-if="selectedSkill" class="skills-overlay" @click.self="selectedSkillName = ''">
       <section class="panel skills-dialog" role="dialog" aria-modal="true" :aria-label="selectedSkill.name + ' details'">
