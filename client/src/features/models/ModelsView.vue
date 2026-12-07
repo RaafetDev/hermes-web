@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import type { HermesModelsService } from "../../services/models/modelsService";
 import type { HermesProfileService } from "../../services/profiles/profileService";
 import {
-  normalizeMoaConfig,
+  normalizeMoaConfig, mergeModelInfoCapabilities,
   type ModelProvider, type ModelCapabilities, type ModelInfoResponse, type AuxiliaryTaskAssignment,
   type AuxiliaryModelsResponse, type MoaConfigResponse, type PinnedModel, type ProfileInfo
 } from "@hermes-web/shared/types";
@@ -119,6 +119,12 @@ function togglePin(provider: string, model: string): void {
   savePinned();
 }
 function clearNotice(): void { notice.value = ""; }
+function onProviderToggle(event: Event, slug: string): void {
+  const details = event.currentTarget as HTMLDetailsElement;
+  if (details.open) expandedProvider.value = slug;
+  else if (expandedProvider.value === slug) expandedProvider.value = null;
+}
+
 
 async function loadAll(refresh = false): Promise<void> {
   const current = ++generation;
@@ -145,7 +151,6 @@ async function loadAll(refresh = false): Promise<void> {
   if (optionsResult.status === "fulfilled") {
     providers.value = optionsResult.value.providers;
     if (modelInfo.value) {
-      const { mergeModelInfoCapabilities } = await import("@hermes-web/shared/types");
       providers.value = mergeModelInfoCapabilities(providers.value, modelInfo.value);
     }
   } else if (!providers.value.length && !activeMain.value.provider) {
@@ -168,7 +173,6 @@ async function loadQuick(): Promise<void> {
   if (auxiliaryResult.status === "fulfilled") auxiliary.value = auxiliaryResult.value;
   if (infoResult.status === "fulfilled") {
     modelInfo.value = infoResult.value;
-    const { mergeModelInfoCapabilities } = await import("@hermes-web/shared/types");
     providers.value = mergeModelInfoCapabilities(providers.value, modelInfo.value);
   }
 }
@@ -329,7 +333,7 @@ onUnmounted(() => { generation++; });
         <h3>{{ search ? "No matching models" : "No model providers available" }}</h3>
         <p class="muted">{{ search ? "Try another provider or model name." : "Check the dashboard connection and refresh the catalog." }}</p>
       </div>
-      <details v-for="provider in filteredProviders" :key="provider.slug" class="panel models-provider" :open="expandedProvider === provider.slug" @toggle="expandedProvider = ($event.target as HTMLDetailsElement).open ? provider.slug : expandedProvider === provider.slug ? null : expandedProvider">
+      <details v-for="provider in filteredProviders" :key="provider.slug" class="panel models-provider" :open="expandedProvider === provider.slug" @toggle="onProviderToggle($event, provider.slug)">
         <summary class="models-provider-summary">
           <div class="models-provider-name"><strong>{{ provider.name }}</strong><span class="muted">{{ provider.slug }} · {{ provider.total_models ?? provider.models?.length ?? 0 }} models</span></div>
           <div class="models-provider-badges">
@@ -371,9 +375,10 @@ onUnmounted(() => { generation++; });
         <div class="models-picker-list">
           <div v-for="provider in pickerProviders" :key="provider.slug" class="models-picker-provider">
             <strong>{{ provider.name }}</strong>
-            <button v-for="model in provider.models ?? []" :key="model" class="models-picker-item" type="button" :disabled="modelBusy" @click="auxPickerOpen ? assignAuxiliaryModel(auxPickerTask, provider.slug, model) : assignMainModel(provider.slug, model)">
-              <span>{{ model }}</span><span v-if="isPinned(provider.slug, model)" class="models-badge is-primary">Pinned</span>
-            </button>
+            <div v-for="model in provider.models ?? []" :key="model" class="models-picker-item">
+              <button class="models-picker-select" type="button" :disabled="modelBusy" @click="auxPickerOpen ? assignAuxiliaryModel(auxPickerTask, provider.slug, model) : assignMainModel(provider.slug, model)">{{ model }}</button>
+              <button class="icon-control" type="button" :aria-label="(isPinned(provider.slug, model) ? 'Unpin ' : 'Pin ') + model" @click="togglePin(provider.slug, model)">{{ isPinned(provider.slug, model) ? "Unpin" : "Pin" }}</button>
+            </div>
           </div>
           <p v-if="!pickerProviders.length" class="muted">No matching models.</p>
         </div>
@@ -413,6 +418,6 @@ onUnmounted(() => { generation++; });
 </template>
 
 <style scoped>
-.models-page{display:grid;gap:14px}.models-heading,.models-settings-heading,.models-section-heading,.models-modal-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.models-heading h1,.models-section-heading h2,.models-settings h2{margin:0}.models-heading p{margin:5px 0 0}.models-settings,.models-section,.models-provider{padding:16px}.models-settings{display:grid;gap:12px;background:var(--md-sys-color-surface-container)}.models-settings-heading h2{font-size:var(--md-sys-typescale-title-large-font-size)}.models-setting-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--md-sys-color-outline-variant)}.models-setting-row p{margin:4px 0 0;color:var(--md-sys-color-on-surface-variant)}.models-context{display:flex;justify-content:space-between;gap:12px;padding:10px;border-radius:var(--md-sys-shape-corner-medium);background:var(--md-sys-color-surface-container-high)}.models-search{display:grid;gap:6px;color:var(--md-sys-color-on-surface-variant);font-size:var(--md-sys-typescale-label-medium-font-size)}.models-provider-list{display:grid;gap:10px}.models-provider{min-width:0}.models-provider summary{list-style:none;cursor:pointer}.models-provider summary::-webkit-details-marker{display:none}.models-provider-summary{display:flex;align-items:center;justify-content:space-between;gap:12px}.models-provider-name{display:grid;gap:3px;min-width:0}.models-provider-name strong{font-size:var(--md-sys-typescale-title-medium-font-size)}.models-provider-name span{font-size:var(--md-sys-typescale-body-small-font-size)}.models-provider-badges,.models-capabilities{display:flex;flex-wrap:wrap;gap:5px}.models-badge,.models-capabilities span{padding:3px 7px;border-radius:999px;background:var(--md-sys-color-surface-container-high);font-size:var(--md-sys-typescale-label-small-font-size);white-space:nowrap}.models-badge.is-primary{color:var(--md-sys-color-primary)}.models-badge.is-success{color:var(--hermes-status-success)}.models-badge.is-warning,.models-warning{color:var(--hermes-status-warning)}.models-provider-body{display:grid;gap:9px;padding-top:12px}.models-provider-body>p{margin:0}.models-warning{padding:9px;border-radius:var(--md-sys-shape-corner-medium);background:var(--md-sys-color-surface-container-high)}.models-usage{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:var(--md-sys-typescale-body-small-font-size)}.models-model-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:center;gap:8px;padding:9px 0;border-top:1px solid var(--md-sys-color-outline-variant)}.models-model-main{min-width:0}.models-model-main strong{overflow-wrap:anywhere}.models-model-main p{margin:4px 0 0}.models-capabilities{margin-top:5px}.models-notice{padding:10px 12px;border-radius:var(--md-sys-shape-corner-medium);background:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container)}.models-error{color:var(--hermes-status-error)}.models-placeholder{padding:18px;display:grid;gap:8px}.models-placeholder h3,.models-placeholder p{margin:0}.models-modal-backdrop{position:fixed;inset:0;z-index:80;display:grid;place-items:center;padding:16px;background:rgb(0 0 0 / 45%)}.models-modal{width:min(100%,640px);max-height:min(90vh,900px);overflow:auto;padding:18px;display:grid;gap:12px}.models-modal h2{margin:0;font-size:var(--md-sys-typescale-title-large-font-size)}.models-modal p{margin:0}.models-picker-list{display:grid;gap:12px;max-height:55vh;overflow:auto}.models-picker-provider{display:grid;gap:6px}.models-picker-provider>strong{padding:4px 0}.models-picker-item{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:start;padding:10px 12px;border:1px solid var(--md-sys-color-outline-variant);border-radius:var(--md-sys-shape-corner-medium);background:var(--md-sys-color-surface);color:var(--md-sys-color-on-surface);cursor:pointer}.models-picker-item:disabled{opacity:.55;cursor:wait}.models-modal-actions{display:flex;justify-content:flex-end;gap:8px}.models-json-editor{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;white-space:pre;overflow:auto}.text-control{border:0;background:transparent;color:inherit;text-decoration:underline;cursor:pointer}.danger-control{color:var(--hermes-status-error)}
+.models-page{display:grid;gap:14px}.models-heading,.models-settings-heading,.models-section-heading,.models-modal-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.models-heading h1,.models-section-heading h2,.models-settings h2{margin:0}.models-heading p{margin:5px 0 0}.models-settings,.models-section,.models-provider{padding:16px}.models-settings{display:grid;gap:12px;background:var(--md-sys-color-surface-container)}.models-settings-heading h2{font-size:var(--md-sys-typescale-title-large-font-size)}.models-setting-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--md-sys-color-outline-variant)}.models-setting-row p{margin:4px 0 0;color:var(--md-sys-color-on-surface-variant)}.models-context{display:flex;justify-content:space-between;gap:12px;padding:10px;border-radius:var(--md-sys-shape-corner-medium);background:var(--md-sys-color-surface-container-high)}.models-search{display:grid;gap:6px;color:var(--md-sys-color-on-surface-variant);font-size:var(--md-sys-typescale-label-medium-font-size)}.models-provider-list{display:grid;gap:10px}.models-provider{min-width:0}.models-provider summary{list-style:none;cursor:pointer}.models-provider summary::-webkit-details-marker{display:none}.models-provider-summary{display:flex;align-items:center;justify-content:space-between;gap:12px}.models-provider-name{display:grid;gap:3px;min-width:0}.models-provider-name strong{font-size:var(--md-sys-typescale-title-medium-font-size)}.models-provider-name span{font-size:var(--md-sys-typescale-body-small-font-size)}.models-provider-badges,.models-capabilities{display:flex;flex-wrap:wrap;gap:5px}.models-badge,.models-capabilities span{padding:3px 7px;border-radius:999px;background:var(--md-sys-color-surface-container-high);font-size:var(--md-sys-typescale-label-small-font-size);white-space:nowrap}.models-badge.is-primary{color:var(--md-sys-color-primary)}.models-badge.is-success{color:var(--hermes-status-success)}.models-badge.is-warning,.models-warning{color:var(--hermes-status-warning)}.models-provider-body{display:grid;gap:9px;padding-top:12px}.models-provider-body>p{margin:0}.models-warning{padding:9px;border-radius:var(--md-sys-shape-corner-medium);background:var(--md-sys-color-surface-container-high)}.models-usage{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:var(--md-sys-typescale-body-small-font-size)}.models-model-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:center;gap:8px;padding:9px 0;border-top:1px solid var(--md-sys-color-outline-variant)}.models-model-main{min-width:0}.models-model-main strong{overflow-wrap:anywhere}.models-model-main p{margin:4px 0 0}.models-capabilities{margin-top:5px}.models-notice{padding:10px 12px;border-radius:var(--md-sys-shape-corner-medium);background:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container)}.models-error{color:var(--hermes-status-error)}.models-placeholder{padding:18px;display:grid;gap:8px}.models-placeholder h3,.models-placeholder p{margin:0}.models-modal-backdrop{position:fixed;inset:0;z-index:80;display:grid;place-items:center;padding:16px;background:rgb(0 0 0 / 45%)}.models-modal{width:min(100%,640px);max-height:min(90vh,900px);overflow:auto;padding:18px;display:grid;gap:12px}.models-modal h2{margin:0;font-size:var(--md-sys-typescale-title-large-font-size)}.models-modal p{margin:0}.models-picker-list{display:grid;gap:12px;max-height:55vh;overflow:auto}.models-picker-provider{display:grid;gap:6px}.models-picker-provider>strong{padding:4px 0}.models-picker-item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 10px;border:1px solid var(--md-sys-color-outline-variant);border-radius:var(--md-sys-shape-corner-medium);background:var(--md-sys-color-surface)}.models-picker-select{flex:1;min-width:0;text-align:start;border:0;background:transparent;color:var(--md-sys-color-on-surface);padding:5px 0;overflow-wrap:anywhere;cursor:pointer}.models-picker-select:disabled{opacity:.55;cursor:wait}.models-modal-actions{display:flex;justify-content:flex-end;gap:8px}.models-json-editor{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;white-space:pre;overflow:auto}.text-control{border:0;background:transparent;color:inherit;text-decoration:underline;cursor:pointer}.danger-control{color:var(--hermes-status-error)}
 @media(max-width:680px){.models-heading{align-items:stretch;flex-direction:column}.models-provider-summary{align-items:flex-start;flex-direction:column}.models-model-row{grid-template-columns:minmax(0,1fr) auto}.models-model-row>.models-badge{grid-column:1}.models-model-row>.control,.models-model-row>.icon-control{justify-self:end}.models-settings-heading{align-items:flex-start;flex-direction:column}}
 </style>
