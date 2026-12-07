@@ -51,6 +51,7 @@ const tokenBuffer = new StreamingBuffer(33, (content) => { streamingText.value =
 const thinkingBuffer = new StreamingBuffer(33, (content) => { thinkingText.value = content; });
 const reasoningBuffer = new StreamingBuffer(33, (content) => { reasoningText.value = content; });
 let liveRowCounter = 0;
+let transcriptRequestGeneration = 0;
 let previousGatewayEventHandler: ((event: ParsedGatewayEvent) => void) | undefined;
 
 const gatewayEventListener = (event: ParsedGatewayEvent) => {
@@ -75,6 +76,14 @@ const canSend = computed(() =>
   !sending.value &&
   !resuming.value &&
   !serverRunning.value &&
+  draft.value.trim().length > 0
+);
+const canQueue = computed(() =>
+  Boolean(runtimeSessionId.value) &&
+  props.gateway.status === "ready" &&
+  !sending.value &&
+  !resuming.value &&
+  serverRunning.value &&
   draft.value.trim().length > 0
 );
 
@@ -138,6 +147,7 @@ async function loadSessions(): Promise<void> {
 async function refreshTranscript(clearLive = false): Promise<void> {
   const sessionId = selectedSessionId.value;
   if (!sessionId) return;
+  const requestGeneration = ++transcriptRequestGeneration;
   transcriptLoading.value = true;
   try {
     const page = await props.service.getSessionMessages(sessionId, {
@@ -146,7 +156,7 @@ async function refreshTranscript(clearLive = false): Promise<void> {
       order: "latest",
       includeCompacted: true
     });
-    if (selectedSessionId.value === sessionId) {
+    if (requestGeneration === transcriptRequestGeneration && selectedSessionId.value === sessionId) {
       transcript.value = page.messages ?? [];
       // The REST transcript is authoritative after a terminal gateway event.
       if (clearLive) {
@@ -155,9 +165,11 @@ async function refreshTranscript(clearLive = false): Promise<void> {
       }
     }
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Could not refresh the transcript.";
+    if (requestGeneration === transcriptRequestGeneration && selectedSessionId.value === sessionId) {
+      error.value = cause instanceof Error ? cause.message : "Could not refresh the transcript.";
+    }
   } finally {
-    transcriptLoading.value = false;
+    if (requestGeneration === transcriptRequestGeneration) transcriptLoading.value = false;
   }
 }
 
@@ -167,6 +179,8 @@ async function createNewSession(): Promise<void> {
     return;
   }
 
+  transcriptRequestGeneration += 1;
+  transcriptLoading.value = false;
   resuming.value = true;
   error.value = "";
   notice.value = "";
@@ -211,6 +225,8 @@ async function resumeSession(): Promise<void> {
     return;
   }
 
+  transcriptRequestGeneration += 1;
+  transcriptLoading.value = false;
   resuming.value = true;
   error.value = "";
   notice.value = "";
@@ -226,7 +242,8 @@ async function resumeSession(): Promise<void> {
       running?: boolean;
     }>(mobileGatewayMethods.SESSION_RESUME, {
       session_id: sessionId,
-      source: DESKTOP_SESSION_SOURCE
+      source: DESKTOP_SESSION_SOURCE,
+      omit_messages: true
     });
 
     const runtimeId = typeof result.session_id === "string" ? result.session_id.trim() : "";
@@ -266,6 +283,36 @@ async function stopCurrentTurn(): Promise<void> {
   } catch (cause) {
     stopRequested.value = false;
     error.value = cause instanceof Error ? cause.message : "Could not interrupt the active turn.";
+  }
+}
+
+async function queuePrompt(): Promise<void> {
+  if (!canQueue.value) return;
+  const text = draft.value;
+  sending.value = true;
+  error.value = "";
+  notice.value = "";
+
+  try {
+    const result = await submitPrompt(props.gateway, {
+      sessionId: runtimeSessionId.value,
+      text,
+      queued: true
+    });
+    const accepted = new Set(["streaming", "queued", "redirected", "steered"]);
+    if (result.status && accepted.has(result.status)) {
+      draft.value = "";
+      notice.value = `Gateway accepted the queued prompt (${result.status}).`;
+      await Promise.all([refreshTranscript(), loadSessions()]);
+    } else {
+      notice.value = result.status
+        ? `Gateway returned status: ${result.status}`
+        : "The gateway replied without a recognized queue status. The draft was kept.";
+    }
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not queue the prompt.";
+  } finally {
+    sending.value = false;
   }
 }
 
@@ -470,6 +517,10 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  transcriptRequestGeneration += 1;
+  tokenBuffer.clear();
+  thinkingBuffer.clear();
+  reasoningBuffer.clear();
   if (props.gateway.onEvent === gatewayEventListener) {
     props.gateway.onEvent = previousGatewayEventHandler;
   }
@@ -586,7 +637,10 @@ onUnmounted(() => {
         <button v-if="serverRunning" class="control" type="button" :disabled="stopRequested || gateway.status !== 'ready'" @click="stopCurrentTurn">
           {{ stopRequested ? "Stopping…" : "Stop" }}
         </button>
-        <button class="primary-button" type="submit" :disabled="!canSend">
+        <button v-if="serverRunning" class="primary-button" type="button" :disabled="!canQueue" @click="queuePrompt">
+          {{ sending ? "Queueing…" : "Queue" }}
+        </button>
+        <button v-else class="primary-button" type="submit" :disabled="!canSend">
           {{ sending ? "Sending…" : "Send" }}
         </button>
       </div>
