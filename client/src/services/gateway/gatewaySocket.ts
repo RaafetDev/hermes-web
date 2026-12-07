@@ -2,6 +2,7 @@ import { mobileGatewayMethods, type MobileGatewayMethod } from "./methods";
 import { parseGatewayEvent, type ParsedGatewayEvent } from "./eventParser.js";
 import { classifyGatewayFrame, createJsonRpcRequest, type IncomingGatewayFrame, type JsonRpcError } from "./jsonRpc";
 import { ServerEndpoint } from "../network/serverEndpoint";
+import { decorateGatewayProfileParams } from "../../../shared/src/gateway/profileScope";
 
 export type GatewayConnectionStatus = "disconnected" | "connecting" | "open" | "ready" | "closed" | "error";
 export type WebSocketFactory = (url: string) => WebSocket;
@@ -33,6 +34,7 @@ export class HermesGatewaySocket {
   private socket: WebSocket | null = null;
   private readonly pending = new Map<string, PendingRequest>();
   private gatewayReadyAnnounced = false;
+  private activeProfile: string | null = null;
   private readonly socketFactory: WebSocketFactory;
 
   status: GatewayConnectionStatus = "disconnected";
@@ -47,7 +49,8 @@ export class HermesGatewaySocket {
   connect(
     endpoint: ServerEndpoint,
     authParameter: "token" | "ticket",
-    credential: string
+    credential: string,
+    profile?: string | null
   ): Promise<void> {
     if (this.socket && this.socket.readyState !== WebSocket.CLOSED) {
       return Promise.reject(new Error("Gateway socket is already active"));
@@ -55,6 +58,7 @@ export class HermesGatewaySocket {
     if (!credential) return Promise.reject(new TypeError("Gateway credential is required"));
 
     const url = endpoint.webSocketUrl(authParameter, credential);
+    this.activeProfile = profile?.trim() || null;
     this.gatewayReadyAnnounced = false;
     this.setStatus("connecting");
 
@@ -112,7 +116,8 @@ export class HermesGatewaySocket {
     }
 
     const id = this.createRequestId();
-    const request = createJsonRpcRequest(id, method, params);
+    const scopedParams = decorateGatewayProfileParams(method, params, this.activeProfile);
+    const request = createJsonRpcRequest(id, method, scopedParams);
 
     return new Promise<T>((resolve, reject) => {
       const timeout = setTimeout(() => {
@@ -146,6 +151,7 @@ export class HermesGatewaySocket {
 
   disconnect(): void {
     const socket = this.socket;
+    this.activeProfile = null;
     if (!socket) {
       this.setStatus("disconnected");
       return;
