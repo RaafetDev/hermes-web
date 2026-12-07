@@ -73,3 +73,10 @@ This document records capabilities declared or used by the upstream Android appl
 - Main model selection honors the server's `confirm_required` response and sends a second explicit `confirm_expensive_model: true` request only after user confirmation.
 - Auxiliary model assignments use the source's `scope=auxiliary` contract, including the `task=__reset__` reset operation.
 - The current MOA panel is read-only. Preset editing, pinned-model persistence and full capability-aware picker parity remain incomplete.
+
+
+## Skills Hub
+
+- The browser port uses the same Hub search/sources/preview/scan/install/uninstall/update routes as the Android API client.
+- The preview and scan dialogs are web overlays rather than Compose dialogs. Preview/scan requests are fenced against changing the selected skill, but full Android DataScope/cache fencing is still pending.
+- The Android card exposes install independently of the optional preview scan. The browser preserves that interaction and does not pretend that opening the scan dialog is a server-side installation prerequisite; the backend remains authoritative during install.

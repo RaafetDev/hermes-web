@@ -284,3 +284,13 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | `data/model/ModelOption.kt`, `ModelInfoResponse.kt`, `ModelAssignment.kt` | Provider, usage, capability, model info, auxiliary assignment and MOA DTOs | `shared/src/types/models.ts` | IMPLEMENTED; Kotlin default/nullable values normalized in service |
 | `data/ws/ModelOptionsRepository.kt`, `ModelCatalogStore.kt` | WS-first catalog load, REST fallback, shared in-flight requests and DataScope cache | `client/src/services/models/modelService.ts` | PARTIAL; REST fallback route is ported; WS-first shared cache and DataScope fencing remain pending |
 | `data/remote/HermesApiService.kt` model methods | Model options/info, auxiliary/MOA config and model assignment | `client/src/services/models/modelService.ts` | IMPLEMENTED for inspected REST contracts; route/profile/body tests |
+
+
+## Skills Hub source review and web port
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `ui/skills/components/HubBrowseView.kt`, `HubSkillCard.kt` | Hub source landing, featured skills, query search, preview and install actions | `client/src/features/skills/SkillsView.vue` | PARTIAL; sources/featured/search/cards/preview/install ported; exact source-chip/landing presentation pending |
+| `ui/skills/SkillScanPresentation.kt`, `ui/skills/components/SkillScanViews.kt` | Verdict, policy, severity mapping and finding presentation | `client/src/features/skills/SkillsView.vue` | PARTIAL; verdict/policy/severity/findings displayed; exact status color and copy parity pending |
+| `data/model/Skill.kt`, `SkillHubPreviewResponse.kt` | Hub search/source/preview/scan DTOs | `shared/src/types/skills.ts` | IMPLEMENTED; defaults normalized by service |
+| `data/remote/HermesApiService.kt` Hub methods | Search/sources/preview/scan/install/uninstall/update requests | `client/src/services/skills/skillsService.ts` | IMPLEMENTED; route/body/profile contract tests |

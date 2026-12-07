@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import type { Skill } from "@hermes-web/shared/types";
+import type { HubSkill, Skill, SkillHubSource, SkillScanResponse } from "@hermes-web/shared/types";
 import { HermesSkillsService } from "../../services/skills/skillsService";
 import { extractSkillCategories, extractSkillSources, filterSkills, type SkillStatusFilter } from "./skillFilters";
 
 const props = defineProps<{ service: HermesSkillsService }>();
+const mode = ref<"installed" | "hub">("installed");
 const skills = ref<Skill[]>([]);
 const query = ref("");
 const selectedStatus = ref<SkillStatusFilter>("all");
@@ -25,6 +26,25 @@ const uninstallTarget = ref("");
 const uninstalling = ref(false);
 const busySkills = ref(new Set<string>());
 const lockingSkillName = ref("");
+const hubQuery = ref("");
+const hubResults = ref<HubSkill[]>([]);
+const hubFeatured = ref<HubSkill[]>([]);
+const hubSources = ref<SkillHubSource[]>([]);
+const hubSourcesLoading = ref(false);
+const hubSourcesError = ref("");
+const hubSearchLoading = ref(false);
+const hubSearchError = ref("");
+const selectedHubSkill = ref<HubSkill | null>(null);
+const hubPreviewContent = ref("");
+const hubPreviewLoading = ref(false);
+const hubPreviewError = ref("");
+const hubScan = ref<SkillScanResponse | null>(null);
+const hubScanLoading = ref(false);
+const hubScanError = ref("");
+const hubInstallingName = ref("");
+const updatingHub = ref(false);
+let hubPreviewGeneration = 0;
+let hubScanGeneration = 0;
 
 const categories = computed(() => extractSkillCategories(skills.value));
 const sources = computed(() => extractSkillSources(skills.value));
@@ -149,18 +169,166 @@ function clearFilters(): void {
   sourceFilter.value = null;
 }
 
+async function setMode(next: "installed" | "hub"): Promise<void> {
+  mode.value = next;
+  if (next === "hub" && hubSources.value.length === 0 && hubFeatured.value.length === 0) {
+    await loadHubSources();
+  }
+}
+
+async function loadHubSources(): Promise<void> {
+  hubSourcesLoading.value = true;
+  hubSourcesError.value = "";
+  try {
+    const result = await props.service.getHubSources();
+    hubSources.value = result.sources;
+    hubFeatured.value = result.featured;
+  } catch (cause) {
+    hubSourcesError.value = cause instanceof Error ? cause.message : "Could not load skills hub sources";
+  } finally {
+    hubSourcesLoading.value = false;
+  }
+}
+
+async function searchHub(): Promise<void> {
+  const term = hubQuery.value.trim();
+  if (!term) {
+    hubResults.value = [];
+    hubSearchError.value = "";
+    return;
+  }
+  hubSearchLoading.value = true;
+  hubSearchError.value = "";
+  try {
+    const result = await props.service.searchHub(term);
+    hubResults.value = result.results;
+  } catch (cause) {
+    hubSearchError.value = cause instanceof Error ? cause.message : "Skills hub search failed";
+  } finally {
+    hubSearchLoading.value = false;
+  }
+}
+
+function clearHubSearch(): void {
+  hubQuery.value = "";
+  hubResults.value = [];
+  hubSearchError.value = "";
+}
+
+async function openHubSkill(skill: HubSkill): Promise<void> {
+  const generation = ++hubPreviewGeneration;
+  hubScanGeneration++;
+  selectedHubSkill.value = skill;
+  hubPreviewContent.value = "";
+  hubPreviewLoading.value = false;
+  hubPreviewError.value = "";
+  hubScan.value = null;
+  hubScanLoading.value = false;
+  hubScanError.value = "";
+  if (!skill.identifier) return;
+  hubPreviewLoading.value = true;
+  try {
+    const preview = await props.service.previewHubSkill(skill.identifier);
+    if (generation === hubPreviewGeneration && selectedHubSkill.value?.identifier === skill.identifier) hubPreviewContent.value = preview.skill_md;
+  } catch (cause) {
+    if (generation === hubPreviewGeneration) hubPreviewError.value = cause instanceof Error ? cause.message : "Could not load skill preview";
+  } finally {
+    if (generation === hubPreviewGeneration) hubPreviewLoading.value = false;
+  }
+}
+
+async function scanSelectedHubSkill(): Promise<void> {
+  const identifier = selectedHubSkill.value?.identifier;
+  if (!identifier || hubScanLoading.value) return;
+  const generation = ++hubScanGeneration;
+  hubScanLoading.value = true;
+  hubScanError.value = "";
+  hubScan.value = null;
+  try {
+    const result = await props.service.scanHubSkill(identifier);
+    if (generation === hubScanGeneration && selectedHubSkill.value?.identifier === identifier) hubScan.value = result;
+  } catch (cause) {
+    if (generation === hubScanGeneration) hubScanError.value = cause instanceof Error ? cause.message : "Security scan failed";
+  } finally {
+    if (generation === hubScanGeneration) hubScanLoading.value = false;
+  }
+}
+
+async function installHubSkill(skill: HubSkill): Promise<void> {
+  if (hubInstallingName.value) return;
+  hubInstallingName.value = skill.name;
+  error.value = "";
+  try {
+    await props.service.installHubSkill(skill.name);
+    notice.value = `Installed ${skill.name}`;
+    await load();
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : `Failed to install ${skill.name}`;
+  } finally {
+    hubInstallingName.value = "";
+  }
+}
+
+async function updateSkillsFromHub(): Promise<void> {
+  if (updatingHub.value) return;
+  updatingHub.value = true;
+  error.value = "";
+  try {
+    await props.service.updateSkillsFromHub();
+    notice.value = "Skills hub update requested";
+    await load();
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Failed to update skills from Hub";
+  } finally {
+    updatingHub.value = false;
+  }
+}
+
+function closeHubSkill(): void {
+  hubPreviewGeneration++;
+  hubScanGeneration++;
+  selectedHubSkill.value = null;
+  hubPreviewContent.value = "";
+  hubPreviewLoading.value = false;
+  hubScan.value = null;
+  hubScanLoading.value = false;
+  hubScanError.value = "";
+}
+
+function scanTone(value: string | null | undefined): string {
+  if (value === "safe" || value === "allow") return "success";
+  if (value === "dangerous" || value === "block") return "error";
+  if (value === "warning" || value === "ask" || value === "medium") return "warning";
+  if (value === "critical" || value === "high") return "error";
+  return "neutral";
+}
+
+function scanVerdictTone(value: string | null | undefined): string {
+  if (value === "safe") return "success";
+  if (value === "dangerous") return "error";
+  return "warning";
+}
+
 onMounted(() => { void load(); });
 </script>
 
 <template>
   <section class="skills-page">
     <header class="skills-heading">
-      <div><h1>Skills</h1><p class="muted">Installed skills, availability, locks and editable SKILL.md content</p></div>
-      <button class="control" type="button" :disabled="loading" @click="load">Refresh</button>
+      <div><h1>Skills</h1><p class="muted">{{ mode === "installed" ? "Installed skills, availability, locks and editable SKILL.md content" : "Browse, preview, scan and install skills from configured sources" }}</p></div>
+      <div class="skills-heading-actions">
+        <button v-if="mode === 'installed'" class="control" type="button" :disabled="updatingHub" @click="updateSkillsFromHub">{{ updatingHub ? "Updating…" : "Update from Hub" }}</button>
+        <button class="control" type="button" :disabled="mode === 'installed' ? loading : hubSourcesLoading" @click="mode === 'installed' ? load() : loadHubSources()">Refresh</button>
+      </div>
     </header>
+    <div class="skills-mode-tabs">
+      <button class="skills-chip" :aria-pressed="mode === 'installed'" type="button" @click="setMode('installed')">Installed</button>
+      <button class="skills-chip" :aria-pressed="mode === 'hub'" type="button" @click="setMode('hub')">Hub</button>
+    </div>
     <p v-if="notice" class="skills-notice" role="status">{{ notice }}</p>
     <div v-if="error" class="panel skills-error" role="alert">{{ error }}</div>
 
+    <template v-if="mode === 'installed'">
     <section class="panel skills-filter-panel">
       <label class="skills-search"><span>Search installed skills</span><input v-model="query" class="field-input" type="search" placeholder="Search by name or description…" /></label>
       <div class="skills-filter-row">
@@ -206,7 +374,89 @@ onMounted(() => { void load(); });
         </div>
       </article>
     </div>
-    <p class="muted skills-footnote">This stage ports installed-skill management. Hub search, security scanning, preview and installation remain separate work.</p>
+    <p class="muted skills-footnote">Installed-skill management and profile-scoped controls.</p>
+    </template>
+
+    <template v-else>
+      <section class="panel skills-filter-panel hub-search-panel">
+        <label class="skills-search"><span>Search the skills hub</span><input v-model="hubQuery" class="field-input" type="search" placeholder="Search skills by name or description…" @keydown.enter.prevent="searchHub" /></label>
+        <div class="hub-search-actions">
+          <button class="primary-button" type="button" :disabled="hubSearchLoading || !hubQuery.trim()" @click="searchHub">{{ hubSearchLoading ? "Searching…" : "Search" }}</button>
+          <button v-if="hubQuery" class="control" type="button" @click="clearHubSearch">Clear search</button>
+        </div>
+      </section>
+      <div v-if="hubSourcesLoading" class="panel skills-state">Loading Hub sources…</div>
+      <div v-else-if="hubSourcesError" class="panel skills-error" role="alert">{{ hubSourcesError }} <button class="control" type="button" @click="loadHubSources">Retry</button></div>
+      <section v-else-if="hubSources.length" class="panel hub-sources">
+        <strong>Configured sources</strong>
+        <div class="hub-source-list">
+          <span v-for="source in hubSources" :key="source.id" class="hub-source-chip" :data-tone="source.rate_limited ? 'warning' : source.available === false ? 'error' : 'neutral'">
+            {{ source.label || source.id }}
+            <small v-if="source.rate_limited">Rate limited</small>
+            <small v-else-if="source.available === false">Offline</small>
+            <small v-else-if="source.searchable === false">Via index</small>
+          </span>
+        </div>
+      </section>
+      <div v-if="hubSearchError" class="panel skills-error" role="alert">{{ hubSearchError }} <button class="control" type="button" @click="searchHub">Retry</button></div>
+      <div v-if="hubSearchLoading" class="panel skills-state">Searching Hub sources…</div>
+      <template v-else-if="hubQuery.trim()">
+        <section class="skills-hub-results">
+          <h2>Search results <span class="muted">({{ hubResults.length }})</span></h2>
+          <div v-if="!hubResults.length && !hubSearchError" class="panel skills-state">No matching skills found.</div>
+          <article v-for="skill in hubResults" :key="skill.identifier || skill.name" class="panel hub-skill-card">
+            <button class="hub-skill-info" type="button" @click="openHubSkill(skill)">
+              <strong>{{ skill.name }}</strong>
+              <small class="muted">{{ skill.category || "Uncategorized" }} · {{ skill.source || "Unknown source" }}</small>
+              <span class="muted">{{ skill.description || "No description available." }}</span>
+              <small v-if="skill.trust_level" class="muted">Trust: {{ skill.trust_level }}</small>
+            </button>
+            <button class="primary-button" type="button" :disabled="hubInstallingName === skill.name" @click="installHubSkill(skill)">{{ hubInstallingName === skill.name ? "Installing…" : "Install" }}</button>
+          </article>
+        </section>
+      </template>
+      <template v-else>
+        <section class="skills-hub-results">
+          <h2>Featured skills</h2>
+          <div v-if="!hubFeatured.length && !hubSourcesLoading" class="panel skills-state">No featured skills are available from the configured sources.</div>
+          <article v-for="skill in hubFeatured" :key="skill.identifier || skill.name" class="panel hub-skill-card">
+            <button class="hub-skill-info" type="button" @click="openHubSkill(skill)">
+              <strong>{{ skill.name }}</strong>
+              <small class="muted">{{ skill.category || "Uncategorized" }} · {{ skill.source || "Unknown source" }}</small>
+              <span class="muted">{{ skill.description || "No description available." }}</span>
+            </button>
+            <button class="primary-button" type="button" :disabled="hubInstallingName === skill.name" @click="installHubSkill(skill)">{{ hubInstallingName === skill.name ? "Installing…" : "Install" }}</button>
+          </article>
+        </section>
+      </template>
+    </template>
+
+    <div v-if="selectedHubSkill" class="skills-overlay" @click.self="closeHubSkill">
+      <section class="panel skills-dialog hub-skill-dialog" role="dialog" aria-modal="true" :aria-label="selectedHubSkill.name + ' Hub details'">
+        <header class="skills-dialog-heading"><div><h2>{{ selectedHubSkill.name }}</h2><p class="muted">{{ selectedHubSkill.category || "Uncategorized" }} · {{ selectedHubSkill.source || "Unknown source" }}<span v-if="selectedHubSkill.trust_level"> · Trust: {{ selectedHubSkill.trust_level }}</span></p></div><button class="control" type="button" @click="closeHubSkill">Close</button></header>
+        <p>{{ selectedHubSkill.description || "No description available." }}</p>
+        <div v-if="hubPreviewLoading" class="skills-state">Loading full SKILL.md preview…</div>
+        <p v-if="hubPreviewError" class="skills-error" role="alert">{{ hubPreviewError }}</p>
+        <pre v-if="hubPreviewContent" class="hub-preview-content">{{ hubPreviewContent }}</pre>
+        <div v-if="selectedHubSkill.tags?.length" class="hub-tag-list"><span v-for="tag in selectedHubSkill.tags" :key="tag" class="skills-chip">{{ tag }}</span></div>
+        <section v-if="selectedHubSkill.identifier" class="hub-scan-section">
+          <div class="skills-dialog-actions"><button class="control" type="button" :disabled="hubScanLoading" @click="scanSelectedHubSkill">{{ hubScanLoading ? "Scanning…" : "Run security scan" }}</button><span class="muted">Scan result is advisory; the server remains authoritative during installation.</span></div>
+          <div v-if="hubScanError" class="skills-error" role="alert">{{ hubScanError }}</div>
+          <div v-if="hubScan" class="hub-scan-result">
+            <div class="hub-scan-header"><strong :data-tone="scanVerdictTone(hubScan.verdict)">{{ (hubScan.verdict || "unknown").toUpperCase() }}</strong><span class="skills-chip" :data-tone="scanTone(hubScan.policy)">{{ hubScan.policy || "No policy" }}</span></div>
+            <p>{{ hubScan.summary || hubScan.policy_reason || "No scan summary provided." }}</p>
+            <p v-if="hubScan.policy_reason" class="muted">{{ hubScan.policy_reason }}</p>
+            <div class="hub-severity-list"><template v-for="severity in ['critical','high','medium','low']" :key="severity"><span v-if="hubScan.severity_counts[severity]">{{ hubScan.severity_counts[severity] }} {{ severity }}</span></template></div>
+            <article v-for="(finding, index) in hubScan.findings" :key="index" class="hub-finding">
+              <div><strong :data-tone="scanTone(finding.severity)">{{ finding.severity }}</strong> · {{ finding.category }}<code v-if="finding.file">{{ finding.file }}<span v-if="finding.line">:{{ finding.line }}</span></code></div>
+              <p>{{ finding.description }}</p>
+            </article>
+            <p v-if="!hubScan.findings.length" class="muted">No findings reported.</p>
+          </div>
+        </section>
+        <footer class="skills-dialog-actions"><button class="primary-button" type="button" :disabled="hubInstallingName === selectedHubSkill.name" @click="installHubSkill(selectedHubSkill)">{{ hubInstallingName === selectedHubSkill.name ? "Installing…" : "Install skill" }}</button></footer>
+      </section>
+    </div>
 
     <div v-if="selectedSkill" class="skills-overlay" @click.self="selectedSkillName = ''">
       <section class="panel skills-dialog" role="dialog" aria-modal="true" :aria-label="selectedSkill.name + ' details'">
@@ -294,5 +544,45 @@ onMounted(() => { void load(); });
 .skills-dialog-actions { justify-content: flex-start; flex-wrap: wrap; }
 .skills-editor-text { min-height: 48vh; resize: vertical; font-family: var(--hermes-font-mono); font-size: 12px; line-height: 1.5; white-space: pre; }
 .skills-editor-footer { justify-content: space-between; }
+
+.skills-heading-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.skills-mode-tabs { display: flex; gap: 8px; }
+.hub-search-panel { display: grid; gap: 10px; }
+.hub-search-actions { display: flex; gap: 8px; }
+.hub-sources { display: grid; gap: 8px; }
+.hub-source-list, .hub-tag-list, .hub-severity-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.hub-source-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border-radius: 999px; background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface-variant); font-size: 11px; }
+.hub-source-chip small { font-size: 9px; }
+.hub-source-chip[data-tone="warning"] { color: var(--hermes-status-warning); }
+.hub-source-chip[data-tone="error"] { color: var(--hermes-status-error); }
+.skills-hub-results { display: grid; gap: 10px; }
+.skills-hub-results h2 { margin: 0; font-size: var(--md-sys-typescale-title-medium-font-size); }
+.hub-skill-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.hub-skill-info { display: grid; flex: 1; min-width: 0; gap: 4px; border: 0; padding: 0; background: none; color: inherit; text-align: start; cursor: pointer; }
+.hub-skill-info strong { font-size: 14px; }
+.hub-skill-info span { font-size: 12px; }
+.hub-skill-info small { font-size: 10px; }
+.hub-skill-dialog { width: min(760px,100%); }
+.hub-preview-content { max-height: 42vh; overflow: auto; margin: 0; padding: 12px; border-radius: var(--hermes-shape-medium); background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface); white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--hermes-font-mono); font-size: 11px; line-height: 1.5; }
+.hub-scan-section { display: grid; gap: 10px; }
+.hub-scan-section .skills-dialog-actions { justify-content: flex-start; flex-wrap: wrap; }
+.hub-scan-section .skills-dialog-actions .muted { font-size: 10px; }
+.hub-scan-result { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--hermes-shape-medium); }
+.hub-scan-result p { margin: 0; font-size: 12px; }
+.hub-scan-header { display: flex; align-items: center; gap: 8px; }
+.hub-scan-header strong, .hub-finding strong { color: var(--md-sys-color-on-surface); }
+.hub-scan-header strong[data-tone="success"], .hub-finding strong[data-tone="success"] { color: var(--hermes-status-success); }
+.hub-scan-header strong[data-tone="warning"], .hub-finding strong[data-tone="warning"] { color: var(--hermes-status-warning); }
+.hub-scan-header strong[data-tone="error"], .hub-finding strong[data-tone="error"] { color: var(--hermes-status-error); }
+.hub-scan-header .skills-chip[data-tone="success"] { color: var(--hermes-status-success); }
+.hub-scan-header .skills-chip[data-tone="warning"] { color: var(--hermes-status-warning); }
+.hub-scan-header .skills-chip[data-tone="error"] { color: var(--hermes-status-error); }
+.hub-severity-list span { padding: 3px 7px; border-radius: 999px; background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface-variant); font-size: 10px; }
+.hub-finding { display: grid; gap: 5px; padding-top: 8px; border-top: 1px solid var(--md-sys-color-outline-variant); }
+.hub-finding > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11px; }
+.hub-finding code { color: var(--md-sys-color-on-surface-variant); font-size: 10px; overflow-wrap: anywhere; }
+.hub-finding p { margin: 0; }
+@media (max-width: 600px) { .hub-skill-card { align-items: flex-start; flex-direction: column; } .hub-skill-card > button:last-child { align-self: flex-end; } .skills-heading-actions { flex-direction: column; align-items: flex-end; } }
+
 @media (max-width: 600px) { .skills-heading { align-items: flex-start; } .skill-card-actions { gap: 8px; } .skills-dialog-heading { flex-direction: column; } }
 </style>
