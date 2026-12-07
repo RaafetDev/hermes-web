@@ -21,6 +21,7 @@ interface CachedWindow { usage?: AnalyticsResponse; models?: ModelsAnalyticsResp
 const windows = new Map<number, CachedWindow>();
 const days = ref(30);
 const tab = ref<AnalyticsTab>("overview");
+const tabs: AnalyticsTab[] = ["overview", "models", "skills", "tools"];
 const usage = ref<AnalyticsResponse | null>(null);
 const models = ref<ModelsAnalyticsResponse | null>(null);
 const usageLoading = ref(true);
@@ -98,28 +99,34 @@ async function load(nextDays = days.value): Promise<void> {
   showDaily.value = false;
   showAuxiliary.value = false;
 
-  const [usageResult, modelsResult] = await Promise.allSettled([
-    props.service.getUsage(nextDays),
-    props.service.getModels(nextDays)
-  ]);
-  if (current !== generation) return;
-
   const updated: CachedWindow = { ...cached };
-  if (usageResult.status === "fulfilled") {
-    usage.value = usageResult.value;
-    updated.usage = usageResult.value;
-  } else {
-    usageError.value = usageResult.reason instanceof Error ? usageResult.reason.message : "Usage analytics unavailable.";
-  }
-  if (modelsResult.status === "fulfilled") {
-    models.value = modelsResult.value;
-    updated.models = modelsResult.value;
-  } else {
-    modelsError.value = modelsResult.reason instanceof Error ? modelsResult.reason.message : "Model analytics unavailable.";
-  }
-  if (updated.usage || updated.models) windows.set(nextDays, updated);
-  usageLoading.value = false;
-  modelsLoading.value = false;
+  const loadUsage = async (): Promise<void> => {
+    try {
+      const result = await props.service.getUsage(nextDays);
+      if (current !== generation) return;
+      usage.value = result;
+      updated.usage = result;
+      windows.set(nextDays, { ...updated });
+    } catch (cause) {
+      if (current === generation) usageError.value = cause instanceof Error ? cause.message : "Usage analytics unavailable.";
+    } finally {
+      if (current === generation) usageLoading.value = false;
+    }
+  };
+  const loadModels = async (): Promise<void> => {
+    try {
+      const result = await props.service.getModels(nextDays);
+      if (current !== generation) return;
+      models.value = result;
+      updated.models = result;
+      windows.set(nextDays, { ...updated });
+    } catch (cause) {
+      if (current === generation) modelsError.value = cause instanceof Error ? cause.message : "Model analytics unavailable.";
+    } finally {
+      if (current === generation) modelsLoading.value = false;
+    }
+  };
+  await Promise.all([loadUsage(), loadModels()]);
 }
 
 function selectDays(value: number): void {
@@ -153,7 +160,7 @@ onUnmounted(() => { generation++; });
     </div>
 
     <nav class="analytics-tabs" aria-label="Analytics sections">
-      <button v-for="item in (['overview', 'models', 'skills', 'tools'] as const)" :key="item" type="button" :aria-current="tab === item ? 'page' : undefined" @click="tab = item">
+      <button v-for="item in tabs" :key="item" type="button" :aria-current="tab === item ? 'page' : undefined" @click="tab = item">
         {{ item }}
       </button>
     </nav>
