@@ -88,3 +88,37 @@ export function normalizeSystemCurator(value: unknown): SystemCuratorResponse {
     stale_after_days:num(r.stale_after_days), archive_after_days:num(r.archive_after_days)
   };
 }
+
+export interface SystemGatewayMigrationService { kind: string | null; system: boolean | null }
+export interface SystemGatewayMigrationProfile {
+  profile: string | null; home: string | null; pid: number | null;
+  service: SystemGatewayMigrationService | null; services: SystemGatewayMigrationService[];
+  run_as_user: string | null; uid: number | null; runtime_home: string | null;
+}
+export interface SystemGatewayMigrationPlan {
+  default_home: string | null; profiles: SystemGatewayMigrationProfile[]; multiplex_flag_on: boolean;
+  live_served: string[] | null; already_multiplexed: boolean; interrupted: boolean;
+  blockers: string[]; notices: string[]; eligible: boolean; command: string | null;
+}
+export interface SystemGatewayMigrationStartResponse { ok: boolean; pid: number | null; name: string | null }
+export function normalizeGatewayMigrationPlan(value: unknown): SystemGatewayMigrationPlan {
+  const r=rec(value);
+  const service=(v: unknown): SystemGatewayMigrationService|null => v==null?null:{kind:str(rec(v).kind),system:bool(rec(v).system)};
+  return {
+    default_home:str(r.default_home),
+    profiles:Array.isArray(r.profiles)?r.profiles.map(item=>{const p=rec(item);return {
+      profile:str(p.profile),home:str(p.home),pid:num(p.pid),service:service(p.service),
+      services:Array.isArray(p.services)?p.services.map(s=>service(s)).filter((s):s is SystemGatewayMigrationService=>s!==null):[],
+      run_as_user:str(p.run_as_user),uid:num(p.uid),runtime_home:str(p.runtime_home)
+    }}):[],
+    multiplex_flag_on:bool(r.multiplex_flag_on)??false,
+    live_served:Array.isArray(r.live_served)?r.live_served.filter((x):x is string=>typeof x==="string"):null,
+    already_multiplexed:bool(r.already_multiplexed)??false, interrupted:bool(r.interrupted)??false,
+    blockers:Array.isArray(r.blockers)?r.blockers.filter((x):x is string=>typeof x==="string"):[],
+    notices:Array.isArray(r.notices)?r.notices.filter((x):x is string=>typeof x==="string"):[],
+    eligible:bool(r.eligible)??false,command:str(r.command)
+  };
+}
+export function normalizeGatewayMigrationStart(value: unknown): SystemGatewayMigrationStartResponse {
+  const r=rec(value);return {ok:bool(r.ok)??false,pid:num(r.pid),name:str(r.name)};
+}
