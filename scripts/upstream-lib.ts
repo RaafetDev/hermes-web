@@ -75,6 +75,7 @@ export function mapUpstreamPath(path: string): string {
   if (path.startsWith(prefix)) {
     const relative = path.slice(prefix.length);
     const [area, feature] = relative.split("/");
+    if (relative === "ui/achievements/AchievementIcon.kt") return "shared/src/types/achievements.ts";
     if (area === "ui") {
       return feature === "common" ? "client/src/components/" : `client/src/features/${feature ?? "root"}/`;
     }
