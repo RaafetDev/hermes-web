@@ -66,6 +66,10 @@ async function runAction(id: string, action: "pause" | "resume" | "trigger" | "s
   }
 }
 
+function cronLastStatus(job: CronJob): string {
+  return cronJobLastRunStatus(job);
+}
+
 function displayLabel(job: CronJob): string {
   const state = cronJobDisplayState(job.state);
   return ({ active: "Scheduled", paused: "Paused", completed: "Completed", error: "Error" })[state];
@@ -115,7 +119,8 @@ onMounted(() => void load());
       </article>
     </div>
 
-    <dialog v-if="selected" open class="cron-dialog" aria-labelledby="cron-detail-title">
+    <div v-if="selected" class="cron-dialog-scrim" role="presentation" @click.self="selected = null" @keydown.esc="selected = null" tabindex="-1">
+      <section class="cron-dialog" role="dialog" aria-modal="true" aria-labelledby="cron-detail-title">
       <div class="cron-dialog-content">
         <h2 id="cron-detail-title">{{ selected.name }}</h2>
         <dl class="cron-details">
@@ -134,15 +139,10 @@ onMounted(() => void load());
         </dl>
         <button class="primary-button" type="button" @click="selected = null">Close</button>
       </div>
-    </dialog>
+      </section>
+    </div>
   </section>
 </template>
-
-<script lang="ts">
-function cronLastStatus(job: import("@hermes-web/shared/types").CronJob): string {
-  return job.last_run_status ?? job.last_status ?? "";
-}
-</script>
 
 <style scoped>
 .cron-page { display: grid; gap: 16px; }
@@ -165,8 +165,8 @@ function cronLastStatus(job: import("@hermes-web/shared/types").CronJob): string
 .cron-empty h2 { margin-top: 0; }
 .cron-error { color: var(--hermes-status-error); }
 .cron-notice { color: var(--hermes-status-success); }
-.cron-dialog { position: fixed; inset: 0; z-index: 10; margin: auto; width: min(560px, calc(100vw - 32px)); max-height: min(80vh, 720px); overflow: auto; border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--hermes-shape-large); background: var(--md-sys-color-surface-container); color: var(--md-sys-color-on-surface); box-shadow: 0 18px 48px #0005; }
-.cron-dialog::backdrop { background: #0008; }
+.cron-dialog-scrim { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 16px; background: #0008; }
+.cron-dialog { width: min(560px, 100%); max-height: min(80vh, 720px); overflow: auto; border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--hermes-shape-large); background: var(--md-sys-color-surface-container); color: var(--md-sys-color-on-surface); box-shadow: 0 18px 48px #0005; }
 .cron-dialog-content { display: grid; gap: 16px; padding: 24px; }
 .cron-dialog-content h2 { margin: 0; }
 .cron-details { display: grid; grid-template-columns: minmax(120px, auto) minmax(0, 1fr); gap: 8px 12px; margin: 0; }
