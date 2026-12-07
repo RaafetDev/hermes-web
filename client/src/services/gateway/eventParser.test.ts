@@ -61,6 +61,7 @@ describe("upstream gateway event parser", () => {
       type: "message.complete",
       payload: {
         text: "final",
+        turn_id: "turn-final",
         reasoning: "trace",
         completion_id: "completion-1",
         paused: true,
@@ -68,6 +69,7 @@ describe("upstream gateway event parser", () => {
       }
     })).toMatchObject({
       text: "final",
+      turnId: "turn-final",
       reasoning: "trace",
       completionId: "completion-1",
       paused: true,
