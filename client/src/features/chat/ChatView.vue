@@ -78,6 +78,14 @@ const canSend = computed(() =>
   !serverRunning.value &&
   draft.value.trim().length > 0
 );
+const canQueue = computed(() =>
+  Boolean(runtimeSessionId.value) &&
+  props.gateway.status === "ready" &&
+  !sending.value &&
+  !resuming.value &&
+  serverRunning.value &&
+  draft.value.trim().length > 0
+);
 
 function nextLiveId(): string {
   liveRowCounter += 1;
@@ -274,6 +282,36 @@ async function stopCurrentTurn(): Promise<void> {
   } catch (cause) {
     stopRequested.value = false;
     error.value = cause instanceof Error ? cause.message : "Could not interrupt the active turn.";
+  }
+}
+
+async function queuePrompt(): Promise<void> {
+  if (!canQueue.value) return;
+  const text = draft.value;
+  sending.value = true;
+  error.value = "";
+  notice.value = "";
+
+  try {
+    const result = await submitPrompt(props.gateway, {
+      sessionId: runtimeSessionId.value,
+      text,
+      queued: true
+    });
+    const accepted = new Set(["streaming", "queued", "redirected", "steered"]);
+    if (result.status && accepted.has(result.status)) {
+      draft.value = "";
+      notice.value = `Gateway accepted the queued prompt (${result.status}).`;
+      await Promise.all([refreshTranscript(), loadSessions()]);
+    } else {
+      notice.value = result.status
+        ? `Gateway returned status: ${result.status}`
+        : "The gateway replied without a recognized queue status. The draft was kept.";
+    }
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not queue the prompt.";
+  } finally {
+    sending.value = false;
   }
 }
 
@@ -598,7 +636,10 @@ onUnmounted(() => {
         <button v-if="serverRunning" class="control" type="button" :disabled="stopRequested || gateway.status !== 'ready'" @click="stopCurrentTurn">
           {{ stopRequested ? "Stopping…" : "Stop" }}
         </button>
-        <button class="primary-button" type="submit" :disabled="!canSend">
+        <button v-if="serverRunning" class="primary-button" type="button" :disabled="!canQueue" @click="queuePrompt">
+          {{ sending ? "Queueing…" : "Queue" }}
+        </button>
+        <button v-else class="primary-button" type="submit" :disabled="!canSend">
           {{ sending ? "Sending…" : "Send" }}
         </button>
       </div>
