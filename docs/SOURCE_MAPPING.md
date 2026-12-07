@@ -254,3 +254,13 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `client/src/services/mcp/mcpService.ts` | `data/remote/HermesApiService.kt` MCP methods | GET server list/catalog; PUT enabled; POST test/add/catalog install; DELETE server | `mcpService.test.ts` verifies route, method, JSON bodies and profile query scope |
 | `shared/src/types/mcp.ts` | `data/model/McpServer.kt` | Installed server, tool test, add request, catalog entry/env and install request DTOs | TypeScript typecheck |
 | `client/src/features/mcp/McpServersView.vue` | `McpServersScreen.kt`, `McpServersViewModel.kt`, AddServerSection/CatalogSection/ServerCard | HTTP/STDIO add, auth mode, installed filtering, plugin-owned restrictions, test/test-all, delete confirmation, catalog search and env-backed install | CI typecheck/build/tests; runtime WS status, OAuth and raw-config env edit remain pending |
+
+
+## MCP advanced management
+
+| Web target | Android source | Ported behavior | Verification |
+|---|---|---|---|
+| `client/src/features/mcp/mcpJsonParser.ts` | `ui/mcp/McpJsonParser.kt`, `McpImportSummary.kt` | Parse wrapped `mcpServers`/`mcp_servers`, single server and name maps; infer names; parse args/env/auth headers; import each valid server and summarize partial failures | `mcpJsonParser.test.ts` covers wrappers, inferred name and invalid input |
+| `client/src/services/mcp/mcpService.ts` | `McpServersViewModel.updateServerEnv`, `McpServer.replaceMcpEnvValue`, `HermesApiService.getSavedConfig/replaceMcpServers` | Read `api/config`, modify one env entry, preserve other saved fields, PUT complete `servers` map and active profile | `mcpService.test.ts` verifies headers/unknown fields preserved |
+| `client/src/services/mcp/mcpService.ts` | `HermesApiService.authMcpServer/getMcpOAuthFlowStatus/cancelMcpOAuthFlow` | POST start, GET poll, DELETE cancel | `mcpService.test.ts` verifies exact routes and methods |
+| `client/src/features/mcp/McpServersView.vue` | `McpServersViewModel`, `McpDialogs.kt`, `ServerCard.kt` | JSON import dialog, masked env editing/removal, OAuth browser handoff, 2-second poll and cancellation, auth-required action | CI typecheck/build/tests; WebSocket runtime rows and generation-safe OAuth cleanup remain pending |
