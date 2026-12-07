@@ -356,7 +356,7 @@ async function runCurator(): Promise<void> {
   }
 }
 
-onMounted(() => { void load(); });
+onMounted(() => { void load(); void checkForUpdate(false); });
 onUnmounted(() => { disposed = true; requestGeneration++; });
 </script>
 
@@ -444,6 +444,51 @@ onUnmounted(() => { disposed = true; requestGeneration++; });
         </div>
       </section>
 
+
+
+      <section v-if="updateInfo" class="system-section">
+        <h2>Hermes update</h2>
+        <div class="panel">
+          <div class="system-card-heading"><strong>{{ updateInfo.current_version || stats?.hermes_version || "Current version unknown" }}</strong><span class="system-status" :data-state="updateInfo.update_available ? 'warning' : 'success'">{{ updateInfo.update_available ? "Update available" : "Up to date" }}</span></div>
+          <p v-if="updateInfo.message" class="muted">{{ updateInfo.message }}</p>
+          <p v-if="updateInfo.behind != null" class="muted">{{ updateInfo.behind }} commit(s) behind</p>
+          <p v-if="updateInfo.install_method" class="muted">Install method: {{ updateInfo.install_method }}</p>
+          <code v-if="updateInfo.update_command" class="system-command">{{ updateInfo.update_command }}</code>
+          <div class="control-row system-actions">
+            <button class="control" type="button" :disabled="checkingUpdate" @click="checkForUpdate(true)">{{ checkingUpdate ? "Checking…" : "Check again" }}</button>
+            <button v-if="updateInfo.update_available && updateInfo.can_apply" class="primary-button" type="button" :disabled="!!action" @click="updateConfirmation = true">Update now</button>
+          </div>
+          <div v-if="updateConfirmation" class="system-confirm" role="alertdialog" aria-label="Confirm Hermes update">
+            <p>Apply the Hermes update now? This starts a server-side update action.</p>
+            <div class="control-row"><button class="primary-button" type="button" :disabled="!!action" @click="applyUpdate">Confirm update</button><button class="control" type="button" @click="updateConfirmation = false">Cancel</button></div>
+          </div>
+          <div v-if="receiptLines(updateReceipt).length" class="system-receipt"><strong>Last update receipt</strong><p v-for="line in receiptLines(updateReceipt)" :key="line">{{ line }}</p></div>
+        </div>
+      </section>
+
+      <section v-if="migrationPlan" class="system-section">
+        <h2>Gateway migration</h2>
+        <div class="panel">
+          <p class="muted">Review the backend preflight plan before migrating the gateway to multiplexed profile serving.</p>
+          <div class="system-info-grid compact">
+            <div><span class="muted">Automatic eligibility</span><strong>{{ migrationPlan.eligible ? "Yes" : "No" }}</strong></div>
+            <div><span class="muted">Already multiplexed</span><strong>{{ migrationPlan.already_multiplexed ? "Yes" : "No" }}</strong></div>
+            <div><span class="muted">Interrupted migration</span><strong>{{ migrationPlan.interrupted ? "Yes" : "No" }}</strong></div>
+          </div>
+          <div v-if="migrationPlan.profiles.length || migrationPlan.live_served?.length" class="system-platforms">
+            <div v-for="(profile, index) in migrationPlan.profiles" :key="profile.profile ?? index"><span>{{ profile.profile || "Unnamed profile" }}</span><span class="muted">{{ profile.home || profile.runtime_home || "Home unavailable" }}</span></div>
+            <div v-if="!migrationPlan.profiles.length" class="muted">Live served: {{ migrationPlan.live_served?.join(" · ") }}</div>
+          </div>
+          <div v-if="migrationPlan.blockers.length" class="system-plan-list"><strong class="system-error">Blockers</strong><p v-for="item in migrationPlan.blockers" :key="item">{{ item }}</p></div>
+          <div v-if="migrationPlan.notices.length" class="system-plan-list"><strong>Notices</strong><p v-for="item in migrationPlan.notices" :key="item">{{ item }}</p></div>
+          <code v-if="migrationPlan.command" class="system-command">{{ migrationPlan.command }}</code>
+          <button v-if="!migrationPlan.already_multiplexed && !migrationPlan.blockers.length" class="primary-button system-actions" type="button" :disabled="!!action" @click="migrationConfirmation = true">Start migration</button>
+          <div v-if="migrationConfirmation" class="system-confirm" role="alertdialog" aria-label="Confirm gateway migration">
+            <p>Start the gateway migration using the backend's reviewed plan? This is a server-side operation.</p>
+            <div class="control-row"><button class="primary-button" type="button" :disabled="!!action" @click="startMigration">Confirm migration</button><button class="control" type="button" @click="migrationConfirmation = false">Cancel</button></div>
+          </div>
+        </div>
+      </section>
 
       <section class="system-section">
         <h2>Credential pool</h2>
@@ -559,7 +604,12 @@ onUnmounted(() => { disposed = true; requestGeneration++; });
 .system-confirm { margin-top: 14px; border-color: var(--hermes-status-warning); }
 .system-hook-form { display: grid; gap: 12px; }
 .system-check { display: flex; align-items: center; gap: 8px; }
-.system-hook { padding: 14px; }\n.system-command { display: block; margin-top: 12px; padding: 10px; border-radius: var(--hermes-shape-small); background: var(--md-sys-color-surface-container-low); overflow-wrap: anywhere; }\n.system-plan-list { margin-top: 14px; }\n.system-plan-list p { margin: 6px 0; }\n.system-receipt { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--md-sys-color-outline-variant); }\n.system-receipt p { margin: 6px 0; color: var(--md-sys-color-on-surface-variant); }
+.system-hook { padding: 14px; }
+.system-command { display: block; margin-top: 12px; padding: 10px; border-radius: var(--hermes-shape-small); background: var(--md-sys-color-surface-container-low); overflow-wrap: anywhere; }
+.system-plan-list { margin-top: 14px; }
+.system-plan-list p { margin: 6px 0; }
+.system-receipt { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--md-sys-color-outline-variant); }
+.system-receipt p { margin: 6px 0; color: var(--md-sys-color-on-surface-variant); }\n.system-command { display: block; margin-top: 12px; padding: 10px; border-radius: var(--hermes-shape-small); background: var(--md-sys-color-surface-container-low); overflow-wrap: anywhere; }\n.system-plan-list { margin-top: 14px; }\n.system-plan-list p { margin: 6px 0; }\n.system-receipt { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--md-sys-color-outline-variant); }\n.system-receipt p { margin: 6px 0; color: var(--md-sys-color-on-surface-variant); }
 .system-action-log pre { max-height: 260px; overflow: auto; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--md-sys-color-on-surface-variant); font: inherit; }
 @media (max-width: 520px) { .system-heading { align-items: flex-start; } }
 </style>
