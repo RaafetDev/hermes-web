@@ -10,6 +10,7 @@ const update = ref<SystemUpdateCheckResponse | null>(null);
 const portal = ref<SystemPortalResponse | null>(null);
 const curator = ref<SystemCuratorResponse | null>(null);
 const curatorBusy = ref(false);
+const gatewayAction = ref<"start" | "stop" | "restart" | null>(null);
 const loading = ref(false);
 const checkingUpdate = ref(false);
 const error = ref("");
@@ -64,6 +65,19 @@ async function checkUpdate(): Promise<void> {
   } catch (cause) {
     updateMessage.value = cause instanceof Error ? cause.message : "Update check failed.";
   } finally { checkingUpdate.value = false; }
+}
+async function runGatewayAction(action: "start" | "stop" | "restart"): Promise<void> {
+  if (gatewayAction.value) return;
+  gatewayAction.value = action;
+  error.value = "";
+  try {
+    if (action === "start") await props.service.startGateway();
+    else if (action === "stop") await props.service.stopGateway();
+    else await props.service.restartGateway();
+    status.value = await props.service.getStatus();
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : `Could not ${action} gateway.`;
+  } finally { gatewayAction.value = null; }
 }
 async function toggleCurator(): Promise<void> {
   if (curator.value?.enabled !== true || curator.value.paused == null || curatorBusy.value) return;
@@ -129,6 +143,13 @@ onMounted(() => void load());
             <div v-if="status.gateway_pid != null"><dt>Process ID</dt><dd>{{ status.gateway_pid }}</dd></div>
             <div v-if="status.auth_required != null"><dt>Authentication required</dt><dd>{{ status.auth_required ? "Yes" : "No" }}</dd></div>
           </dl>
+          <div v-if="status.gateway_running === true || status.gateway_running === false" class="system-gateway-actions">
+            <button v-if="status.gateway_running === false" class="primary-button" type="button" :disabled="gatewayAction !== null" @click="runGatewayAction('start')">{{ gatewayAction === "start" ? "Starting…" : "Start gateway" }}</button>
+            <template v-else>
+              <button class="control" type="button" :disabled="gatewayAction !== null" @click="runGatewayAction('restart')">{{ gatewayAction === "restart" ? "Restarting…" : "Restart gateway" }}</button>
+              <button class="control danger-control" type="button" :disabled="gatewayAction !== null" @click="runGatewayAction('stop')">{{ gatewayAction === "stop" ? "Stopping…" : "Stop gateway" }}</button>
+            </template>
+          </div>
           <div v-if="status.gateway_platforms && Object.keys(status.gateway_platforms).length" class="system-platforms">
             <h3>Connected platforms</h3>
             <div v-for="(platform, name) in status.gateway_platforms" :key="name" class="system-platform">
@@ -180,5 +201,5 @@ onMounted(() => void load());
 </template>
 
 <style scoped>
-.system-page{display:grid;gap:14px}.system-heading,.system-card-title,.system-update{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.system-heading h1,.system-card h2,.system-card h3{margin:0}.system-heading p{margin:5px 0 0}.system-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.system-card{padding:16px;display:grid;align-content:start;gap:14px;min-width:0}.system-card-title{align-items:center}.system-card-title h2{font-size:var(--md-sys-typescale-title-large-font-size)}.system-details{margin:0;display:grid;gap:9px}.system-details div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--md-sys-color-outline-variant);padding-bottom:7px}.system-details dt{color:var(--md-sys-color-on-surface-variant)}.system-details dd{margin:0;text-align:end;overflow-wrap:anywhere}.system-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.system-metrics article{display:grid;gap:4px;padding:12px;border-radius:var(--md-sys-shape-corner-medium);background:var(--md-sys-color-surface-container)}.system-metrics strong{font-size:1.35rem}.system-metrics small,.system-metrics span{color:var(--md-sys-color-on-surface-variant)}.system-status{padding:4px 9px;border-radius:999px;background:var(--md-sys-color-surface-container-high);font-size:var(--md-sys-typescale-label-medium-font-size)}.system-status.is-running{color:var(--hermes-status-success)}.system-status.is-stopped{color:var(--hermes-status-error)}.system-state,.system-footnote,.system-error{color:var(--md-sys-color-on-surface-variant)}.system-warning{margin:0;padding:10px;border-radius:var(--md-sys-shape-corner-medium);background:color-mix(in srgb,var(--hermes-status-warning) 12%,transparent)}.system-platforms,.system-pressure{display:grid;gap:8px}.system-platforms h3,.system-pressure h3,.system-update h3{font-size:var(--md-sys-typescale-title-medium-font-size)}.system-platform{display:flex;justify-content:space-between;gap:10px}.system-pressure p,.system-update p{margin:4px 0 0}.system-update{align-items:center;border-top:1px solid var(--md-sys-color-outline-variant);padding-top:12px}.system-update-message{margin:0;color:var(--md-sys-color-primary)}.system-link{color:var(--md-sys-color-primary);font-size:var(--md-sys-typescale-body-medium-font-size)}.system-footnote{margin:0;font-size:var(--md-sys-typescale-body-small-font-size)}.system-error{margin:0;color:var(--hermes-status-error)}@media(max-width:760px){.system-grid{grid-template-columns:1fr}}@media(max-width:480px){.system-heading,.system-update{align-items:stretch;flex-direction:column}.system-metrics{grid-template-columns:1fr}.system-details div{align-items:flex-start;flex-direction:column}.system-details dd{text-align:start}}
+.system-page{display:grid;gap:14px}.system-heading,.system-card-title,.system-update{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.system-heading h1,.system-card h2,.system-card h3{margin:0}.system-heading p{margin:5px 0 0}.system-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.system-card{padding:16px;display:grid;align-content:start;gap:14px;min-width:0}.system-card-title{align-items:center}.system-card-title h2{font-size:var(--md-sys-typescale-title-large-font-size)}.system-details{margin:0;display:grid;gap:9px}.system-details div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--md-sys-color-outline-variant);padding-bottom:7px}.system-details dt{color:var(--md-sys-color-on-surface-variant)}.system-details dd{margin:0;text-align:end;overflow-wrap:anywhere}.system-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.system-metrics article{display:grid;gap:4px;padding:12px;border-radius:var(--md-sys-shape-corner-medium);background:var(--md-sys-color-surface-container)}.system-metrics strong{font-size:1.35rem}.system-metrics small,.system-metrics span{color:var(--md-sys-color-on-surface-variant)}.system-status{padding:4px 9px;border-radius:999px;background:var(--md-sys-color-surface-container-high);font-size:var(--md-sys-typescale-label-medium-font-size)}.system-status.is-running{color:var(--hermes-status-success)}.system-status.is-stopped{color:var(--hermes-status-error)}.system-state,.system-footnote,.system-error{color:var(--md-sys-color-on-surface-variant)}.system-warning{margin:0;padding:10px;border-radius:var(--md-sys-shape-corner-medium);background:color-mix(in srgb,var(--hermes-status-warning) 12%,transparent)}.system-platforms,.system-pressure{display:grid;gap:8px}.system-gateway-actions{display:flex;flex-wrap:wrap;gap:8px}.danger-control{color:var(--hermes-status-error)}.system-platforms h3,.system-pressure h3,.system-update h3{font-size:var(--md-sys-typescale-title-medium-font-size)}.system-platform{display:flex;justify-content:space-between;gap:10px}.system-pressure p,.system-update p{margin:4px 0 0}.system-update{align-items:center;border-top:1px solid var(--md-sys-color-outline-variant);padding-top:12px}.system-update-message{margin:0;color:var(--md-sys-color-primary)}.system-link{color:var(--md-sys-color-primary);font-size:var(--md-sys-typescale-body-medium-font-size)}.system-footnote{margin:0;font-size:var(--md-sys-typescale-body-small-font-size)}.system-error{margin:0;color:var(--hermes-status-error)}@media(max-width:760px){.system-grid{grid-template-columns:1fr}}@media(max-width:480px){.system-heading,.system-update{align-items:stretch;flex-direction:column}.system-metrics{grid-template-columns:1fr}.system-details div{align-items:flex-start;flex-direction:column}.system-details dd{text-align:start}}
 </style>
