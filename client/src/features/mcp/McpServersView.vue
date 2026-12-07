@@ -145,7 +145,7 @@ async function testAllServers(): Promise<void> {
   testing.value = new Set(targets.map(server => server.name));
   const results = await Promise.all(targets.map(async server => {
     try { return [server.name, await props.service.testServer(server.name)] as const; }
-    catch (cause) { return [server.name, { ok: false, error: cause instanceof Error ? cause.message : "Test failed.", tools: [] }] as const; }
+    catch (cause) { return [server.name, { ok: false, error: cause instanceof Error ? cause.message : "Test failed.", tools: [] as McpServerTestResponse["tools"] }] as const; }
   }));
   const next = { ...testResults.value };
   let passed = 0;
