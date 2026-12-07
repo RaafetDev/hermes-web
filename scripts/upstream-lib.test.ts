@@ -179,3 +179,14 @@ test("maps billing plan formatting helpers to the shared billing model", () => {
     "shared/src/types/billing.ts"
   );
 });
+
+test("maps OAuth provider source models and UI to their web counterparts", () => {
+  assert.equal(
+    mapUpstreamPath("app/src/main/java/com/m57/hermescontrol/data/model/OAuthProvider.kt"),
+    "shared/src/types/oauthProviders.ts"
+  );
+  assert.equal(
+    mapUpstreamPath("app/src/main/java/com/m57/hermescontrol/ui/providers/ProvidersScreen.kt"),
+    "client/src/features/providers/"
+  );
+});
