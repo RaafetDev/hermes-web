@@ -6,6 +6,16 @@ import { connectorSlugIsValid, parseConnectionOperation, parseConnectorList, par
 
 export interface AccountConnectorsGateway { sendRpc<T = unknown>(method: MobileGatewayMethod, params?: Record<string, unknown>): Promise<T>; }
 export interface AccountConnectorsServiceOptions { gateway: () => AccountConnectorsGateway | null; profile?: string | null; }
+function objectRecord(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : null;
+}
+function parseAccountOperation(raw: unknown): ConnectionOperationSnapshot {
+  const row = objectRecord(raw);
+  if (!row) throw new Error("Malformed connector operation response.");
+  const operation = parseConnectionOperation({ ...row, owner: { type: "account" } });
+  if (!operation.account_owned) throw new Error("Gateway returned an operation that is not owned by this account.");
+  return operation;
+}
 export class AccountConnectorsService {
   constructor(private readonly options: AccountConnectorsServiceOptions) {}
   private get gateway(): AccountConnectorsGateway {
@@ -42,7 +52,7 @@ export class AccountConnectorsService {
     const raw = await this.rpc<unknown>(mobileGatewayMethods.CONNECTORS_CATALOG, {});
     const rows = (raw as { connectors?: unknown })?.connectors;
     if (!Array.isArray(rows)) throw new Error("Malformed connector catalog response.");
-    return rows.map(row => row as Record<string, unknown>).filter(row => connectorSlugIsValid(String(row.slug ?? ""))).map(row => ({
+    return rows.map(objectRecord).filter((row): row is Record<string, unknown> => row !== null && connectorSlugIsValid(String(row.slug ?? ""))).map(row => ({
       slug: String(row.slug), name: String(row.name ?? row.slug), description: String(row.description ?? ""), category: String(row.category ?? "")
     }));
   }
@@ -50,7 +60,7 @@ export class AccountConnectorsService {
     const raw = await this.rpc<unknown>(mobileGatewayMethods.CONNECTORS_ACCOUNTS, {});
     const rows = (raw as { accounts?: unknown })?.accounts;
     if (!Array.isArray(rows)) throw new Error("Malformed connector accounts response.");
-    return rows.map(row => row as Record<string, unknown>).filter(row => typeof row.connection_id === "string" && typeof row.connector === "string").map(row => ({
+    return rows.map(objectRecord).filter((row): row is Record<string, unknown> => row !== null && typeof row.connection_id === "string" && typeof row.connector === "string").map(row => ({
       connection_id: String(row.connection_id), connector: String(row.connector), status: String(row.status ?? ""),
       status_reason: typeof row.status_reason === "string" ? row.status_reason : null, label: String(row.label ?? row.connector),
       alias: typeof row.alias === "string" ? row.alias : null, active: row.active === true,
@@ -60,15 +70,11 @@ export class AccountConnectorsService {
   async connect(slugs: string[], reconnect = false): Promise<ConnectionOperationSnapshot> {
     if (!slugs.length || slugs.some(slug => !connectorSlugIsValid(slug))) throw new TypeError("Select one or more valid connector identifiers.");
     const raw = await this.rpc<unknown>(mobileGatewayMethods.CONNECTORS_CONNECT, { owner: { type: "account" }, connectors: slugs, reconnect });
-    const operation = parseConnectionOperation(raw);
-    if (!operation.account_owned) throw new Error("Gateway returned an operation that is not owned by this account.");
-    return operation;
+    return parseAccountOperation(raw);
   }
   async operationStatus(opId: string): Promise<ConnectionOperationSnapshot> {
     const raw = await this.rpc<unknown>(mobileGatewayMethods.CONNECTORS_OPERATION_STATUS, { owner: { type: "account" }, op_id: opId });
-    const operation = parseConnectionOperation(raw);
-    if (!operation.account_owned) throw new Error("Gateway returned an operation that is not owned by this account.");
-    return operation;
+    return parseAccountOperation(raw);
   }
   async wakeOperation(opId: string): Promise<void> {
     await this.rpc<unknown>(mobileGatewayMethods.CONNECTORS_OPERATION_WAKE, { owner: { type: "account" }, op_id: opId });
@@ -92,7 +98,7 @@ export class AccountConnectorsService {
     if (!connectorSlugIsValid(slug)) throw new TypeError("Invalid connector identifier.");
     const raw = await this.rpc<{ tools?: unknown }>(mobileGatewayMethods.CONNECTORS_TOOLS, { slug, ...(refresh ? { refresh: true } : {}) });
     if (!Array.isArray(raw.tools)) throw new Error("Malformed connector tools response.");
-    return raw.tools.map(row => row as Record<string, unknown>).filter(row => typeof row.slug === "string").map(row => ({
+    return raw.tools.map(objectRecord).filter((row): row is Record<string, unknown> => row !== null && typeof row.slug === "string").map(row => ({
       slug: String(row.slug), name: String(row.name ?? row.slug), description: String(row.description ?? ""),
       facet: String(row.facet ?? ""), deprecated: row.deprecated === true,
       hints: Array.isArray(row.hints) ? row.hints.filter((x): x is string => typeof x === "string") : []

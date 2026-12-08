@@ -184,6 +184,10 @@ watch(serverUrl, () => {
   memoryService.value = null;
   skillsService.value = null;
   modelService.value = null;
+  filesService.value = null;
+  kanbanService.value = null;
+  messagingService.value = null;
+  accountConnectorsService.value = null;
   activeProfileId.value = "default";
   localStorage.setItem("hermes-active-profile", "default");
   activeView.value = "overview";

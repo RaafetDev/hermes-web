@@ -169,8 +169,9 @@ async function wakeAfterBrowser(): Promise<void> {
 function openAuthorization(target: ConnectionOperationTarget): void {
   const url = safeConnectorUrl(target.connect_url);
   if (!url) { error.value = "The gateway returned an invalid or non-HTTPS authorization URL."; return; }
-  const opened = window.open(url, "_blank", "noopener,noreferrer");
+  const opened = window.open(url, "_blank");
   if (!opened) { error.value = "The browser blocked the authorization window. Allow pop-ups and try again."; return; }
+  opened.opener = null;
   browserPending.value = true;
 }
 function startPolling(): void {
