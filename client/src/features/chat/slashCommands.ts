@@ -6,6 +6,7 @@ export type SlashCommand =
   | { kind: "open-history" }
   | { kind: "queue"; text: string }
   | { kind: "queue-management"; verb: string }
+  | { kind: "undo"; count: string }
   | { kind: "unsupported-special"; name: string }
   | { kind: "dispatch"; command: string; name: string; argument: string };
 
@@ -45,17 +46,18 @@ export function classifySlashCommand(input: string): SlashCommand {
       // The upstream keeps a bare /queue as the display text for its usage hint.
       return { kind: "queue", text: argument || command };
     }
+    case "/undo":
+      return { kind: "undo", count: argument };
     case "/fork":
     case "/branch":
     case "/model":
     case "/reasoning":
     case "/update":
     case "/btw":
-    case "/undo":
     case "/compress":
     case "/compact":
       // These Android commands have dedicated RPC/REST handlers. Never send them
-      // through slash.exec/command.dispatch until those web handlers are ported.
+      // through generic slash dispatch until their dedicated web handlers are ported.
       return { kind: "unsupported-special", name };
     default:
       return {

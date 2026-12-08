@@ -35,6 +35,13 @@ This document records capabilities declared or used by the upstream Android appl
 - **BLOCKED:** a secure implementation requires further architecture and threat-model work.
 
 
+## Chat slash command routing
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `ui/chat/SlashCommandDispatcher.kt` | Pure slash-command classification; `/undo` is intercepted and sent to the dedicated `command.dispatch` RPC, not `slash.exec` or `prompt.submit` | `client/src/features/chat/slashCommands.ts`, `ChatView.vue`, `chatService.ts` | PARTIAL; `/undo` routes directly with the active runtime session and exact name/argument; multi-turn undo asks for confirmation, then refreshes transcript and session list. Other dedicated Android commands remain pending |
+| `ui/chat/ChatViewModel.kt` | Undo dispatch and prefill/result handling | `client/src/features/chat/ChatView.vue` | PARTIAL; returned slash result types use the existing result handler; transcript refresh follows the undo RPC |
+
 ## Chat attachment storage and transport
 
 - Android represents pending attachments with content URIs and can reopen those sources while preparing a send. The web port uses browser `File` objects from the file picker.

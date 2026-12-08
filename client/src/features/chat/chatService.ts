@@ -101,3 +101,20 @@ export function createSubmissionId(): string {
   }
   return crypto.randomUUID();
 }
+
+/** Execute a slash command through command.dispatch only (for source-defined dedicated handlers). */
+export function dispatchSlashCommand(
+  gateway: GatewayRpcSender,
+  sessionId: string,
+  command: string
+): Promise<Record<string, unknown>> {
+  if (!sessionId.trim()) throw new TypeError("A runtime session ID is required");
+  const [head = "", ...tail] = command.trim().split(/\s+/);
+  const name = head.toLowerCase().replace(/^\//, "");
+  if (!name) throw new TypeError("A slash command name is required");
+  return gateway.sendRpc<Record<string, unknown>>(mobileGatewayMethods.COMMAND_DISPATCH, {
+    name,
+    arg: tail.join(" "),
+    session_id: sessionId
+  });
+}

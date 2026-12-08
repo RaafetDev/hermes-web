@@ -12,7 +12,7 @@ import type { HermesGatewaySocket } from "../../services/gateway/gatewaySocket";
 import type { ParsedGatewayEvent } from "../../services/gateway/eventParser";
 import { StreamSegmentGate } from "../../services/gateway/streamSegmentGate";
 import type { HermesSessionService, StagedChatAttachment } from "../../services/sessions/sessionService";
-import { createSubmissionId, interruptSession, submitPrompt, type PromptImageRef } from "./chatService";
+import { createSubmissionId, dispatchSlashCommand, interruptSession, submitPrompt, type PromptImageRef } from "./chatService";
 import { StreamingBuffer } from "./streamingBuffer";
 import { applyToolOutputRisk } from "./toolRisk";
 import { classifySlashCommand } from "./slashCommands";
@@ -919,7 +919,7 @@ function slashString(value: unknown): string | null {
   return typeof value === "string" ? value : null;
 }
 
-async function executeSlashCommand(command: string, depth = 0): Promise<void> {
+async function executeSlashCommand(command: string, depth = 0, dispatchOnly = false): Promise<void> {
   if (depth > 5) throw new Error("Slash command alias recursion limit reached.");
   const sessionId = runtimeSessionId.value;
   if (!sessionId) throw new Error("Create or resume a conversation before running this command.");
@@ -928,20 +928,24 @@ async function executeSlashCommand(command: string, depth = 0): Promise<void> {
   const name = (parts[0] ?? "").toLowerCase().replace(/^\//, "");
   const argument = parts[1] ?? "";
   let result: Record<string, unknown>;
-  try {
-    result = await props.gateway.sendRpc<Record<string, unknown>>("slash.exec", {
-      session_id: sessionId,
-      command: command.replace(/^\//, "")
-    });
-  } catch (primaryError) {
+  if (dispatchOnly) {
+    result = await dispatchSlashCommand(props.gateway, sessionId, command);
+  } else {
     try {
-      result = await props.gateway.sendRpc<Record<string, unknown>>("command.dispatch", {
-        name,
-        arg: argument,
-        session_id: sessionId
+      result = await props.gateway.sendRpc<Record<string, unknown>>("slash.exec", {
+        session_id: sessionId,
+        command: command.replace(/^\//, "")
       });
-    } catch {
-      throw primaryError;
+    } catch (primaryError) {
+      try {
+        result = await props.gateway.sendRpc<Record<string, unknown>>("command.dispatch", {
+          name,
+          arg: argument,
+          session_id: sessionId
+        });
+      } catch {
+        throw primaryError;
+      }
     }
   }
 
@@ -1032,6 +1036,16 @@ async function handleComposerSubmit(mode: BusySendMode): Promise<void> {
         draft.value = route.text;
         await submitDraft("QUEUE", true);
         return;
+
+      case "undo": {
+        const countToken = route.count.trim().split(/\s+/, 1)[0] ?? "";
+        const turns = /^[+-]?\d+$/.test(countToken) ? Number(countToken) : Number.NaN;
+        if (Number.isFinite(turns) && turns > 1 && !window.confirm(`Undo the last ${turns} turns? This rewrites the server conversation history.`)) return;
+        draft.value = "";
+        await executeSlashCommand(original, 0, true);
+        await Promise.all([refreshTranscript(), loadSessions()]);
+        return;
+      }
 
       case "queue-management":
         addAssistantSegment(`/queue ${route.verb} is not supported by the web gateway port yet. Use /queue <prompt> to queue a message.`);
