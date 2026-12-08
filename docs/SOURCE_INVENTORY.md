@@ -35,6 +35,12 @@ This document records capabilities declared or used by the upstream Android appl
 - **BLOCKED:** a secure implementation requires further architecture and threat-model work.
 
 
+## Gateway event replay and sequence lifecycle
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `data/ws/ReplayTracker.kt`, `data/ws/RpcChannel.kt`, `data/ws/contract/SessionEventsSince.kt` | Per-session sequence watermarks, duplicate suppression, replay through `session.events.since(session_id,last_seen)`, synchronous live-event hold during replay, ordered drain, epoch/truncation/failure resync and deleted-session cleanup | `client/src/services/gateway/replayTracker.ts`, `gatewaySocket.ts`, `eventParser.ts`, `client/src/features/chat/ChatView.vue` | IMPLEMENTED for sequence deduplication, reconnect replay after the owner supplies a fresh ticket, hold/drain ordering, `gateway.ready.replay_epoch`, and active-chat authoritative transcript resync; automatic reconnect, deleted-session integration and live Gateway verification remain pending |
+
 ## Chat slash command routing
 
 | Upstream file | Responsibility | Target web file | Status |

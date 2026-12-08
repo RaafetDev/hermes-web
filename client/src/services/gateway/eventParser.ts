@@ -101,7 +101,7 @@ export function parseGatewayEvent(params: unknown): ParsedGatewayEvent | null {
 
   switch (type) {
     case "gateway.ready":
-      event.epoch = nonEmptyString(payload?.epoch);
+      event.epoch = nonEmptyString(payload?.replay_epoch) ?? nonEmptyString(payload?.epoch);
       return event;
 
     case "message.start":

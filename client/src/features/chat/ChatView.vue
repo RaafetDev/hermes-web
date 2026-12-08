@@ -2184,6 +2184,11 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
   if (!runtimeSessionId.value || event.sessionId !== runtimeSessionId.value) return;
 
   switch (event.type) {
+    case "transcript.resync_required":
+      // Android handles this event by reloading the stored transcript for the affected session.
+      void refreshTranscript(true);
+      break;
+
     case "approval.request":
       surfaceApprovalEvent(event);
       break;
