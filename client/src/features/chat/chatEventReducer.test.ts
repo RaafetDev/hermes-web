@@ -47,6 +47,18 @@ describe("chat auxiliary gateway event reducer", () => {
     });
   });
 
+  it("clears only terminal subagent indicators at the start of a new turn", () => {
+    let state = createInitialChatAuxiliaryState();
+    state = reduceChatAuxiliaryEvent(state, {
+      type: "subagent.complete", sessionId: "runtime-1",
+      payload: { subagent_id: "child-1", status: "completed" }
+    }, "runtime-1");
+    const next = reduceChatAuxiliaryEvent(state, {
+      type: "message.start", sessionId: "runtime-1", payload: null
+    }, "runtime-1");
+    expect(next.subagents).toEqual([]);
+  });
+
   it("upserts subagents by stable id, deduplicates log tails and caps logs at 30", () => {
     let state = createInitialChatAuxiliaryState();
     state = reduceChatAuxiliaryEvent(state, {
