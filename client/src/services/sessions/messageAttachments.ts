@@ -98,10 +98,10 @@ export function extractUserImagePaths(content: string): string[] {
 }
 
 /** Hides only complete @image directive lines and a validated persisted image suffix. */
-const OUT_OF_BAND_START = /^\\[OUT-OF-BAND USER MESSAGE[^\\n\\]]*\\]\\s*/i;
-const OUT_OF_BAND_END = /\\s*\\[\\/OUT-OF-BAND USER MESSAGE\\]/i;
-const ATTACHED_CONTEXT_MARKER = /(?:^|\\n)--- Attached Context ---\\s*\\n/;
-const CONTEXT_REFERENCE = /@(file|folder|url|image|tool|terminal):(?:"[^"\\n]+"|'[^'\\n]+'|`[^`\\n]+`|\\S+)/;
+const OUT_OF_BAND_START = /^\[OUT-OF-BAND USER MESSAGE[^\n\]]*\]\s*/i;
+const OUT_OF_BAND_END = /\s*\[\/OUT-OF-BAND USER MESSAGE\]/i;
+const ATTACHED_CONTEXT_MARKER = /(?:^|\n)--- Attached Context ---\s*\n/;
+const CONTEXT_REFERENCE = /@(file|folder|url|image|tool|terminal):(?:"[^"\n]+"|'[^'\n]+'|\`[^\`\n]+\`|\S+)/;
 
 export function stripGatewaySteerWrapper(content: string): string {
   const trimmed = content.trimStart();
@@ -125,10 +125,10 @@ export function hideUserImageRefs(content: string): string {
   const unwrapped = stripGatewayAttachedContext(stripGatewaySteerWrapper(content));
   const suffix = parsePersistedImageSuffix(unwrapped);
   const body = suffix?.bodyWithoutSuffix ?? unwrapped;
-  return body.split(/\\r?\\n/).filter(rawLine => {
+  return body.split(/\r?\n/).filter(rawLine => {
     const line = rawLine.trim();
     return !line.startsWith("@image:") && !line.startsWith("@file:") && line !== "[screenshot]";
-  }).join("\\n").trim();
+  }).join("\n").trim();
 }
 
 export interface HostMediaItem {
