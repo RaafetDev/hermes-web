@@ -537,7 +537,7 @@ onUnmounted(() => {
         <section v-else-if="activeView === 'mcp' && !mcpService" class="panel"><h2>Connect to Hermes first</h2><p class="muted">Authenticate with a dashboard to manage MCP servers.</p></section>
         <SystemView v-else-if="activeView === 'system' && systemService" :service="systemService" />
         <section v-else-if="activeView === 'system' && !systemService" class="panel"><h2>Connect to Hermes first</h2><p class="muted">Authenticate with a dashboard to inspect host and gateway operations.</p></section>
-        <ChatView v-else-if="activeView === 'chat' && sessionService && gatewaySocket" :service="sessionService" :gateway="gatewaySocket" :scope="outboxScope" />
+        <ChatView v-else-if="activeView === 'chat' && sessionService && gatewaySocket" :service="sessionService" :gateway="gatewaySocket" :scope="outboxScope" :model-service="modelService ?? undefined" />
         <LocalModelsView v-else-if="activeView === 'localModels' && localModelsService" :service="localModelsService" />
         <MemoryView v-else-if="activeView === 'memory' && memoryService" :service="memoryService" />
         <SkillsView v-else-if="activeView === 'skills' && skillsService" :service="skillsService" />

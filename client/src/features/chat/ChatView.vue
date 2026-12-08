@@ -12,10 +12,11 @@ import type { HermesGatewaySocket } from "../../services/gateway/gatewaySocket";
 import type { ParsedGatewayEvent } from "../../services/gateway/eventParser";
 import { StreamSegmentGate } from "../../services/gateway/streamSegmentGate";
 import type { HermesSessionService, StagedChatAttachment } from "../../services/sessions/sessionService";
+import type { HermesModelService } from "../../services/models/modelService";
 import { createSessionBranch, createSubmissionId, dispatchSlashCommand, interruptSession, submitPrompt, type PromptImageRef } from "./chatService";
 import { StreamingBuffer } from "./streamingBuffer";
 import { applyToolOutputRisk } from "./toolRisk";
-import { classifySlashCommand } from "./slashCommands";
+import { classifySlashCommand, parseReasoningSlashArgs } from "./slashCommands";
 import {
   ChatSendStore,
   createBrowserChatSendStore,
@@ -31,6 +32,7 @@ const props = defineProps<{
   service: HermesSessionService;
   gateway: HermesGatewaySocket;
   scope: string;
+  modelService?: HermesModelService;
 }>();
 
 const DESKTOP_SESSION_SOURCE = "desktop";
@@ -1012,6 +1014,59 @@ async function executeSlashCommand(command: string, depth = 0, dispatchOnly = fa
   draft.value = "";
 }
 
+
+const REASONING_EFFORT_LEVELS = new Set(["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"]);
+
+async function handleReasoningSlashCommand(argument: string): Promise<void> {
+  const sessionId = runtimeSessionId.value;
+  if (!sessionId) throw new Error("Reasoning controls require an active session.");
+  const parsed = parseReasoningSlashArgs(argument);
+  if (!parsed) {
+    const result = await props.gateway.sendRpc<Record<string, unknown>>(mobileGatewayMethods.CONFIG_GET, {
+      key: "reasoning",
+      session_id: sessionId
+    });
+    const value = typeof result.value === "string" && result.value.trim() ? result.value : "unknown";
+    const display = typeof result.display === "string" && result.display.trim() ? result.display : "unknown";
+    addAssistantSegment(`reasoning: ${value} · display ${display}`);
+    return;
+  }
+
+  const normalizedValue = parsed.value.trim().toLowerCase();
+  const isEffort = REASONING_EFFORT_LEVELS.has(normalizedValue);
+  if (isEffort && parsed.scopeName !== "global" && props.modelService) {
+    // Android rejects only explicit capability negatives; unavailable capability data stays permissive.
+    try {
+      const info = await props.modelService.getModelInfo();
+      if (info.capabilities?.reasoning === false) {
+        throw new Error("Reasoning is not supported for the current model.");
+      }
+      if (normalizedValue === "none" && info.capabilities?.can_disable_reasoning === false) {
+        throw new Error("Reasoning cannot be disabled for this model (always on).");
+      }
+    } catch (cause) {
+      if (cause instanceof Error &&
+          (cause.message === "Reasoning is not supported for the current model." ||
+           cause.message === "Reasoning cannot be disabled for this model (always on).")) throw cause;
+      // A transient capability lookup failure is equivalent to unknown capabilities.
+    }
+  }
+
+  const configValue = isEffort ? normalizedValue : parsed.value;
+  const scopeName = isEffort ? (parsed.scopeName ?? "session") : parsed.scopeName;
+  const params: Record<string, unknown> = {
+    key: "reasoning",
+    value: configValue,
+    session_id: sessionId
+  };
+  if (scopeName) params.scope = scopeName;
+  const result = await props.gateway.sendRpc<Record<string, unknown>>(mobileGatewayMethods.CONFIG_SET, params);
+  if (result.key !== "reasoning" || typeof result.value !== "string" || !result.value.trim()) {
+    throw new Error("Invalid reasoning config.set response.");
+  }
+  addAssistantSegment(`reasoning: ${result.value}`);
+}
+
 async function handleComposerSubmit(mode: BusySendMode): Promise<void> {
   const original = draft.value;
   const route = classifySlashCommand(original);
@@ -1068,6 +1123,11 @@ async function handleComposerSubmit(mode: BusySendMode): Promise<void> {
         }
         draft.value = route.text;
         await submitDraft("QUEUE", true);
+        return;
+
+      case "reasoning":
+        draft.value = "";
+        await handleReasoningSlashCommand(route.argument);
         return;
 
       case "fork":
