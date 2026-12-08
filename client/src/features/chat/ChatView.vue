@@ -151,6 +151,7 @@ const tokenBuffer = new StreamingBuffer(33, (content) => { streamingText.value =
 const thinkingBuffer = new StreamingBuffer(33, (content) => { thinkingText.value = content; });
 const reasoningBuffer = new StreamingBuffer(33, (content) => { reasoningText.value = content; });
 let liveRowCounter = 0;
+let currentTurnLiveRowStart = 0;
 const currentTurnNoticeTexts = new Set<string>();
 let transcriptRequestGeneration = 0;
 let sendStore: ChatSendStore = createBrowserChatSendStore();
@@ -166,6 +167,7 @@ watch(() => runtimeSessionId.value, () => {
   gatewayCompressing.value = false;
   gatewayCompressionStatus.value = "";
   currentTurnNoticeTexts.clear();
+  currentTurnLiveRowStart = 0;
 });
 
 const gatewayEventListener = (event: ParsedGatewayEvent) => {
@@ -2340,6 +2342,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       replyFailure.value = null;
       // Upstream seals a non-empty orphan segment before a new turn starts.
       if (streamingText.value || reasoningText.value) sealCurrentSegment();
+      currentTurnLiveRowStart = liveRows.value.length;
       tokenBuffer.clear();
       reasoningBuffer.clear();
       thinkingBuffer.clear();
@@ -2464,13 +2467,15 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       thinkingBuffer.flushPending();
       const fullText = event.text ?? "";
       const failure = replyFailureFromPayload(event.payload, fullText, event.completionId);
-      const sealedPrefix = liveRows.value
+      const currentTurnRows = liveRows.value.slice(currentTurnLiveRowStart);
+      const sealedPrefix = currentTurnRows
         .filter((row) => row.role === "assistant")
         .map((row) => row.content)
         .join("");
+      const currentAssistant = currentTurnRows.filter((row) => row.role === "assistant").at(-1);
       const currentReasoning = event.reasoning?.trim()
         ? event.reasoning
-        : reasoningText.value || liveRows.value.at(-1)?.reasoning || "";
+        : reasoningText.value || currentAssistant?.reasoning || "";
 
       if (failure) {
         const partialText = event.payload?.partial === true
