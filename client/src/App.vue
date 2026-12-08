@@ -228,6 +228,7 @@ async function probeServer(): Promise<void> {
   kanbanService.value = null;
   messagingService.value = null;
   accountConnectorsService.value = null;
+  vaultService.value = null;
   activeView.value = "overview";
   authMessage.value = "";
   authError.value = "";

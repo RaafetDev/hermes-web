@@ -308,3 +308,12 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `client/src/services/connectors/accountConnectorsService.ts` | `AccountConnectorRepository.kt`, `Connectors.kt`, `ConnectionOperation.kt`, `WsMethods.kt` | Account-owner `connectors.list/connect/catalog/accounts/accounts.remove/tools/policy.get/policy.set`, operation status/wake and connection.respond; active profile attached only to source-allowlisted RPCs | Service tests assert RPC method, owner discriminator, profile, connect payload, allowlisted env response, optimistic policy revision and confirmed account removal |
 | `client/src/features/integrations/accountConnectorsModel.ts` | `ConnectorParser.kt`, `ConnectionOperationParser.kt`, `ConnectorModels.kt` | Strict connector slug parsing, connected/status precedence, HTTPS-only authorization URL validation, account policy/layer parsing and secret default suppression | Unit tests cover status precedence, malformed lists, HTTPS URLs, secret fields and inherited tool tags |
 | `client/src/features/integrations/AccountConnectorsView.vue` | `AccountConnectorsScreen.kt`, `AccountConnectorsViewModel.kt`, `ChatConnectionOperationDelegate.kt` | Connector catalog/list, account connections, connect/reconnect, OAuth launch/return wake, approval/skip env allowlist, tool listing/toggles, policy enable and disconnect confirmation | CI typecheck/build/tests; WebSocket event reducer, sequence-fenced exactly-once responses and full browser lifecycle parity remain |
+
+
+## Credential Vault
+
+| Web target | Android source | Ported behavior | Verification |
+|---|---|---|---|
+| `client/src/services/vault/vaultService.ts` | `VaultRepository.kt`, `BillingVault.kt`, `WsMethods.kt` | `vault.sources`, `vault.list`, `vault.source.set`, `vault.unlock`, `vault.lock` RPC calls through the authenticated gateway | `vaultService.test.ts` asserts methods, bodies, gateway requirement and response parsing |
+| `shared/src/types/vault.ts` | `VaultModels.kt` | Vault sources, item metadata, source-set, unlock and lock responses | TypeScript typecheck |
+| `client/src/features/vault/VaultView.vue` | `VaultSection.kt`, `SettingsVaultViewModel.kt` | Source status, external manager toggles, unlock dialog with password clearing, individual/all lock actions, searchable safe item metadata | CI typecheck/build/tests; no credential values are fetched or exposed |
