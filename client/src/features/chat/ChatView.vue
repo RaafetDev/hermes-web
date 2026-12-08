@@ -16,6 +16,7 @@ import type { HermesSessionService, StagedChatAttachment } from "../../services/
 import type { HermesModelService } from "../../services/models/modelService";
 import type { HermesSystemService } from "../../services/system/systemService";
 import type { HermesAudioService } from "../../services/audio/audioService";
+import { appendSpeechDraft, getSpeechRecognitionConstructor, type SpeechRecognitionLike } from "./speechInput";
 import { compressSessionContext, createSessionBranch, createSubmissionId, dispatchSlashCommand, interruptSession, submitPrompt, submitSideQuestion, switchSessionModel, type PromptImageRef } from "./chatService";
 import { StreamingBuffer } from "./streamingBuffer";
 import { applyToolOutputRisk } from "./toolRisk";
@@ -95,6 +96,11 @@ const voiceTranscribing = ref(false);
 const voiceElapsedSeconds = ref(0);
 const voiceError = ref("");
 const voiceNotice = ref("");
+const dictating = ref(false);
+const dictationError = ref("");
+let speechRecognition: SpeechRecognitionLike | null = null;
+let discardDictation = false;
+let dictationText = "";
 let voiceRecorder: MediaRecorder | null = null;
 let voiceStream: MediaStream | null = null;
 let voiceChunks: BlobPart[] = [];
@@ -672,6 +678,7 @@ async function createNewSession(): Promise<void> {
   notice.value = "";
   dismissBtw();
   clearVaultPrompts();
+  stopDictation(true);
   runtimeSessionId.value = "";
   serverRunning.value = false;
   stopRequested.value = false;
@@ -723,6 +730,7 @@ async function resumeSession(): Promise<void> {
   notice.value = "";
   dismissBtw();
   clearVaultPrompts();
+  stopDictation(true);
   runtimeSessionId.value = "";
   serverRunning.value = false;
   transcript.value = [];
@@ -1599,6 +1607,74 @@ const MAX_VOICE_NOTE_DURATION_MS = 120_000;
 const MIN_VOICE_NOTE_DURATION_MS = 500;
 const MAX_VOICE_NOTE_BYTES = 25 * 1024 * 1024;
 
+function stopDictation(discard = false): void {
+  const recognition = speechRecognition;
+  if (!recognition) return;
+  discardDictation = discard;
+  try {
+    if (discard) recognition.abort();
+    else recognition.stop();
+  } catch {
+    speechRecognition = null;
+    dictating.value = false;
+    dictationText = "";
+  }
+}
+
+function startDictation(): void {
+  if (dictating.value || voiceRecording.value || voiceTranscribing.value) return;
+  dictationError.value = "";
+  voiceNotice.value = "";
+  const Recognition = getSpeechRecognitionConstructor();
+  if (!Recognition) {
+    dictationError.value = "Speech dictation is not supported by this browser. Try a Chromium-based browser or use Record voice note.";
+    return;
+  }
+  const recognition = new Recognition();
+  speechRecognition = recognition;
+  dictationText = "";
+  discardDictation = false;
+  recognition.continuous = false;
+  recognition.interimResults = false;
+  recognition.lang = navigator.language || "en-US";
+  recognition.onresult = event => {
+    for (let index = event.resultIndex; index < event.results.length; index += 1) {
+      const result = event.results[index];
+      if (result?.isFinal) dictationText += result[0]?.transcript ?? "";
+    }
+  };
+  recognition.onerror = event => {
+    const messages: Record<string, string> = {
+      "not-allowed": "Microphone permission was denied for speech dictation.",
+      "service-not-allowed": "The browser speech service is not allowed.",
+      "no-speech": "No speech was detected.",
+      "network": "The browser speech recognition service is unavailable because of a network error."
+    };
+    dictationError.value = messages[event.error] ?? "Speech dictation failed: " + event.error;
+  };
+  recognition.onend = () => {
+    const text = dictationText.trim();
+    const discard = discardDictation || chatDisposed;
+    speechRecognition = null;
+    dictating.value = false;
+    dictationText = "";
+    discardDictation = false;
+    if (!discard && text) {
+      draft.value = appendSpeechDraft(draft.value, text);
+      voiceNotice.value = "Speech added to the draft. Review it before sending.";
+    }
+  };
+  try {
+    recognition.start();
+    dictating.value = true;
+    voiceNotice.value = "Listening… speech recognition is provided by your browser and may use its configured service.";
+  } catch (cause) {
+    speechRecognition = null;
+    dictating.value = false;
+    dictationError.value = cause instanceof Error ? cause.message : "Could not start speech dictation.";
+  }
+}
+
 function stopVoiceTimers(): void {
   if (voiceMaxDurationTimer) clearTimeout(voiceMaxDurationTimer);
   if (voiceElapsedTimer) clearInterval(voiceElapsedTimer);
@@ -2063,6 +2139,7 @@ onUnmounted(() => {
   tokenBuffer.clear();
   thinkingBuffer.clear();
   reasoningBuffer.clear();
+  stopDictation(true);
   stopVoiceRecording(true);
   releaseVoiceStream();
   if (props.gateway.onEvent === gatewayEventListener) {
@@ -2399,7 +2476,7 @@ onUnmounted(() => {
       </div>
     </section>
 
-    <p v-if="voiceError" class="chat-error" role="alert">{{ voiceError }}</p>
+    <p v-if="voiceError || dictationError" class="chat-error" role="alert">{{ voiceError || dictationError }}</p>
     <p v-if="voiceNotice" class="chat-notice" role="status">{{ voiceNotice }}<span v-if="voiceRecording"> · {{ Math.floor(voiceElapsedSeconds / 60) }}:{{ String(voiceElapsedSeconds % 60).padStart(2, "0") }}</span></p>
     <form class="panel chat-composer" @submit.prevent="send">
       <label for="chat-prompt">Message</label>
@@ -2430,7 +2507,12 @@ onUnmounted(() => {
         <span class="muted">
           {{ serverRunning ? "Assistant turn is active; wait for completion" : runtimeSessionId ? "Connected to runtime session" : "Resume a session to enable chat" }}
         </span>
-        <button class="control" type="button" :disabled="sending || voiceRecording || voiceTranscribing || !audioService || gateway.status !== 'ready' || !runtimeSessionId" @click="startVoiceRecording">
+        <button class="control" type="button" :disabled="sending || voiceRecording || voiceTranscribing || dictating || gateway.status !== 'ready' || !runtimeSessionId" @click="startDictation">
+          Dictate
+        </button>
+        <button v-if="dictating" class="primary-button" type="button" @click="stopDictation(false)">Stop dictation</button>
+        <button v-if="dictating" class="control" type="button" @click="stopDictation(true)">Cancel dictation</button>
+        <button class="control" type="button" :disabled="sending || voiceRecording || voiceTranscribing || dictating || !audioService || gateway.status !== 'ready' || !runtimeSessionId" @click="startVoiceRecording">
           {{ voiceTranscribing ? "Transcribing…" : "Record voice note" }}
         </button>
         <button v-if="voiceRecording" class="control" type="button" @click="stopVoiceRecording(true)">Cancel recording</button>

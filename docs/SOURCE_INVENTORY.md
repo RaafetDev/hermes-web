@@ -158,3 +158,6 @@ This document records capabilities declared or used by the upstream Android appl
 
 
 | `ui/chat/VoiceNoteRecorder.kt`, `ui/chat/components/ChatMediaLaunchers.kt`, `ui/chat/components/VoiceNoteRecordingPanel.kt`, `data/repository/VoiceNoteRepository.kt`, `data/model/AudioTranscription.kt` | Browser voice-note equivalent, authenticated profile-scoped STT relay | `client/src/features/chat/ChatView.vue`, `client/src/services/audio/audioService.ts`, `shared/src/types/audio.ts` | PARTIAL; recording, bounded transcription and editable draft insertion implemented; Android-specific hold/slide gesture, amplitude visualizer and dictation not ported |
+
+
+| `SpeechInputHelper.kt`, `ChatMediaLaunchers.kt` speech recognizer launcher | OS speech recognizer prompt, final transcript collection and chat draft insertion | `client/src/features/chat/speechInput.ts`, `client/src/features/chat/ChatView.vue` | PARTIAL; browser Web Speech API adapter, locale selection, final result insertion and explicit unsupported/permission/network errors are ported; platform-independent browser support remains pending |
