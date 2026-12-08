@@ -279,3 +279,13 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `client/src/services/files/filesService.ts` | Managed-file methods in `HermesApiService.kt` | GET `/api/files` and `/api/files/read`, POST `/api/files/mkdir`, multipart POST `/api/files/upload-stream`, DELETE `/api/files` | `filesService.test.ts` verifies encoded paths, folder body, multipart path/overwrite/file, delete body and 100 MiB rejection |
 | `shared/src/types/files.ts` | `ManagedFile.kt` | Managed file entry, list/read/action, mkdir and delete DTOs | TypeScript typecheck |
 | `client/src/features/files/FilesView.vue` | `FilesScreen.kt`, `FilesViewModel.kt` | Breadcrumbs, directory navigation, create folder, upload, download, file delete confirmation and scope-owned state reset when service changes | CI typecheck/build/tests; upload progress and browser streaming download remain platform differences |
+
+
+## Kanban board and task core
+
+| Web target | Android source | Ported behavior | Verification |
+|---|---|---|---|
+| `client/src/services/kanban/kanbanService.ts` | `KanbanApiService.kt` | GET boards/board, POST board/task, PATCH board/task, DELETE board/task; board and task query parameters are encoded and the generic `/api/plugins` profile-scope allowlist applies | `kanbanService.test.ts` verifies methods, payloads, query values, encoded IDs and active profile |
+| `shared/src/types/kanban.ts` | `KanbanBoardModels.kt`, `KanbanTaskModels.kt` | Typed board, column, task and mutation request/response shapes for the basic board surface | TypeScript typecheck |
+| `client/src/features/kanban/kanbanModel.ts` | `KanbanStatusConstraints.kt`, `KanbanViewModel.kt` | Runtime-owned target exclusions and exact per-status transition action matrix, plus case-insensitive task search | Unit tests cover locked targets, allowed transitions and search |
+| `client/src/features/kanban/KanbanView.vue` | `KanbanScreen.kt`, `KanbanViewModel.kt` | Board selection/create/rename/archive, column rendering, search, task create, allowed status transitions and delete confirmation | CI typecheck/build/tests; task detail, comments, live WS sync, ordering and import/export remain |

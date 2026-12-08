@@ -372,3 +372,14 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | `data/model/ManagedFile.kt` | Managed file entry/list/read/action/create/delete wire DTOs | `shared/src/types/files.ts` | IMPLEMENTED for the fields consumed by the browser view |
 | `data/remote/HermesApiService.kt` managed files methods | GET list/read, POST mkdir/upload-stream, DELETE file | `client/src/services/files/filesService.ts` | IMPLEMENTED; service tests cover query encoding, multipart fields, delete body and upload ceiling |
 | `data/remote/GatewayFileClient.kt` | Gateway file download/stream endpoints for media and workspace attachments | Not used by the Files screen web download path | REVIEWED; browser file manager uses the same `/api/files/read` data-URL route as `FilesViewModel.downloadFile` |
+
+
+## Kanban board and task core source review and web port
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `ui/kanban/KanbanScreen.kt`, `KanbanViewModel.kt` | Board loading/selection, board creation/rename/archive, task list filtering, task create/delete and transition-gated task actions | `client/src/features/kanban/KanbanView.vue`, `client/src/features/kanban/kanbanModel.ts` | PARTIAL; board and basic task workflows ported; board tabs/settings, bulk selection, drag ordering, live event reload and advanced filters remain |
+| `ui/kanban/KanbanStatusConstraints.kt`, `KanbanViewModel.kt` (`kanbanActionsForStatus`) | Runtime-owned target columns and per-status transition allowlist | `client/src/features/kanban/kanbanModel.ts` | IMPLEMENTED for the action matrix used by the web view; locked targets are not offered |
+| `data/remote/KanbanApiService.kt` | Board list/detail/create/update/archive and task create/update/delete routes | `client/src/services/kanban/kanbanService.ts` | IMPLEMENTED; methods, query/body shapes and active profile scope are contract-tested |
+| `data/model/KanbanBoardModels.kt`, `KanbanTaskModels.kt` | Board/column/task and create/update response DTOs | `shared/src/types/kanban.ts` | IMPLEMENTED for fields consumed by the initial web board view |
+| `ui/kanban/KanbanTaskScreen.kt`, `KanbanTaskViewModel.kt`, `data/ws/KanbanEventsClient.kt` | Detailed task tabs, comments, runs, attachments and replayable live event stream | Not yet ported | ANALYZED; implementation remains pending |
