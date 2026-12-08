@@ -18,6 +18,7 @@ import type { HermesSystemService } from "../../services/system/systemService";
 import type { HermesAudioService } from "../../services/audio/audioService";
 import { appendSpeechDraft, getSpeechRecognitionConstructor, type SpeechRecognitionLike } from "./speechInput";
 import { compressSessionContext, createSessionBranch, createSubmissionId, dispatchSlashCommand, interruptSession, submitPrompt, submitSideQuestion, switchSessionModel, type PromptImageRef } from "./chatService";
+import { hydrateChatMessageAttachments } from "./messageAttachments";
 import { StreamingBuffer } from "./streamingBuffer";
 import { applyToolOutputRisk } from "./toolRisk";
 import { classifySlashCommand, parseReasoningSlashArgs } from "./slashCommands";
@@ -160,6 +161,26 @@ function findLastToolRowIndex(matches: (row: typeof liveRows.value[number]) => b
 const selectedSession = computed(() =>
   sessions.value.find((session) => session.id === selectedSessionId.value) ?? null
 );
+const renderedTranscript = computed(() => transcript.value.map((source, index) => {
+  const hydrated = hydrateChatMessageAttachments(
+    source.role,
+    sessionMessageVisibleText(source),
+    (path, mimeType) => props.service.buildChatAttachmentUrl(path, mimeType)
+  );
+  return {
+    key: source.id ?? `${source.role ?? "message"}-${index}`,
+    source,
+    ...hydrated
+  };
+}));
+const renderedLiveRows = computed(() => liveRows.value.map(source => ({
+  source,
+  ...hydrateChatMessageAttachments(
+    source.role,
+    source.content,
+    (path, mimeType) => props.service.buildChatAttachmentUrl(path, mimeType)
+  )
+})));
 const selectedModelProvider = computed(() => modelPickerProviders.value.find(provider => provider.slug === modelPickerProvider.value) ?? null);
 const filteredModelChoices = computed(() => (selectedModelProvider.value?.models ?? []).filter(model =>
   !modelPickerQuery.value.trim() || model.toLowerCase().includes(modelPickerQuery.value.trim().toLowerCase())
@@ -2541,27 +2562,49 @@ onUnmounted(() => {
       </div>
       <div v-else class="chat-message-list">
         <article
-          v-for="(message, index) in transcript"
-          :key="message.id ?? (message.role + '-' + index)"
+          v-for="message in renderedTranscript"
+          :key="message.key"
           class="chat-message"
-          :class="'chat-message-' + (message.role || 'unknown')"
+          :class="'chat-message-' + (message.source.role || 'unknown')"
         >
           <header>
-            <strong>{{ message.role || "Message" }}</strong>
-            <span class="muted">{{ formatTimestamp(message.timestamp) }}</span>
+            <strong>{{ message.source.role || "Message" }}</strong>
+            <span class="muted">{{ formatTimestamp(message.source.timestamp) }}</span>
           </header>
-          <p>{{ sessionMessageVisibleText(message) || message.type || "Non-text content" }}</p>
-          <details v-if="sessionMessageDisplayReasoningText(message)">
+          <template v-for="segment in message.segments" :key="segment.key">
+            <p v-if="segment.kind === 'text'">{{ segment.text }}</p>
+            <figure v-else-if="segment.attachment.kind === 'image'" class="chat-attachment-image">
+              <a :href="segment.attachment.url" target="_blank" rel="noopener noreferrer">
+                <img :src="segment.attachment.url" :alt="segment.attachment.name" loading="lazy" />
+              </a>
+              <figcaption>{{ segment.attachment.name }}</figcaption>
+            </figure>
+            <div v-else-if="segment.attachment.kind === 'audio'" class="chat-attachment-media">
+              <strong>{{ segment.attachment.name }}</strong>
+              <audio :src="segment.attachment.url" controls preload="metadata"></audio>
+            </div>
+            <div v-else-if="segment.attachment.kind === 'video'" class="chat-attachment-media">
+              <strong>{{ segment.attachment.name }}</strong>
+              <video :src="segment.attachment.url" controls preload="metadata"></video>
+            </div>
+            <a v-else class="chat-attachment-file" :href="segment.attachment.url" target="_blank" rel="noopener noreferrer" :download="segment.attachment.name">
+              <span aria-hidden="true">📎</span>
+              <span>{{ segment.attachment.name }}</span>
+              <small>{{ segment.attachment.mimeType }}</small>
+            </a>
+          </template>
+          <p v-if="!message.text && !message.attachments.length">{{ message.source.type || "Non-text content" }}</p>
+          <details v-if="sessionMessageDisplayReasoningText(message.source)">
             <summary>Reasoning</summary>
-            <p>{{ sessionMessageDisplayReasoningText(message) }}</p>
+            <p>{{ sessionMessageDisplayReasoningText(message.source) }}</p>
           </details>
         </article>
 
         <article
-          v-for="row in liveRows"
-          :key="row.id"
+          v-for="row in renderedLiveRows"
+          :key="row.source.id"
           class="chat-message"
-          :class="row.role === 'tool' ? 'chat-message-tool' : 'chat-message-assistant'"
+          :class="row.source.role === 'tool' ? 'chat-message-tool' : 'chat-message-assistant'"
         >
           <header>
             <strong>{{ row.role === "tool" ? row.toolName : "Assistant" }}</strong>
@@ -2577,9 +2620,30 @@ onUnmounted(() => {
             {{ row.risk === 'high' ? 'Risky output' : row.risk === 'medium' ? 'Caution' : 'Redacted' }}
             <template v-if="row.redacted && (row.risk === 'high' || row.risk === 'medium')"> · Redacted</template>
           </span>
-          <pre v-if="row.role === 'tool'">{{ row.content }}</pre>
-          <p v-else>{{ row.content }}</p>
-          <details v-if="row.reasoning">
+          <pre v-if="row.source.role === 'tool'">{{ row.text }}</pre>
+          <template v-else v-for="segment in row.segments" :key="segment.key">
+            <p v-if="segment.kind === 'text'">{{ segment.text }}</p>
+            <figure v-else-if="segment.attachment.kind === 'image'" class="chat-attachment-image">
+              <a :href="segment.attachment.url" target="_blank" rel="noopener noreferrer">
+                <img :src="segment.attachment.url" :alt="segment.attachment.name" loading="lazy" />
+              </a>
+              <figcaption>{{ segment.attachment.name }}</figcaption>
+            </figure>
+            <div v-else-if="segment.attachment.kind === 'audio'" class="chat-attachment-media">
+              <strong>{{ segment.attachment.name }}</strong>
+              <audio :src="segment.attachment.url" controls preload="metadata"></audio>
+            </div>
+            <div v-else-if="segment.attachment.kind === 'video'" class="chat-attachment-media">
+              <strong>{{ segment.attachment.name }}</strong>
+              <video :src="segment.attachment.url" controls preload="metadata"></video>
+            </div>
+            <a v-else class="chat-attachment-file" :href="segment.attachment.url" target="_blank" rel="noopener noreferrer" :download="segment.attachment.name">
+              <span aria-hidden="true">📎</span>
+              <span>{{ segment.attachment.name }}</span>
+              <small>{{ segment.attachment.mimeType }}</small>
+            </a>
+          </template>
+          <details v-if="row.source.reasoning">
             <summary>Reasoning</summary>
             <p>{{ row.reasoning }}</p>
           </details>
@@ -2738,4 +2802,54 @@ onUnmounted(() => {
   .chat-toolbar select { flex-basis: 100%; }
   .chat-heading { align-items: flex-start; }
 }
+
+.chat-attachment-image {
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+  max-width: min(100%, 520px);
+  margin: 10px 0 4px;
+}
+.chat-attachment-image a { display: block; max-width: 100%; }
+.chat-attachment-image img {
+  display: block;
+  max-width: 100%;
+  max-height: 420px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: var(--hermes-shape-medium, 14px);
+  background: var(--md-sys-color-surface-container-high);
+}
+.chat-attachment-image figcaption,
+.chat-attachment-media strong,
+.chat-attachment-file small {
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.chat-attachment-media {
+  display: grid;
+  gap: 7px;
+  width: min(100%, 520px);
+  margin: 10px 0 4px;
+}
+.chat-attachment-media audio,
+.chat-attachment-media video { width: 100%; max-width: 100%; }
+.chat-attachment-file {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 9px 0 4px;
+  padding: 9px 12px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--hermes-shape-medium, 14px);
+  color: var(--md-sys-color-on-surface);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.chat-attachment-file:hover { background: var(--md-sys-color-surface-container-high); }
+.chat-attachment-file small { margin-inline-start: auto; }
 </style>
