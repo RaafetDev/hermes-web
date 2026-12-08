@@ -73,8 +73,10 @@ async function openRoom(roomId: string): Promise<void> {
   } catch (cause) {
     if (current === generation) { lastReadFailed = true; error.value = cause instanceof Error ? cause.message : "Could not load hosted room."; }
   } finally {
-    if (current === generation) detailLoading.value = false;
-    schedulePoll();
+    if (current === generation) {
+      detailLoading.value = false;
+      schedulePoll();
+    }
   }
 }
 
@@ -102,8 +104,10 @@ async function refreshSelectedRoom(): Promise<void> {
       error.value = cause instanceof Error ? cause.message : "Could not refresh hosted room.";
     }
   } finally {
-    if (current === generation) detailLoading.value = false;
-    schedulePoll();
+    if (current === generation) {
+      detailLoading.value = false;
+      schedulePoll();
+    }
   }
 }
 
@@ -129,6 +133,8 @@ function subscribeToGatewayEvents(): void {
 
 async function load(): Promise<void> {
   const current = ++generation;
+  clearPoll();
+  lastReadFailed = false;
   const service = props.service;
   loading.value = true;
   error.value = "";
