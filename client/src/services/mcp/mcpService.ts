@@ -1,5 +1,5 @@
 import { HermesHttpClient, type HermesHttpClientOptions, type RestAuthentication } from "../http/httpClient";
-import type { AddMcpServerRequest, McpCatalogEntry, McpCatalogResponse, McpServer, McpServerTestResponse, McpServersResponse } from "@hermes-web/shared/types";
+import type { AddMcpServerRequest, McpCatalogEntry, McpCatalogResponse, McpOAuthCancelResponse, McpOAuthFlowResponse, McpServer, McpServerTestResponse, McpServersResponse } from "@hermes-web/shared/types";
 
 export interface HermesMcpServiceOptions {
   endpoint: HermesHttpClientOptions["endpoint"];
