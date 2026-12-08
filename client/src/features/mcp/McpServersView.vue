@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import type { AddMcpServerRequest, McpCatalogEntry, McpServer, McpServerTestResponse } from "@hermes-web/shared/types";
 import { HermesMcpService } from "../../services/mcp/mcpService";
+import { formatMcpImportSummary, parseMcpImportJson } from "./mcpImport";
+import type { McpOAuthFlowResponse } from "@hermes-web/shared/types";
 
 const props = defineProps<{ service: HermesMcpService }>();
 type Tab = "installed" | "catalog";
@@ -30,6 +32,19 @@ const details = ref<McpServer | null>(null);
 const installing = ref<string | null>(null);
 const installForms = ref<Set<string>>(new Set());
 const catalogEnv = ref<Record<string, Record<string, string>>>({});
+const showImportDialog = ref(false);
+const importJsonInput = ref("");
+const importingJson = ref(false);
+const envEditingServer = ref<string | null>(null);
+const envKeyInput = ref("");
+const envValueInput = ref("");
+const envSaving = ref(false);
+const oauthFlow = ref<McpOAuthFlowResponse | null>(null);
+const oauthServer = ref<string | null>(null);
+const oauthBusy = ref(false);
+const oauthGeneration = ref(0);
+let oauthPopup: Window | null = null;
+let disposed = false;
 
 const filteredServers = computed(() => servers.value.filter(server => {
   const matchesQuery = !query.value.trim() || [server.name, server.command, server.transport, server.url]
@@ -84,7 +99,176 @@ async function loadCatalog(): Promise<void> {
   finally { catalogLoading.value = false; }
 }
 watch(tab, value => { if (value === "catalog" && !catalog.value.length && !catalogLoading.value) void loadCatalog(); });
-onMounted(() => { void loadServers(); });
+onMounted(() => { disposed = false; void loadServers(); });
+onUnmounted(() => {
+  disposed = true;
+  oauthGeneration.value++;
+  const flowId = oauthFlow.value?.flowId;
+  oauthPopup?.close();
+  oauthPopup = null;
+  if (flowId) void props.service.cancelOAuthFlow(flowId).catch(() => undefined);
+});
+
+
+function openImportDialog(): void {
+  importJsonInput.value = "";
+  showImportDialog.value = true;
+}
+async function submitImportJson(): Promise<void> {
+  if (importingJson.value) return;
+  const requests = parseMcpImportJson(importJsonInput.value);
+  if (!requests.length) { error.value = "Invalid JSON or no MCP servers found in input."; return; }
+  importingJson.value = true;
+  error.value = "";
+  const results = await Promise.all(requests.map(async request => {
+    try { await props.service.addServer(request); return { name: request.name, error: null as string | null }; }
+    catch (cause) { return { name: request.name, error: cause instanceof Error ? cause.message : "Import failed." }; }
+  }));
+  const failures = results.filter(result => result.error).map(result => result.name + ": " + result.error);
+  const successes = results.length - failures.length;
+  notice.value = formatMcpImportSummary(successes, failures);
+  importingJson.value = false;
+  showImportDialog.value = false;
+  importJsonInput.value = "";
+  if (successes) await loadServers();
+}
+
+function startEditingEnv(server: McpServer): void {
+  if (isPluginOwned(server)) return;
+  envEditingServer.value = server.name;
+  envKeyInput.value = "";
+  envValueInput.value = "";
+}
+function stopEditingEnv(): void {
+  envEditingServer.value = null;
+  envKeyInput.value = "";
+  envValueInput.value = "";
+}
+async function saveEnv(server: McpServer): Promise<void> {
+  const key = envKeyInput.value.trim();
+  if (!key || envSaving.value || isPluginOwned(server)) return;
+  envSaving.value = true;
+  error.value = "";
+  try {
+    await props.service.updateServerEnv(server.name, key, envValueInput.value.trim());
+    notice.value = "Environment variable '" + key + "' saved.";
+    stopEditingEnv();
+    await loadServers();
+  } catch (cause) { error.value = cause instanceof Error ? cause.message : "Could not save MCP environment variable."; }
+  finally { envSaving.value = false; }
+}
+async function removeEnv(server: McpServer, key: string): Promise<void> {
+  if (envSaving.value || isPluginOwned(server)) return;
+  envSaving.value = true;
+  error.value = "";
+  try {
+    await props.service.updateServerEnv(server.name, key, null);
+    notice.value = "Environment variable '" + key + "' removed.";
+    await loadServers();
+  } catch (cause) { error.value = cause instanceof Error ? cause.message : "Could not remove MCP environment variable."; }
+  finally { envSaving.value = false; }
+}
+
+function safeOAuthUrl(value?: string | null): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return ["https:", "http:"].includes(url.protocol) ? url.toString() : null;
+  } catch { return null; }
+}
+
+async function startOAuth(server: McpServer): Promise<void> {
+  if (oauthBusy.value || isPluginOwned(server)) return;
+  const generation = ++oauthGeneration.value;
+  oauthServer.value = server.name;
+  oauthBusy.value = true;
+  error.value = "";
+  // Open synchronously before awaiting the API, otherwise popup blockers may reject it.
+  oauthPopup = window.open("about:blank", "_blank");
+  if (oauthPopup) oauthPopup.opener = null;
+  let flowId: string | null = null;
+  try {
+    const flow = await props.service.startOAuth(server.name);
+    flowId = flow.flowId;
+    if (disposed || generation !== oauthGeneration.value) {
+      if (flowId) await props.service.cancelOAuthFlow(flowId).catch(() => undefined);
+      return;
+    }
+    const authUrl = safeOAuthUrl(flow.authorizationUrl);
+    if (authUrl && oauthPopup && !oauthPopup.closed) oauthPopup.location.href = authUrl;
+    else if (oauthPopup && !oauthPopup.closed) oauthPopup.close();
+    oauthPopup = null;
+    oauthFlow.value = flow;
+    if (!flowId || !authUrl) throw new Error("The server did not return a valid OAuth authorization URL.");
+    if (["approved", "completed"].includes(flow.status)) {
+      oauthFlow.value = null;
+      notice.value = "OAuth authorization successful.";
+      await loadServers();
+      return;
+    }
+    if (["error", "cancelled", "expired"].includes(flow.status)) {
+      oauthFlow.value = null;
+      throw new Error(flow.error || "OAuth " + flow.status + ".");
+    }
+    await pollOAuthFlow(flowId, generation);
+  } catch (cause) {
+    if (flowId && !disposed && generation === oauthGeneration.value) {
+      await props.service.cancelOAuthFlow(flowId).catch(() => undefined);
+    }
+    if (!disposed && generation === oauthGeneration.value) {
+      oauthFlow.value = null;
+      error.value = cause instanceof Error ? cause.message : "OAuth authorization failed.";
+    }
+  } finally {
+    if (!disposed && generation === oauthGeneration.value) {
+      oauthBusy.value = false;
+      oauthServer.value = null;
+    }
+  }
+}
+
+async function pollOAuthFlow(flowId: string, generation: number): Promise<void> {
+  let failures = 0;
+  while (!disposed && generation === oauthGeneration.value) {
+    await new Promise(resolve => window.setTimeout(resolve, 2000));
+    if (disposed || generation !== oauthGeneration.value) return;
+    try {
+      const flow = await props.service.getOAuthFlow(flowId);
+      failures = 0;
+      oauthFlow.value = flow;
+      if (["approved", "completed"].includes(flow.status)) {
+        oauthFlow.value = null;
+        notice.value = "OAuth authorization successful.";
+        await loadServers();
+        return;
+      }
+      if (["error", "cancelled", "expired"].includes(flow.status)) {
+        oauthFlow.value = null;
+        error.value = flow.error || "OAuth " + flow.status + ".";
+        return;
+      }
+    } catch (cause) {
+      failures++;
+      if (failures >= 10) throw new Error(cause instanceof Error ? cause.message : "OAuth polling timed out after repeated network failures.");
+    }
+  }
+}
+
+async function dismissOAuth(): Promise<void> {
+  const flowId = oauthFlow.value?.flowId;
+  oauthGeneration.value++;
+  oauthFlow.value = null;
+  oauthBusy.value = false;
+  oauthServer.value = null;
+  oauthPopup?.close();
+  oauthPopup = null;
+  if (flowId) {
+    try {
+      const result = await props.service.cancelOAuthFlow(flowId);
+      notice.value = result.ok ? "OAuth authorization cancelled." : "The gateway did not confirm OAuth cancellation.";
+    } catch (cause) { error.value = cause instanceof Error ? cause.message : "Failed to cancel OAuth authorization."; }
+  }
+}
 
 async function addServer(): Promise<void> {
   if (adding.value) return;
@@ -197,6 +381,7 @@ async function installEntry(entry: McpCatalogEntry): Promise<void> {
       <div><h1>MCP servers</h1><p class="muted">Manage installed Model Context Protocol servers and browse the server catalog</p></div>
       <div class="control-row">
         <button class="control" type="button" :disabled="loading" @click="loadServers">Refresh</button>
+        <button class="control" type="button" v-if="tab === 'installed'" @click="openImportDialog">Import JSON</button>
         <button class="primary-button" type="button" v-if="tab === 'installed'" @click="showAddForm = !showAddForm">{{ showAddForm ? "Close form" : "Add server" }}</button>
       </div>
     </header>
@@ -243,6 +428,24 @@ async function installEntry(entry: McpCatalogEntry): Promise<void> {
           <code v-else-if="server.command" class="mcp-code">{{ server.command }} {{ (server.args ?? []).join(" ") }}</code>
           <p v-if="server.plugin" class="muted">Owned by plugin: {{ server.plugin }}</p>
           <p v-if="server.error" class="mcp-error">{{ server.error }}</p>
+
+          <section v-if="!isPluginOwned(server)" class="mcp-env-section">
+            <div class="system-card-heading"><strong>Environment variables</strong><button class="control" type="button" :disabled="envSaving" @click="envEditingServer === server.name ? stopEditingEnv() : startEditingEnv(server)">{{ envEditingServer === server.name ? "Close" : "Add variable" }}</button></div>
+            <p v-if="!Object.keys(server.env ?? {}).length" class="muted">No environment variables configured.</p>
+            <div v-for="(value, key) in server.env ?? {}" :key="key" class="mcp-env-row">
+              <div><strong>{{ key }}</strong><code>{{ value.length > 30 ? value.slice(0, 15) + "…" + value.slice(-10) : value }}</code></div>
+              <button class="control danger" type="button" :disabled="envSaving" @click="removeEnv(server, key)">Remove</button>
+            </div>
+            <div v-if="envEditingServer === server.name" class="mcp-env-form">
+              <label class="mcp-field"><span>Key</span><input v-model="envKeyInput" class="field-input" autocomplete="off" /></label>
+              <label class="mcp-field"><span>Value</span><input v-model="envValueInput" class="field-input" type="password" autocomplete="new-password" /></label>
+              <button class="primary-button" type="button" :disabled="envSaving || !envKeyInput.trim()" @click="saveEnv(server)">{{ envSaving ? "Saving…" : "Save variable" }}</button>
+            </div>
+          </section>
+          <div v-if="!isPluginOwned(server) && (server.auth === 'oauth' || serverState(server) === 'Needs auth')" class="control-row">
+            <button class="control" type="button" :disabled="oauthBusy" @click="startOAuth(server)">{{ oauthBusy && oauthServer === server.name ? "Authorizing…" : "Authorize with OAuth" }}</button>
+          </div>
+
           <div v-if="testResults[server.name]" class="mcp-test-result">
             <strong>{{ testResults[server.name]?.ok ? "Connection test passed" : "Connection test failed" }}</strong>
             <span v-if="testResults[server.name]?.error" class="mcp-error">{{ testResults[server.name]?.error }}</span>
@@ -279,6 +482,26 @@ async function installEntry(entry: McpCatalogEntry): Promise<void> {
       </article>
     </template>
 
+
+    <div v-if="showImportDialog" class="mcp-overlay" role="presentation" @click.self="showImportDialog = false">
+      <section class="panel mcp-detail mcp-import-dialog" role="dialog" aria-modal="true" aria-label="Import MCP servers from JSON">
+        <div class="system-card-heading"><h2>Import MCP servers</h2><button class="control" type="button" :disabled="importingJson" @click="showImportDialog = false">Close</button></div>
+        <p class="muted">Paste Claude Desktop, Cursor, or a single MCP server JSON configuration. Each valid server is imported independently.</p>
+        <textarea v-model="importJsonInput" class="field-input mcp-json-input" spellcheck="false" placeholder='{"mcpServers":{"filesystem":{"command":"npx","args":["-y","@mcp/server-filesystem"]}}}'></textarea>
+        <div class="control-row"><button class="primary-button" type="button" :disabled="importingJson || !importJsonInput.trim()" @click="submitImportJson">{{ importingJson ? "Importing…" : "Import servers" }}</button><button class="control" type="button" :disabled="importingJson" @click="showImportDialog = false">Cancel</button></div>
+      </section>
+    </div>
+    <div v-if="oauthFlow" class="mcp-overlay" role="presentation" @click.self="dismissOAuth">
+      <section class="panel mcp-detail" role="dialog" aria-modal="true" aria-label="MCP OAuth authorization">
+        <div class="system-card-heading"><h2>Authorize {{ oauthFlow.serverName }}</h2><button class="control" type="button" @click="dismissOAuth">Cancel</button></div>
+        <p>Complete authorization in the browser window. This panel checks the server authorization status every two seconds.</p>
+        <p><strong>Status:</strong> {{ oauthFlow.status }}</p>
+        <p v-if="oauthFlow.error" class="mcp-error">{{ oauthFlow.error }}</p>
+        <a v-if="safeOAuthUrl(oauthFlow.authorizationUrl)" :href="safeOAuthUrl(oauthFlow.authorizationUrl)!" target="_blank" rel="noopener noreferrer">Open authorization page</a>
+        <div class="control-row"><button class="control" type="button" @click="dismissOAuth">Cancel authorization</button></div>
+      </section>
+    </div>
+
     <div v-if="details" class="mcp-overlay" role="presentation" @click.self="details = null">
       <section class="panel mcp-detail" role="dialog" aria-modal="true" :aria-label="details.name + ' details'">
         <div class="system-card-heading"><h2>{{ details.name }}</h2><button class="control" type="button" @click="details = null">Close</button></div>
@@ -300,6 +523,11 @@ async function installEntry(entry: McpCatalogEntry): Promise<void> {
 .mcp-tabs button, .mcp-mode button { border: 0; border-radius: 999px; padding: 9px 16px; background: transparent; color: var(--md-sys-color-on-surface-variant); cursor: pointer; }
 .mcp-tabs button.active, .mcp-mode button.active { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
 .mcp-add-form, .mcp-env-form { display: grid; gap: 12px; }
+.mcp-env-section { display: grid; gap: 8px; padding: 12px; border-radius: var(--hermes-shape-medium); background: var(--md-sys-color-surface-container-low); }
+.mcp-env-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.mcp-env-row > div { display: grid; gap: 3px; min-width: 0; }
+.mcp-env-row code { overflow-wrap: anywhere; color: var(--md-sys-color-on-surface-variant); }
+.mcp-json-input { min-height: 220px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre; }
 .mcp-add-form h2 { margin: 0; }
 .mcp-field { display: grid; gap: 6px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-label-medium-font-size); }
 .mcp-filter-row { display: grid; grid-template-columns: minmax(150px,1fr) minmax(100px,160px) auto; gap: 10px; }
