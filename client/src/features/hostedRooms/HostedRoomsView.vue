@@ -47,7 +47,7 @@ function canMutateRoom(): boolean {
   return capabilities.value?.supported === true && capabilities.value.driver && snapshot.value?.driver_status?.running === true && !snapshot.value.room.disbanded_at && !detailLoading.value && !sending.value && !stopping.value && !taskBusy.value;
 }
 function canEditContext(): boolean {
-  return capabilities.value?.context_supported === true && !!snapshot.value?.context && !snapshot.value.room.disbanded_at && !detailLoading.value && !contextSaving.value;
+  return capabilities.value?.context_supported === true && !!snapshot.value?.context && !snapshot.value.room.disbanded_at && !detailLoading.value && !contextSaving.value && !sending.value && !stopping.value && !taskBusy.value;
 }
 
 function driverLabel(): string {
@@ -119,6 +119,7 @@ async function refreshSelectedRoom(): Promise<void> {
     ]);
     if (current !== generation || service !== props.service || selectedRoomId.value !== roomId) return;
     snapshot.value = state;
+    syncContextDraft(state);
     const merged = new Map(events.value.map(event => [event.event_id, event]));
     for (const event of log.events) merged.set(event.event_id, event);
     events.value = [...merged.values()].sort((a, b) => a.seq - b.seq);
@@ -266,6 +267,13 @@ async function saveContext(retry = false): Promise<void> {
     error.value = cause instanceof Error ? cause.message : "Context save could not be confirmed.";
     // Keep the original event ID and full payload for an explicit idempotent retry.
   } finally { contextSaving.value = false; }
+}
+
+function discardPendingContextSave(): void {
+  pendingContextSave.value = null;
+  contextDirty.value = false;
+  if (snapshot.value) syncContextDraft(snapshot.value);
+  notice.value = "The unconfirmed context save was discarded locally. Refresh to inspect the server state.";
 }
 
 function handleGatewayEvent(event: ParsedGatewayEvent): void {
@@ -424,6 +432,7 @@ onUnmounted(() => {
               <div class="detail-actions">
                 <button class="control" type="submit" :disabled="contextSaving || !!pendingContextSave || !contextDirty">{{ contextSaving ? "Saving…" : "Save context" }}</button>
                 <button v-if="pendingContextSave" class="control" type="button" :disabled="contextSaving" @click="saveContext(true)">Retry uncertain save</button>
+                <button v-if="pendingContextSave" class="danger-button" type="button" :disabled="contextSaving" @click="discardPendingContextSave">Discard local pending save</button>
               </div>
               <p v-if="pendingContextSave" class="muted">The previous save is unconfirmed. Retry uses the same event ID and payload.</p>
             </form>
