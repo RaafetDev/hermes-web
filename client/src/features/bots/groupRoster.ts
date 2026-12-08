@@ -85,7 +85,8 @@ export function buildBotGroups(profiles: ProfileInfo[]): BotGroupInfo[] {
     const fallbackMembers = members.length === 0 && name.includes(",")
       ? profiles.filter(profile => name.split(",").map(value => value.trim().toLowerCase()).includes(profile.name.toLowerCase()))
       : members;
-    const logActivity = matchingRoom?.log?.at(-1)?.at ?? 0;
+    const log = matchingRoom?.log ?? [];
+    const logActivity = log.length ? log[log.length - 1]?.at ?? 0 : 0;
     return { name, members: fallbackMembers, lastActivity: logActivity || matchingRoom?.updatedAt || 0 };
   }).sort((a, b) => b.lastActivity - a.lastActivity || a.name.localeCompare(b.name));
 }
