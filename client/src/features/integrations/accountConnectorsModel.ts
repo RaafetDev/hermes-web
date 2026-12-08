@@ -18,7 +18,7 @@ function strings(value: unknown): string[] {
 }
 export function connectorSlugIsValid(value: string): boolean { return SLUG.test(value); }
 export function safeConnectorUrl(value?: string | null): string | null {
-  if (!value || /[\\\\\\s\\u0000-\\u001f\\u007f]/.test(value)) return null;
+  if (!value || /[\\\s\u0000-\u001f\u007f]/.test(value)) return null;
   try {
     const url = new URL(value);
     if (url.protocol !== "https:" || !url.hostname || url.username || url.password) return null;
