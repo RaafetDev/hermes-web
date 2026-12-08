@@ -52,8 +52,13 @@ describe("Android-compatible slash command routing", () => {
     expect(classifySlashCommand("/BTW")).toEqual({ kind: "btw", argument: "" });
   });
 
+  it("routes /update to the dedicated confirmation and REST action flow", () => {
+    expect(classifySlashCommand("/update")).toEqual({ kind: "update" });
+    expect(classifySlashCommand("/UPDATE now")).toEqual({ kind: "update" });
+  });
+
   it("does not misroute other Android commands that require dedicated RPC or REST handlers", () => {
-    for (const command of ["/update", "/compress", "/compact"]) {
+    for (const command of ["/compress", "/compact"]) {
       expect(classifySlashCommand(command)).toMatchObject({ kind: "unsupported-special" });
     }
   });

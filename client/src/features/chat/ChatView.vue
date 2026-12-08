@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import type { ModelProvider } from "@hermes-web/shared/types";
+import type { ActionStatusResponse, ModelProvider } from "@hermes-web/shared/types";
 import {
   sessionMessageDisplayReasoningText,
   sessionMessageTimestampMs,
@@ -14,6 +14,7 @@ import type { ParsedGatewayEvent } from "../../services/gateway/eventParser";
 import { StreamSegmentGate } from "../../services/gateway/streamSegmentGate";
 import type { HermesSessionService, StagedChatAttachment } from "../../services/sessions/sessionService";
 import type { HermesModelService } from "../../services/models/modelService";
+import type { HermesSystemService } from "../../services/system/systemService";
 import { createSessionBranch, createSubmissionId, dispatchSlashCommand, interruptSession, submitPrompt, submitSideQuestion, switchSessionModel, type PromptImageRef } from "./chatService";
 import { StreamingBuffer } from "./streamingBuffer";
 import { applyToolOutputRisk } from "./toolRisk";
@@ -34,6 +35,7 @@ const props = defineProps<{
   gateway: HermesGatewaySocket;
   scope: string;
   modelService?: HermesModelService;
+  systemService?: HermesSystemService;
 }>();
 
 const DESKTOP_SESSION_SOURCE = "desktop";
@@ -61,6 +63,13 @@ const modelPickerProvider = ref("");
 const modelPickerQuery = ref("");
 const modelPickerCurrent = ref<string | null>(null);
 const pendingExpensiveModel = ref<{ spec: string; message: string } | null>(null);
+const updateConfirmOpen = ref(false);
+const updateBusy = ref(false);
+const updateActionName = ref<string | null>(null);
+const updateActionLog = ref<ActionStatusResponse | null>(null);
+const updateActionError = ref("");
+let updateGeneration = 0;
+let chatDisposed = false;
 const btwOpen = ref(false);
 const btwQuestion = ref("");
 const btwAnswer = ref("");
@@ -1125,6 +1134,73 @@ async function copyBtwAnswer(): Promise<void> {
   }
 }
 
+
+function openUpdateConfirm(): void {
+  if (!props.systemService) {
+    error.value = "Hermes update is unavailable until the System service is connected.";
+    return;
+  }
+  updateActionError.value = "";
+  updateConfirmOpen.value = true;
+}
+
+function closeUpdateConfirm(): void {
+  if (updateBusy.value) return;
+  updateConfirmOpen.value = false;
+}
+
+async function applyChatUpdate(): Promise<void> {
+  const service = props.systemService;
+  if (!service || updateBusy.value) return;
+  const generation = ++updateGeneration;
+  updateConfirmOpen.value = false;
+  updateBusy.value = true;
+  updateActionName.value = null;
+  updateActionLog.value = null;
+  updateActionError.value = "";
+  try {
+    const started = await service.applyUpdate();
+    if (started.ok === false) throw new Error(started.message || "The server rejected the update request.");
+    const name = typeof started.name === "string" ? started.name.trim() : "";
+    if (!name) throw new Error("Update started but the server did not return an action name.");
+    updateActionName.value = name;
+    notice.value = "Hermes update started; tracking server progress.";
+    let consecutiveFailures = 0;
+    while (!chatDisposed && generation === updateGeneration) {
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      if (chatDisposed || generation !== updateGeneration) break;
+      try {
+        const status = await service.getActionStatus(name, 200);
+        consecutiveFailures = 0;
+        updateActionLog.value = status;
+        if (status.running !== true) {
+          if (status.exit_code === 0) notice.value = "Hermes update finished successfully.";
+          else updateActionError.value = status.exit_code == null
+            ? "Hermes update finished; exit status is unavailable."
+            : "Hermes update failed with exit code " + status.exit_code + ".";
+          try {
+            const receipt = await service.getUpdateReceipt();
+            const followups = receipt.summary?.followups ?? receipt.receipt?.followups ?? [];
+            if (followups.length) {
+              notice.value += " Follow-up actions: " + followups.map(item => item.step || item.reason || "Review update receipt").join("; ");
+            }
+          } catch {
+            // The action log remains authoritative for completion if receipt retrieval is unavailable.
+          }
+          break;
+        }
+      } catch (cause) {
+        consecutiveFailures += 1;
+        if (consecutiveFailures >= 5) throw cause;
+      }
+    }
+  } catch (cause) {
+    updateActionError.value = cause instanceof Error ? cause.message : "Hermes update failed.";
+  } finally {
+    if (generation === updateGeneration) updateBusy.value = false;
+  }
+}
+
 function slashString(value: unknown): string | null {
   return typeof value === "string" ? value : null;
 }
@@ -1318,6 +1394,11 @@ async function handleComposerSubmit(mode: BusySendMode): Promise<void> {
       case "btw":
         draft.value = "";
         await submitBtwQuestion(route.argument);
+        return;
+
+      case "update":
+        draft.value = "";
+        openUpdateConfirm();
         return;
 
       case "fork":
@@ -1556,6 +1637,8 @@ onMounted(() => {
 
 onUnmounted(() => {
   transcriptRequestGeneration += 1;
+  chatDisposed = true;
+  updateGeneration += 1;
   modelPickerRequestGeneration += 1;
   btwRequestGeneration += 1;
   tokenBuffer.clear();
@@ -1602,6 +1685,29 @@ onUnmounted(() => {
     </section>
 
 
+
+
+    <div v-if="updateConfirmOpen" class="chat-modal-backdrop" role="presentation">
+      <section class="chat-model-dialog chat-update-dialog panel" role="alertdialog" aria-modal="true" aria-labelledby="chat-update-title">
+        <h2 id="chat-update-title">Update Hermes?</h2>
+        <p>This starts the server-side Hermes update process. The chat command will not be sent to the agent.</p>
+        <p class="muted">The update runs in the background. You can follow its output here while this chat remains open.</p>
+        <div class="chat-model-actions">
+          <button class="primary-button" type="button" :disabled="updateBusy" @click="applyChatUpdate">Confirm update</button>
+          <button class="control" type="button" :disabled="updateBusy" @click="closeUpdateConfirm">Cancel</button>
+        </div>
+      </section>
+    </div>
+
+    <section v-if="updateBusy || updateActionName || updateActionError" class="panel chat-update-progress" aria-live="polite">
+      <header>
+        <strong>Hermes update</strong>
+        <span class="muted">{{ updateBusy ? "Running" : updateActionLog?.exit_code === 0 ? "Completed" : "Stopped" }}</span>
+      </header>
+      <p v-if="updateActionName" class="muted">Action: {{ updateActionName }}</p>
+      <p v-if="updateActionError" class="chat-error" role="alert">{{ updateActionError }}</p>
+      <pre v-if="updateActionLog?.lines?.length">{{ updateActionLog.lines.slice(-80).join("\n") }}</pre>
+    </section>
 
     <div v-if="btwOpen" class="chat-modal-backdrop" role="presentation" @click.self="dismissBtw">
       <section class="chat-model-dialog chat-btw-dialog panel" role="dialog" aria-modal="true" aria-labelledby="chat-btw-title">
@@ -1892,6 +1998,10 @@ onUnmounted(() => {
 .chat-model-option small { color: var(--md-sys-color-primary); }
 .chat-model-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .chat-btw-dialog { width: min(620px, 100%); }
+.chat-update-progress { display: grid; gap: 8px; }
+.chat-update-progress header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.chat-update-progress p { margin: 0; }
+.chat-update-progress pre { max-height: 260px; overflow: auto; margin: 0; padding: 10px; border-radius: var(--hermes-shape-medium); background: var(--md-sys-color-surface-container-low); white-space: pre-wrap; overflow-wrap: anywhere; font: 11px/1.5 var(--hermes-font-mono); }
 .chat-btw-question, .chat-btw-answer { padding: 12px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--hermes-shape-medium); background: var(--md-sys-color-surface-container-low); }
 .chat-btw-question strong, .chat-btw-answer strong { color: var(--md-sys-color-primary); font-size: 12px; }
 .chat-btw-question p, .chat-btw-answer p { margin: 7px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.55; }
