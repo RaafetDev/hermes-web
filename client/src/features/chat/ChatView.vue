@@ -348,9 +348,8 @@ async function restoreRejectedAttachments(id: string): Promise<void> {
 
 /**
  * Explicitly retry one persisted receipt while the runtime session is idle.
- * UNKNOWN/ACCEPTED retries require confirmation because the earlier request may have arrived.
- * This intentionally dispatches only one text-only item; attachment recovery and busy-turn
- * interruption remain separate upstream behaviors and are not approximated here.
+ * Attachment bytes must be present and match the receipt; UNKNOWN/ACCEPTED retries require
+ * duplicate-risk confirmation. No receipt is retried automatically.
  */
 async function sendQueuedNow(id: string): Promise<void> {
   if (
@@ -372,11 +371,22 @@ async function sendQueuedNow(id: string): Promise<void> {
     !retryableStates.has(snapshot.state) ||
     snapshot.scope !== props.scope ||
     snapshot.sessionId !== selectedSessionId.value ||
-    snapshot.requiresAttachmentRecovery ||
-    snapshot.attachments.length > 0
+    snapshot.requiresAttachmentRecovery
   ) return;
-  if (!snapshot.text.trim()) {
-    error.value = "This receipt has no text payload; attachment-only recovery is not implemented yet.";
+  if (snapshot.attachments.length > 0) {
+    try {
+      const available = await attachmentStore.restore(id, snapshot.attachments);
+      if (!available) {
+        error.value = "The original attachment bytes are missing or do not match this receipt. Reattach the files manually.";
+        return;
+      }
+    } catch (cause) {
+      error.value = cause instanceof Error ? cause.message : "Could not recover the queued attachment bytes.";
+      return;
+    }
+  }
+  if (!snapshot.text.trim() && snapshot.attachments.length === 0) {
+    error.value = "This receipt has no text or recoverable attachment payload.";
     return;
   }
 
@@ -396,7 +406,7 @@ async function sendQueuedNow(id: string): Promise<void> {
   }
 }
 
-/** One-at-a-time, user-initiated dispatch of the head QUEUED text receipt. */
+/** One-at-a-time, user-initiated dispatch of the head QUEUED receipt, including stored files. */
 async function drainPendingQueue(): Promise<void> {
   if (
     !runtimeSessionId.value ||
@@ -408,18 +418,18 @@ async function drainPendingQueue(): Promise<void> {
 
   const storedSessionId = selectedSessionId.value;
   const runtimeId = runtimeSessionId.value;
+  const sessionAuthority = props.gateway.capabilities.sessionAuthority;
   sending.value = true;
   error.value = "";
   notice.value = "";
 
   try {
-    // QUEUED rows exist only after an explicit user recovery action in this web port.
-    // Once that action promotes a row, preserve FIFO order and drain one RPC at a time.
     while (
       selectedSessionId.value === storedSessionId &&
       runtimeSessionId.value === runtimeId &&
       props.gateway.status === "ready" &&
-      !serverRunning.value
+      !serverRunning.value &&
+      props.gateway.capabilities.sessionAuthority === sessionAuthority
     ) {
       const rows = sendStore.all().filter((row) =>
         row.scope === props.scope && row.sessionId === storedSessionId
@@ -428,14 +438,32 @@ async function drainPendingQueue(): Promise<void> {
       const next = rows.find((row) => row.state === "QUEUED");
       if (!next) break;
 
-      // This web slice has no durable browser attachment snapshot/stager yet.
-      // Never send an attachment-only or attachment-bearing receipt as text.
-      if (next.requiresAttachmentRecovery || next.attachments.length > 0 || !next.text.trim()) {
-        error.value = "A queued receipt contains attachments or has no text. Attachment recovery is not implemented; it was not sent.";
+      let files: File[] = [];
+      if (next.attachments.length > 0) {
+        if (next.requiresAttachmentRecovery) {
+          error.value = "This queued receipt needs its original files reattached; it was not sent.";
+          break;
+        }
+        try {
+          const restored = await attachmentStore.restore(next.id, next.attachments);
+          if (!restored) {
+            error.value = "The queued attachment bytes are missing or do not match the receipt; nothing was sent.";
+            break;
+          }
+          files = restored;
+        } catch (cause) {
+          error.value = cause instanceof Error ? cause.message : "Could not recover the queued attachment bytes.";
+          break;
+        }
+      }
+      if (!next.text.trim() && files.length === 0) {
+        error.value = "A queued receipt has no text or recoverable attachment payload; it was not sent.";
         break;
       }
 
-      let rpcStarted = false;
+      let promptStarted = false;
+      const cleanupPaths = new Set<string>();
+      const retainedCleanupPaths = new Set<string>();
       try {
         await sendStore.update(next.id, (row) => ({
           ...row,
@@ -446,12 +474,34 @@ async function drainPendingQueue(): Promise<void> {
         }));
         refreshPendingSends();
 
-        rpcStarted = true;
+        const { fileRefs, imageRefs } = await prepareChatAttachments(
+          files,
+          runtimeId,
+          sessionAuthority,
+          cleanupPaths,
+          retainedCleanupPaths,
+          () => undefined
+        );
+        if (
+          selectedSessionId.value !== storedSessionId ||
+          runtimeSessionId.value !== runtimeId ||
+          props.gateway.status !== "ready" ||
+          props.gateway.capabilities.sessionAuthority !== sessionAuthority
+        ) {
+          throw new Error("The active session or gateway route changed while queued attachments were prepared. The prompt was not submitted.");
+        }
+
+        const fullText = fileRefs.length
+          ? fileRefs.join("\n") + (next.text.trim() ? `\n\n${next.text}` : "")
+          : next.text;
+        promptStarted = true;
         const result = await submitPrompt(props.gateway, {
           sessionId: runtimeId,
-          text: next.text,
+          text: fullText,
           queued: true,
-          submissionId: props.gateway.capabilities.sessionAuthority ? next.id : undefined
+          submissionId: sessionAuthority ? next.id : undefined,
+          attachments: sessionAuthority && imageRefs.length > 0 ? imageRefs : undefined,
+          allowEmptyText: files.length > 0
         });
         const accepted = new Set(["streaming", "queued", "redirected", "steered"]);
         const state: PendingSend["state"] = result.status && accepted.has(result.status)
@@ -467,6 +517,7 @@ async function drainPendingQueue(): Promise<void> {
           state,
           userRowId,
           requiresExactReconciliation: state !== "REJECTED",
+          requiresAttachmentRecovery: false,
           refusalReason: null
         }));
         refreshPendingSends();
@@ -474,42 +525,44 @@ async function drainPendingQueue(): Promise<void> {
         if (state === "ACCEPTED") {
           notice.value = "Hermes accepted the queued prompt. Waiting for exact transcript reconciliation.";
           await Promise.all([refreshTranscript(), loadSessions()]);
-          // If the gateway started a turn, wait for its terminal event before draining more.
           continue;
         }
         if (state === "REJECTED") {
-          notice.value = "Hermes rejected the queued prompt. The receipt remains available for recovery.";
+          notice.value = "Hermes rejected the queued prompt. Its original files remain available for recovery.";
         } else {
-          notice.value = "The queued prompt result is uncertain. No further retry will happen automatically.";
+          notice.value = "The queued prompt result is uncertain. No automatic retry will happen.";
         }
         break;
       } catch (cause) {
-        if (rpcStarted) {
-          try {
-            await sendStore.update(next.id, (row) => ({
-              ...row,
-              state: "UNKNOWN",
-              requiresExactReconciliation: true,
-              refusalReason: typeof cause === "object" && cause !== null
-                ? refusalReasonOf(cause as { data?: unknown })
-                : null
-            }));
-            refreshPendingSends();
-          } catch {
-            error.value = "The queued prompt may have reached Hermes, but its local receipt could not be updated. Do not assume it was not sent.";
-          }
-        } else {
-          try {
-            await sendStore.update(next.id, () => next);
-            refreshPendingSends();
-          } catch {
-            error.value = "The queued prompt was not sent, but its local receipt could not be restored.";
-          }
+        try {
+          await sendStore.update(next.id, (row) => ({
+            ...row,
+            state: promptStarted ? "UNKNOWN" : "REJECTED",
+            requiresExactReconciliation: promptStarted,
+            requiresAttachmentRecovery: false,
+            refusalReason: typeof cause === "object" && cause !== null
+              ? refusalReasonOf(cause as { data?: unknown })
+              : null
+          }));
+          refreshPendingSends();
+        } catch {
+          error.value = promptStarted
+            ? "The queued prompt may have reached Hermes, but its local receipt could not be updated. Do not assume it was not sent."
+            : "The queued prompt was not submitted, but its local recovery receipt could not be updated.";
         }
         if (!error.value) {
           error.value = cause instanceof Error ? cause.message : "The queued prompt failed; delivery may be uncertain.";
         }
         break;
+      } finally {
+        for (const path of cleanupPaths) {
+          if (retainedCleanupPaths.has(path)) continue;
+          try {
+            await props.service.deleteStagedChatAttachment(path);
+          } catch {
+            // Best-effort cleanup; never delete a staged path the gateway references.
+          }
+        }
       }
     }
   } finally {
@@ -869,6 +922,88 @@ async function stopCurrentTurn(): Promise<void> {
 
 const INLINE_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
 
+async function prepareChatAttachments(
+  files: readonly File[],
+  runtimeId: string,
+  sessionAuthority: boolean,
+  cleanupPaths: Set<string>,
+  retainedCleanupPaths: Set<string>,
+  onRpcStarted: () => void
+): Promise<{ fileRefs: string[]; imageRefs: PromptImageRef[] }> {
+  const fileRefs: string[] = [];
+  const imageRefs: PromptImageRef[] = [];
+
+  for (const file of files) {
+    const mimeType = file.type || "application/octet-stream";
+    const isImage = mimeType.toLowerCase().startsWith("image/");
+    let staged: StagedChatAttachment | null = null;
+
+    if (file.size > INLINE_ATTACHMENT_MAX_BYTES) {
+      staged = await props.service.stageChatAttachment(file);
+      if (staged.cleanupPath) cleanupPaths.add(staged.cleanupPath);
+    }
+
+    if (isImage) {
+      if (staged) {
+        if (sessionAuthority) {
+          imageRefs.push({ path: staged.path, mime: staged.mimeType || mimeType });
+        } else {
+          onRpcStarted();
+          const reply = await props.gateway.sendRpc<{ attached?: boolean }>(
+            mobileGatewayMethods.IMAGE_ATTACH,
+            { session_id: runtimeId, path: staged.path }
+          );
+          if (reply.attached !== true) throw new Error(`Image attachment was not accepted: ${file.name}`);
+        }
+      } else {
+        const dataUrl = await fileToDataUrl(file);
+        onRpcStarted();
+        const reply = await props.gateway.sendRpc<{
+          attached?: boolean;
+          path?: string;
+          mime?: string;
+        }>(mobileGatewayMethods.IMAGE_ATTACH_BYTES, {
+          session_id: runtimeId,
+          content_base64: dataUrl,
+          filename: file.name,
+          ext: file.name.includes(".") ? file.name.split(".").pop()?.toLowerCase() ?? "" : ""
+        });
+        if (reply.attached !== true) throw new Error(`Image attachment was not accepted: ${file.name}`);
+        if (sessionAuthority) {
+          const path = typeof reply.path === "string" ? reply.path.trim() : "";
+          if (!path) throw new Error(`Gateway returned no image path for ${file.name}`);
+          imageRefs.push({ path, mime: reply.mime || mimeType });
+        }
+      }
+      continue;
+    }
+
+    let reply: { ref_text?: string; uploaded?: boolean };
+    if (staged) {
+      onRpcStarted();
+      reply = await props.gateway.sendRpc<{ ref_text?: string; uploaded?: boolean }>(
+        mobileGatewayMethods.FILE_ATTACH,
+        { session_id: runtimeId, path: staged.path, name: file.name }
+      );
+    } else {
+      const dataUrl = await fileToDataUrl(file);
+      onRpcStarted();
+      reply = await props.gateway.sendRpc<{ ref_text?: string; uploaded?: boolean }>(
+        mobileGatewayMethods.FILE_ATTACH,
+        { session_id: runtimeId, data_url: dataUrl, name: file.name }
+      );
+    }
+    const refText = typeof reply.ref_text === "string" ? reply.ref_text : "";
+    if (!refText.trim()) throw new Error(`File attachment was not accepted: ${file.name}`);
+    fileRefs.push(refText);
+    if (staged?.cleanupPath && reply.uploaded === false) {
+      retainedCleanupPaths.add(staged.cleanupPath);
+    }
+  }
+
+  return { fileRefs, imageRefs };
+}
+
 async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<void> {
   if (mode === "QUEUE"
     ? !(canQueue.value || (allowIdleQueue && canSend.value))
@@ -927,75 +1062,14 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
     receiptStored = true;
     refreshPendingSends();
 
-    const fileRefs: string[] = [];
-    const imageRefs: PromptImageRef[] = [];
-    for (const file of files) {
-      const mimeType = file.type || "application/octet-stream";
-      const isImage = mimeType.toLowerCase().startsWith("image/");
-      let staged: StagedChatAttachment | null = null;
-
-      // Keep small payloads inline; move larger files off the WebSocket frame.
-      if (file.size > INLINE_ATTACHMENT_MAX_BYTES) {
-        staged = await props.service.stageChatAttachment(file);
-        if (staged.cleanupPath) cleanupPaths.add(staged.cleanupPath);
-      }
-      if (isImage) {
-        if (staged) {
-          if (sessionAuthority) {
-            imageRefs.push({ path: staged.path, mime: staged.mimeType || mimeType });
-          } else {
-            attachmentRpcStarted = true;
-            const reply = await props.gateway.sendRpc<{ attached?: boolean }>(
-              mobileGatewayMethods.IMAGE_ATTACH,
-              { session_id: runtimeId, path: staged.path }
-            );
-            if (reply.attached !== true) throw new Error(`Image attachment was not accepted: ${file.name}`);
-          }
-        } else {
-          const dataUrl = await fileToDataUrl(file);
-          attachmentRpcStarted = true;
-          const reply = await props.gateway.sendRpc<{
-            attached?: boolean;
-            path?: string;
-            mime?: string;
-          }>(mobileGatewayMethods.IMAGE_ATTACH_BYTES, {
-            session_id: runtimeId,
-            content_base64: dataUrl,
-            filename: file.name,
-            ext: file.name.includes(".") ? file.name.split(".").pop()?.toLowerCase() ?? "" : ""
-          });
-          if (reply.attached !== true) throw new Error(`Image attachment was not accepted: ${file.name}`);
-          if (sessionAuthority) {
-            const path = typeof reply.path === "string" ? reply.path.trim() : "";
-            if (!path) throw new Error(`Gateway returned no image path for ${file.name}`);
-            imageRefs.push({ path, mime: reply.mime || mimeType });
-          }
-        }
-        continue;
-      }
-
-      let reply: { ref_text?: string; uploaded?: boolean };
-      if (staged) {
-        attachmentRpcStarted = true;
-        reply = await props.gateway.sendRpc<{ ref_text?: string; uploaded?: boolean }>(
-          mobileGatewayMethods.FILE_ATTACH,
-          { session_id: runtimeId, path: staged.path, name: file.name }
-        );
-      } else {
-        const dataUrl = await fileToDataUrl(file);
-        attachmentRpcStarted = true;
-        reply = await props.gateway.sendRpc<{ ref_text?: string; uploaded?: boolean }>(
-          mobileGatewayMethods.FILE_ATTACH,
-          { session_id: runtimeId, data_url: dataUrl, name: file.name }
-        );
-      }
-      const refText = typeof reply.ref_text === "string" ? reply.ref_text : "";
-      if (!refText.trim()) throw new Error(`File attachment was not accepted: ${file.name}`);
-      fileRefs.push(refText);
-      if (staged?.cleanupPath && reply.uploaded === false) {
-        retainedCleanupPaths.add(staged.cleanupPath);
-      }
-    }
+    const { fileRefs, imageRefs } = await prepareChatAttachments(
+      files,
+      runtimeId,
+      sessionAuthority,
+      cleanupPaths,
+      retainedCleanupPaths,
+      () => { attachmentRpcStarted = true; }
+    );
 
     if (
       selectedSessionId.value !== storedSessionId ||
@@ -2524,13 +2598,15 @@ onUnmounted(() => {
             Restore attachments
           </button>
           <button
-            v-if="receipt.state !== 'SENDING' && !receipt.requiresAttachmentRecovery && receipt.attachments.length === 0"
+            v-if="receipt.state !== 'SENDING' && !receipt.requiresAttachmentRecovery"
             class="primary-button"
             type="button"
             :disabled="!runtimeSessionId || gateway.status !== 'ready' || serverRunning || sending || hasPendingSubmission"
             @click="sendQueuedNow(receipt.id)"
           >
-            {{ receipt.state === 'QUEUED' || receipt.state === 'PARKED' ? "Send now" : "Send again" }}
+            {{ receipt.state === 'QUEUED' || receipt.state === 'PARKED'
+              ? (receipt.attachments.length ? "Send with attachments" : "Send now")
+              : (receipt.attachments.length ? "Send again with attachments" : "Send again") }}
           </button>
           <button
             v-if="receipt.state === 'UNKNOWN' && !receipt.userOrderingReleased"
