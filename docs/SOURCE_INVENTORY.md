@@ -123,7 +123,7 @@ This document records capabilities declared or used by the upstream Android appl
 
 | Upstream file | Responsibility | Target web file | Status |
 |---|---|---|---|
-| `ui/bots/BotsScreen.kt`, `BotsViewModel.kt` | Bot list, search, active state, local hidden profiles, selection, create/edit/delete and group overview | `client/src/features/bots/BotsView.vue` | PARTIAL; roster, local hide, create/edit/delete, identity and read-only group overview implemented |
+| `ui/bots/BotsScreen.kt`, `BotsViewModel.kt` | Bot list, search, active state, local hidden profiles, selection, create/edit/delete and group overview | `client/src/features/bots/BotsView.vue` | PARTIAL; roster, local hide, create/edit/delete, identity, group create/disband and cross-device snapshot sync implemented; full group chat remains pending |
 | `ui/bots/EditBotBottomSheet.kt` | Bot title/description and avatar shape/color editor | `client/src/features/bots/BotsView.vue` | IMPLEMENTED for title, description, four shapes and ten palette colors |
 | `data/model/Profile.kt` | Profile, bot roster metadata and group membership helpers | Existing `shared/src/types/profiles.ts` | IMPLEMENTED fields/helpers consumed by the web roster |
 | `data/ws/contract/ProfilesConfigureParams.kt`, `data/ws/WsMethods.kt` | `profiles.configure` write of `hermes-bots` UI metadata and optional bot Soul | `client/src/services/bots/botRosterService.ts` | IMPLEMENTED; exact method and payload covered by service tests |

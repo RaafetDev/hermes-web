@@ -28,5 +28,5 @@ export interface ProjectFolderParams { id:string; path:string; }
 ## Bot roster
 
 - The web Bots view reuses the profile REST API for profile listing/create/delete and uses the Gateway `profiles.configure` RPC for the `hermes-bots` UI metadata and optional Soul write.
-- Avatar shape/color, title and description are editable. Bot groups are currently displayed from profile UI metadata; create/disband and the `hermes-bots-groups` cross-device snapshot mutation are not yet ported.
+- Avatar shape/color, title and description are editable. Group create/disband updates each selected bot's `hermes-bots` metadata and the default profile's `hermes-bots-groups` snapshot, including deletion tombstones. The web view derives groups from both sources and filters tombstoned/deleted rooms.
 - Local hidden-bot state uses browser localStorage, while Android stores it through its local AuthManager. This state is device-local on both platforms, but the storage mechanism differs.
