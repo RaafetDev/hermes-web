@@ -47,10 +47,10 @@ describe("messaging channel rules", () => {
     expect(validateMessagingEnvField(field("SLACK_ALLOWED_USERS"), "not-an-id")).toContain("Slack member ID");
   });
   it("uses live apply verdict over legacy hot_served and tracks restart requirement", () => {
-    expect(messagingAppliedLive({ live: { applied: false }, hot_served: true })).toBe(false);
-    expect(messagingOptimisticState(true, true, { hot_served: false })).toBe("pending_restart");
+    expect(messagingAppliedLive({ ok: true, live: { applied: false }, hot_served: true })).toBe(false);
+    expect(messagingOptimisticState(true, true, { ok: true, hot_served: false })).toBe("pending_restart");
     expect([...messagingRestartPending(new Set(), "discord", { hot_served: false })]).toEqual(["discord"]);
-    expect([...messagingRestartPending(new Set(["discord"]), "discord", { hot_served: true })]).toEqual([]);
-    expect(messagingRestartReason({ live: { applied: false, detail: "gateway busy" } }, "Restart needed")).toContain("gateway busy");
+    expect([...messagingRestartPending(new Set(["discord"]), "discord", { ok: true, hot_served: true })]).toEqual([]);
+    expect(messagingRestartReason({ ok: true, live: { applied: false, detail: "gateway busy" } }, "Restart needed")).toContain("gateway busy");
   });
 });

@@ -140,6 +140,9 @@ async function restart(): Promise<void> {
   } catch (cause) { error.value = cause instanceof Error ? cause.message : "Gateway restart failed."; }
   finally { restarting.value = false; }
 }
+function setDraft(platformId: string, key: string, value: string): void {
+  drafts.value = { ...drafts.value, [platformId]: { ...(drafts.value[platformId] ?? {}), [key]: value } };
+}
 function fieldsFor(platform: MessagingPlatform): MessagingEnvVarField[] {
   const fields = platform.env_vars ?? [];
   return advancedVisible.value ? fields : fields.filter(field => !field.advanced);
@@ -193,7 +196,7 @@ onMounted(() => void load());
         <h4>Channel settings</h4>
         <label v-for="field in fieldsFor(platform)" :key="field.key" class="messaging-field">
           <span>{{ field.prompt || field.key }} <small v-if="field.required">Required</small></span>
-          <input v-model="drafts[platform.id][field.key]" class="field-input" :type="field.is_password ? 'password' : 'text'" :placeholder="field.is_set ? 'Saved value hidden — leave blank to keep current' : field.description || ''" autocomplete="off" />
+          <input :value="drafts[platform.id]?.[field.key] ?? ''" @input="setDraft(platform.id, field.key, ($event.target as HTMLInputElement).value)" class="field-input" :type="field.is_password ? 'password' : 'text'" :placeholder="field.is_set ? 'Saved value hidden — leave blank to keep current' : field.description || ''" autocomplete="off" />
           <small v-if="field.help" class="muted">{{ field.help }}</small>
           <small v-if="field.expires_at" class="muted">Expires: {{ field.expires_at }}</small>
           <small v-if="fieldErrors[platform.id]?.[field.key]" class="error">{{ fieldErrors[platform.id]?.[field.key] }}</small>
