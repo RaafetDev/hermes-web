@@ -8,6 +8,7 @@ export type SlashCommand =
   | { kind: "queue-management"; verb: string }
   | { kind: "undo"; count: string }
   | { kind: "fork"; name: string }
+  | { kind: "reasoning"; argument: string }
   | { kind: "unsupported-special"; name: string }
   | { kind: "dispatch"; command: string; name: string; argument: string };
 
@@ -52,8 +53,9 @@ export function classifySlashCommand(input: string): SlashCommand {
     case "/fork":
     case "/branch":
       return { kind: "fork", name: argument };
-    case "/model":
     case "/reasoning":
+      return { kind: "reasoning", argument };
+    case "/model":
     case "/update":
     case "/btw":
     case "/compress":
@@ -69,4 +71,32 @@ export function classifySlashCommand(input: string): SlashCommand {
         argument
       };
   }
+}
+
+export interface ReasoningSlashArgs {
+  value: string;
+  scopeName: "global" | "session" | null;
+}
+
+/** Mirrors Android's reasoningSlashParams(): scope flags may appear in any order. */
+export function parseReasoningSlashArgs(argument: string): ReasoningSlashArgs | null {
+  let scopeName: ReasoningSlashArgs["scopeName"] = null;
+  const values: string[] = [];
+  for (const part of argument.trim().split(/\s+/).filter(Boolean)) {
+    switch (part.toLowerCase()) {
+      case "--global":
+      case "-g":
+      case "global":
+        scopeName = "global";
+        break;
+      case "--session":
+      case "-s":
+      case "session":
+        scopeName = "session";
+        break;
+      default:
+        values.push(part);
+    }
+  }
+  return values.length ? { value: values.join(" "), scopeName } : null;
 }

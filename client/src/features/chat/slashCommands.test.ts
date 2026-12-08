@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifySlashCommand } from "./slashCommands";
+import { classifySlashCommand, parseReasoningSlashArgs } from "./slashCommands";
 
 describe("Android-compatible slash command routing", () => {
   it("leaves ordinary prompts untouched", () => {
@@ -37,10 +37,11 @@ describe("Android-compatible slash command routing", () => {
     expect(classifySlashCommand("/UNDO")).toEqual({ kind: "undo", count: "" });
     expect(classifySlashCommand("/fork release branch")).toEqual({ kind: "fork", name: "release branch" });
     expect(classifySlashCommand("/BRANCH")).toEqual({ kind: "fork", name: "" });
+    expect(classifySlashCommand("/reasoning high --global")).toEqual({ kind: "reasoning", argument: "high --global" });
   });
 
   it("does not misroute other Android commands that require dedicated RPC or REST handlers", () => {
-    for (const command of ["/model", "/reasoning high", "/update", "/btw context", "/compress", "/compact"]) {
+    for (const command of ["/model", "/update", "/btw context", "/compress", "/compact"]) {
       expect(classifySlashCommand(command)).toMatchObject({ kind: "unsupported-special" });
     }
   });
@@ -52,5 +53,19 @@ describe("Android-compatible slash command routing", () => {
     expect(classifySlashCommand("/status")).toEqual({
       kind: "dispatch", command: "status", name: "status", argument: ""
     });
+  });
+});
+
+describe("reasoning slash argument parser", () => {
+  it("accepts scope flags in any order and joins remaining values", () => {
+    expect(parseReasoningSlashArgs("high --global")).toEqual({ value: "high", scopeName: "global" });
+    expect(parseReasoningSlashArgs("--session full")).toEqual({ value: "full", scopeName: "session" });
+    expect(parseReasoningSlashArgs("show -g")).toEqual({ value: "show", scopeName: "global" });
+    expect(parseReasoningSlashArgs("display full clamp")).toEqual({ value: "display full clamp", scopeName: null });
+  });
+
+  it("returns null for bare status queries", () => {
+    expect(parseReasoningSlashArgs("")).toBeNull();
+    expect(parseReasoningSlashArgs(" --session ")).toBeNull();
   });
 });
