@@ -299,3 +299,12 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `shared/src/types/messaging.ts` | `MessagingPlatform.kt` | Platform/env/catalog/live-apply/test DTOs including relay flags, password metadata and expiry | TypeScript typecheck |
 | `client/src/features/integrations/messagingModel.ts` | `ChannelsScreen.kt`, `MessagingLiveApply.kt`, `RelayChip.kt` | Slack credential validation, live verdict precedence, optimistic platform state, restart-pending calculation and relay ownership classification | Unit tests cover Slack token/member IDs and live/restart state behavior |
 | `client/src/features/integrations/MessagingChannelsView.vue` | `ChannelsScreen.kt`, `PlatformCard.kt`, `ChannelsViewModel.kt` | Platform search/filter, toggles, field-driven configuration, test, disconnect/clear credentials, catalog install and restart banner | CI typecheck/build/tests; Telegram QR onboarding and gateway `platforms.changed` refresh remain |
+
+
+## Account-level hosted connectors
+
+| Web target | Android source | Ported behavior | Verification |
+|---|---|---|---|
+| `client/src/services/connectors/accountConnectorsService.ts` | `AccountConnectorRepository.kt`, `Connectors.kt`, `ConnectionOperation.kt`, `WsMethods.kt` | Account-owner `connectors.list/connect/catalog/accounts/accounts.remove/tools/policy.get/policy.set`, operation status/wake and connection.respond; active profile attached only to source-allowlisted RPCs | Service tests assert RPC method, owner discriminator, profile, connect payload, allowlisted env response, optimistic policy revision and confirmed account removal |
+| `client/src/features/integrations/accountConnectorsModel.ts` | `ConnectorParser.kt`, `ConnectionOperationParser.kt`, `ConnectorModels.kt` | Strict connector slug parsing, connected/status precedence, HTTPS-only authorization URL validation, account policy/layer parsing and secret default suppression | Unit tests cover status precedence, malformed lists, HTTPS URLs, secret fields and inherited tool tags |
+| `client/src/features/integrations/AccountConnectorsView.vue` | `AccountConnectorsScreen.kt`, `AccountConnectorsViewModel.kt`, `ChatConnectionOperationDelegate.kt` | Connector catalog/list, account connections, connect/reconnect, OAuth launch/return wake, approval/skip env allowlist, tool listing/toggles, policy enable and disconnect confirmation | CI typecheck/build/tests; WebSocket event reducer, sequence-fenced exactly-once responses and full browser lifecycle parity remain |
