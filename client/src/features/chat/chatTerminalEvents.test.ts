@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest";
+import {
+  CONTINUING_NOTICE,
+  REPETITION_LOOP_INTERRUPTED,
+  isGatewayInterruptSentinel,
+  isTitleGenerationFailure,
+  replyFailureFromPayload,
+  sanitizeReplyErrorDetails
+} from "./chatTerminalEvents";
+
+describe("chat terminal gateway outcomes", () => {
+  it("recognizes only exact gateway interruption sentinel forms", () => {
+    for (const value of [
+      REPETITION_LOOP_INTERRUPTED,
+      "Operation interrupted.",
+      "Operation interrupted: provider retry exhausted.",
+      "Operation interrupted during retry (timeout, attempt 1/3).",
+      "  Operation interrupted.\n"
+    ]) expect(isGatewayInterruptSentinel(value)).toBe(true);
+    for (const value of [
+      "Operation interrupted",
+      "Operation interrupted. Here is what I found",
+      "The operation was interrupted.",
+      "Operation interrupted: first line.\nsecond line."
+    ]) expect(isGatewayInterruptSentinel(value)).toBe(false);
+    expect(CONTINUING_NOTICE).toBe("Continuing…");
+  });
+
+  it("does not classify ordinary completions as reply failures", () => {
+    expect(replyFailureFromPayload({ status: "ok" }, "fallback")).toBeNull();
+    expect(replyFailureFromPayload(null, "fallback")).toBeNull();
+  });
+
+  it("exports only approved error metadata and a sanitized diagnostic", () => {
+    const failure = replyFailureFromPayload({
+      status: "error",
+      error: "HTTP 429",
+      error_surface: {
+        provider: "example", code: "rate_limit",
+        unknown_field: "private-information", message: "private-conversation"
+      }
+    }, "fallback", "completion-1");
+    expect(failure).toEqual({
+      id: "reply-failure-completion-1",
+      details: "code: rate_limit\nprovider: example\nHTTP 429"
+    });
+  });
+
+  it("redacts credentials, private keys, bearer values and URLs", () => {
+    const raw = [
+      "Provider failed with HTTP 429",
+      "Authorization: Bearer private-bearer",
+      "Cookie: sid=private-cookie; csrf=private-csrf",
+      '{"api_key":"private-key", "password": "private password", "access_token": "private-access"}',
+      "https://user:private-pass@example.test/path?token=private-query",
+      "OPENAI_API_KEY=private-env",
+      "-----BEGIN PRIVATE KEY-----",
+      "private-key-material",
+      "-----END PRIVATE KEY-----"
+    ].join("\n");
+    const safe = sanitizeReplyErrorDetails(raw);
+    expect(safe).toContain("HTTP 429");
+    expect(safe).toContain("[REDACTED]");
+    expect(safe).not.toContain("private-");
+    expect(safe).not.toContain("private password");
+  });
+
+  it("bounds details and handles missing diagnostics safely", () => {
+    expect(sanitizeReplyErrorDetails("x".repeat(100_000))).toBe("x".repeat(8192));
+    expect(sanitizeReplyErrorDetails(null)).toBe("Unknown gateway error");
+    expect(replyFailureFromPayload({ status: "error", partial: true }, "secret fallback")?.details)
+      .toBe("Unknown gateway error");
+  });
+
+  it("filters only title-generation failures from durable notices", () => {
+    expect(isTitleGenerationFailure("Title generation failed: HTTP 429")).toBe(true);
+    expect(isTitleGenerationFailure("auxiliary title generation unavailable")).toBe(true);
+    expect(isTitleGenerationFailure("goal reached")).toBe(false);
+    expect(isTitleGenerationFailure(null)).toBe(false);
+  });
+});
