@@ -15,6 +15,7 @@ export interface PendingAttachmentPersistence {
   readonly durable: boolean;
   save(sendId: string, files: readonly File[]): Promise<void>;
   load(sendId: string): Promise<readonly StoredAttachment[] | null>;
+  listKeys(): Promise<readonly string[]>;
   remove(sendId: string): Promise<void>;
 }
 
@@ -77,6 +78,13 @@ export class PendingAttachmentStore {
     validSendId(sendId);
     await this.persistence.remove(sendId);
   }
+
+  /** Remove byte snapshots whose receipt no longer exists (crash-safe orphan cleanup). */
+  async prune(activeSendIds: ReadonlySet<string>): Promise<void> {
+    for (const sendId of await this.persistence.listKeys()) {
+      if (!activeSendIds.has(sendId)) await this.persistence.remove(sendId);
+    }
+  }
 }
 
 function transactionDone(transaction: IDBTransaction): Promise<void> {
@@ -118,6 +126,14 @@ export class IndexedDbPendingAttachmentPersistence implements PendingAttachmentP
     const request = transaction.objectStore(this.storeName).get(sendId);
     const [value] = await Promise.all([requestResult(request), transactionDone(transaction)]);
     return Array.isArray(value) ? value as StoredAttachment[] : null;
+  }
+
+  async listKeys(): Promise<readonly string[]> {
+    const database = await this.openDatabase();
+    const transaction = database.transaction(this.storeName, "readonly");
+    const request = transaction.objectStore(this.storeName).getAllKeys();
+    const [keys] = await Promise.all([requestResult(request), transactionDone(transaction)]);
+    return keys.filter((key): key is string => typeof key === "string");
   }
 
   async remove(sendId: string): Promise<void> {
@@ -180,6 +196,10 @@ export class MemoryPendingAttachmentPersistence implements PendingAttachmentPers
   async load(sendId: string): Promise<readonly StoredAttachment[] | null> {
     const rows = this.rows.get(sendId);
     return rows ? [...rows] : null;
+  }
+
+  async listKeys(): Promise<readonly string[]> {
+    return [...this.rows.keys()];
   }
 
   async remove(sendId: string): Promise<void> {
