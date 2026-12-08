@@ -2169,13 +2169,14 @@ function handleServerRequest(request: GatewayServerRequest): boolean {
     return true;
   }
 
-  if (["preview.read", "preview.act", "terminal.read", "window.read", "tour"].includes(request.method) &&
-    props.gateway.capabilities.declinesNotShown) {
-    rejectServerRequest(
-      request.id,
-      4404,
-      "This chat is not shown in a Hermes Desktop window, so this request is unavailable. Open the chat in Desktop and retry."
-    );
+  if (["preview.read", "preview.act", "terminal.read", "window.read", "tour"].includes(request.method)) {
+    if (props.gateway.capabilities.declinesNotShown) {
+      rejectServerRequest(
+        request.id,
+        4404,
+        "This chat is not shown in a Hermes Desktop window, so this request is unavailable. Open the chat in Desktop and retry."
+      );
+    }
     return true;
   }
   return false;
