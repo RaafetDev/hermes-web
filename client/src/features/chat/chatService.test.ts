@@ -124,3 +124,28 @@ describe("createSubmissionId", () => {
     expect(createSubmissionId()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
   });
 });
+
+describe("dispatchSlashCommand", () => {
+  it("uses command.dispatch with exact name, argument and runtime session", async () => {
+    const calls: Array<{ method: MobileGatewayMethod; params: Record<string, unknown> }> = [];
+    const gateway: GatewayRpcSender = {
+      async sendRpc<T>(method: MobileGatewayMethod, params: Record<string, unknown>) {
+        calls.push({ method, params });
+        return { type: "prefill", message: "recovered prompt" } as T;
+      }
+    };
+    await expect(dispatchSlashCommand(gateway, "runtime-1", "/undo 2")).resolves.toEqual({
+      type: "prefill", message: "recovered prompt"
+    });
+    expect(calls).toEqual([{
+      method: mobileGatewayMethods.COMMAND_DISPATCH,
+      params: { name: "undo", arg: "2", session_id: "runtime-1" }
+    }]);
+  });
+
+  it("rejects missing session or command name before sending", async () => {
+    const gateway: GatewayRpcSender = { async sendRpc<T>() { return {} as T; } };
+    expect(() => dispatchSlashCommand(gateway, "", "/undo")).toThrow("runtime session ID");
+    expect(() => dispatchSlashCommand(gateway, "runtime-1", "/")).toThrow("command name");
+  });
+});
