@@ -40,3 +40,12 @@ export interface ProjectFolderParams { id:string; path:string; }
 - Multi-turn undo asks for explicit browser confirmation before the server mutation. After the response, the client refreshes the authoritative transcript and session list.
 - `/fork` and `/branch` use `session.branch_whole`; only JSON-RPC `-32601` triggers the legacy `session.branch` fallback. The client keeps `session_id` (runtime) separate from `stored_session_id` (REST transcript key) and switches to the new branch.
 - Dedicated `/model`, `/reasoning`, `/update`, `/btw`, and `/compress` handlers remain unported and are still blocked from generic slash dispatch.
+
+
+## Chat reasoning command
+
+- `/reasoning` without arguments calls `config.get` for the active runtime session and displays the current value and display mode.
+- Scope flags `--global`/`-g`/`global` and `--session`/`-s`/`session` are parsed in any order, matching Android.
+- Effort values use the session scope by default. The browser checks current model capabilities and rejects only explicit negatives: unsupported reasoning or a model that cannot disable reasoning. Global effort changes bypass current-model capability checks, matching Android.
+- Display controls and future backend values are sent to `config.set` for canonical server validation. The browser does not maintain a client-side allowlist for display values.
+- The web port awaits the Gateway config response and displays the acknowledged value. Android's dedicated model-switch delegate pending state and context-usage refresh are not yet mirrored.
