@@ -228,6 +228,80 @@ describe("HermesGatewaySocket", () => {
     expect(fake.sent).toHaveLength(1);
   });
 
+  it("replays missed session events after a fresh-ticket reconnect and drains racing live events in order", async () => {
+    const sockets: FakeWebSocket[] = [];
+    const client = new HermesGatewaySocket((url) => {
+      const socket = new FakeWebSocket(url);
+      sockets.push(socket);
+      return socket as unknown as WebSocket;
+    });
+    const onEvent = vi.fn();
+    client.onEvent = onEvent;
+
+    const firstConnect = client.connect(ServerEndpoint.parse("https://dashboard.test/"), "ticket", "ticket-1");
+    sockets[0]!.open();
+    await firstConnect;
+
+    const live = {
+      method: "event",
+      params: {
+        type: "message.delta",
+        session_id: "session-replay",
+        seq: 12,
+        payload: { text: "live-12", turn_id: "turn-1", segment: 0, offset: 0 }
+      }
+    };
+    sockets[0]!.receive(live);
+    sockets[0]!.receive(live);
+    expect(onEvent.mock.calls.filter(([event]) => event.type === "message.delta")).toHaveLength(1);
+
+    // A dropped transport is re-opened by the owner with a newly minted ticket.
+    sockets[0]!.close(1006, "network lost");
+    const secondConnect = client.connect(ServerEndpoint.parse("https://dashboard.test/"), "ticket", "ticket-2");
+    sockets[1]!.open();
+    await secondConnect;
+    sockets[1]!.receive({
+      method: "event",
+      params: { type: "gateway.ready", payload: { replay_epoch: "epoch-1" } }
+    });
+
+    const replayRequest = sockets[1]!.sent
+      .map((frame) => JSON.parse(frame) as { id: string; method: string; params: Record<string, unknown> })
+      .find((frame) => frame.method === mobileGatewayMethods.SESSION_EVENTS_SINCE);
+    expect(replayRequest).toBeDefined();
+    expect(replayRequest?.params).toEqual({ session_id: "session-replay", last_seen: 12 });
+
+    // This live frame races the replay response and must be held behind replay seq 13.
+    sockets[1]!.receive({
+      method: "event",
+      params: {
+        type: "message.delta",
+        session_id: "session-replay",
+        seq: 14,
+        payload: { text: "live-14", turn_id: "turn-1", segment: 0, offset: 7 }
+      }
+    });
+    sockets[1]!.receive({
+      jsonrpc: "2.0",
+      id: replayRequest!.id,
+      result: {
+        events: [{
+          type: "message.delta",
+          session_id: "session-replay",
+          seq: 13,
+          payload: { text: "replayed-13", turn_id: "turn-1", segment: 0, offset: 6 }
+        }]
+      }
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const messageEvents = onEvent.mock.calls
+      .map(([event]) => event as { type: string; token?: string })
+      .filter((event) => event.type === "message.delta");
+    expect(messageEvents.map((event) => event.token)).toEqual(["live-12", "replayed-13", "live-14"]);
+  });
+
   it("emits typed upstream chat events alongside the raw notification frame", async () => {
     let fake!: FakeWebSocket;
     const client = new HermesGatewaySocket((url) => { fake = new FakeWebSocket(url); return fake as unknown as WebSocket; });
