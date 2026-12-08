@@ -154,9 +154,16 @@ export function reduceChatAuxiliaryEvent(
     : typeof payload.child_session_id === "string" ? payload.child_session_id : null;
   const childSessionId = typeof payload.child_session_id === "string" ? payload.child_session_id : null;
 
-  const index = subagentId
-    ? state.subagents.findLastIndex((item) => item.subagentId === subagentId)
-    : goal ? state.subagents.findLastIndex((item) => item.goal === goal) : -1;
+  let index = -1;
+  if (subagentId) {
+    for (let cursor = state.subagents.length - 1; cursor >= 0; cursor -= 1) {
+      if (state.subagents[cursor]?.subagentId === subagentId) { index = cursor; break; }
+    }
+  } else if (goal) {
+    for (let cursor = state.subagents.length - 1; cursor >= 0; cursor -= 1) {
+      if (state.subagents[cursor]?.goal === goal) { index = cursor; break; }
+    }
+  }
   const existing = index >= 0 ? state.subagents[index] : undefined;
   const logs = existing ? [...existing.logs] : [];
   if (text?.trim() && logs.at(-1)?.text !== text) {
