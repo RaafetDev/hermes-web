@@ -1,5 +1,6 @@
 import { mobileGatewayMethods, type MobileGatewayMethod } from "../gateway/methods";
 import type { HostedCapabilities, HostedLogPage, HostedRoomList, HostedRoomSnapshot } from "@hermes-web/shared/types";
+import type { ParsedGatewayEvent } from "../gateway/eventParser";
 
 export interface HostedRoomsGateway {
   sendRpc<T = unknown>(method: MobileGatewayMethod, params?: Record<string, unknown>): Promise<T>;
@@ -16,7 +17,29 @@ function array<T>(value: unknown): T[] {
 
 /** Read-only hosted-room protocol slice from HostedRoomsSource.kt at the pinned Android baseline. */
 export class HermesHostedRoomsService {
+  private readonly eventListeners = new Set<(event: ParsedGatewayEvent) => void>();
+  private readonly seenBroadcastIds = new Set<string>();
+
   constructor(private readonly gatewayProvider: () => HostedRoomsGateway | null) {}
+
+  subscribe(listener: (event: ParsedGatewayEvent) => void): () => void {
+    this.eventListeners.add(listener);
+    return () => this.eventListeners.delete(listener);
+  }
+
+  handleGatewayEvent(event: ParsedGatewayEvent): void {
+    if (event.type !== "groups.changed") return;
+    const id = event.broadcastId;
+    if (id) {
+      if (this.seenBroadcastIds.has(id)) return;
+      this.seenBroadcastIds.add(id);
+      if (this.seenBroadcastIds.size > 64) {
+        const oldest = this.seenBroadcastIds.values().next().value;
+        if (oldest) this.seenBroadcastIds.delete(oldest);
+      }
+    }
+    for (const listener of this.eventListeners) listener(event);
+  }
 
   private get gateway(): HostedRoomsGateway {
     const gateway = this.gatewayProvider();
@@ -78,4 +101,9 @@ export class HermesHostedRoomsService {
       authority: record(result.authority) ? result.authority : null
     };
   }
+}
+
+/** Mirrors HostedRoomPolling.kt: event-capable gateways get a 15s backstop; otherwise retry/read every 2s. */
+export function hostedPollIntervalMs(backendPushes: boolean, lastReadFailed: boolean): number {
+  return backendPushes && !lastReadFailed ? 15_000 : 2_000;
 }

@@ -283,6 +283,7 @@ async function attachGateway(refreshTicket: boolean): Promise<void> {
   socket.onStatus = (status) => { gatewayStatus.value = status; };
   socket.onEvent = (event) => {
     if (event.type === "pairing.changed") pairingRefreshKey.value += 1;
+    hostedRoomsService.value?.handleGatewayEvent(event);
   };
   socket.onFrame = (frame: IncomingGatewayFrame) => {
     if (frame.kind === "notification") {
