@@ -158,6 +158,22 @@ describe("upstream gateway event parser", () => {
     });
   });
 
+  it("parses sudo and secret prompt metadata and server request identity", () => {
+    expect(parseGatewayEvent({
+      type: "sudo.request",
+      payload: { request_id: "sudo-1", server_request_id: "rpc-sudo-1", session_id: "runtime-1" }
+    })).toMatchObject({
+      type: "sudo.request", requestId: "sudo-1", serverRequestId: "rpc-sudo-1", sessionId: "runtime-1"
+    });
+    expect(parseGatewayEvent({
+      type: "secret.request",
+      payload: { request_id: "secret-1", env_var: "SERVICE_TOKEN", prompt: "Enter the service token", session_id: "runtime-1" }
+    })).toMatchObject({
+      type: "secret.request", requestId: "secret-1", envVar: "SERVICE_TOKEN",
+      prompt: "Enter the service token", sessionId: "runtime-1"
+    });
+  });
+
   it("parses credential-vault request and expiry events without losing request identity", () => {
     expect(parseGatewayEvent({
       type: "vault.unlock.request", session_id: "runtime-vault",
