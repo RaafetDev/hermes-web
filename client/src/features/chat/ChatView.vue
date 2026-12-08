@@ -525,6 +525,11 @@ async function initializeOutbox(): Promise<boolean> {
   outboxInitPromise = (async () => {
     try {
       await sendStore.initialize();
+      try {
+        await attachmentStore.prune(new Set(sendStore.all().map((row) => row.id)));
+      } catch {
+        notice.value = "Some stale local attachment data could not be cleaned up. New attachment sends will still require a successful IndexedDB write.";
+      }
       outboxReady.value = true;
       refreshPendingSends();
       if (!outboxDurable) {
