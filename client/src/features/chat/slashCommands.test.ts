@@ -57,10 +57,9 @@ describe("Android-compatible slash command routing", () => {
     expect(classifySlashCommand("/UPDATE now")).toEqual({ kind: "update" });
   });
 
-  it("does not misroute other Android commands that require dedicated RPC or REST handlers", () => {
-    for (const command of ["/compress", "/compact"]) {
-      expect(classifySlashCommand(command)).toMatchObject({ kind: "unsupported-special" });
-    }
+  it("routes /compress and /compact to the dedicated session.compress RPC", () => {
+    expect(classifySlashCommand("/compress")).toEqual({ kind: "compress", focusTopic: "" });
+    expect(classifySlashCommand("/COMPACT focus on API decisions")).toEqual({ kind: "compress", focusTopic: "focus on API decisions" });
   });
 
   it("forwards only generic commands to slash.exec/command.dispatch", () => {
