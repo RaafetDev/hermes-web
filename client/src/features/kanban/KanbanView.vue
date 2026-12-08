@@ -1,0 +1,239 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import type { KanbanBoard, KanbanBoardResponse, KanbanTask } from "@hermes-web/shared/types";
+import { HermesKanbanService } from "../../services/kanban/kanbanService";
+import { filterKanbanTasks, kanbanActionsForStatus, kanbanTaskStatusLabel } from "./kanbanModel";
+
+const props = defineProps<{ service: HermesKanbanService }>();
+const boards = ref<KanbanBoard[]>([]);
+const selectedBoard = ref("");
+const boardData = ref<KanbanBoardResponse | null>(null);
+const loading = ref(false);
+const saving = ref(false);
+const error = ref("");
+const notice = ref("");
+const query = ref("");
+const showCreateBoard = ref(false);
+const boardSlug = ref("");
+const boardName = ref("");
+const boardDescription = ref("");
+const showCreateTask = ref(false);
+const taskTitle = ref("");
+const taskBody = ref("");
+const taskTargetStatus = ref("todo");
+const renameValue = ref("");
+const renameMode = ref(false);
+const confirmDeleteTask = ref<KanbanTask | null>(null);
+let generation = 0;
+
+const allTasks = computed(() => boardData.value?.columns.flatMap(column => column.tasks) ?? []);
+const filteredTasks = computed(() => filterKanbanTasks(allTasks.value, query.value));
+const columns = computed(() => (boardData.value?.columns ?? []).map(column => ({
+  ...column,
+  tasks: filteredTasks.value.filter(task => task.status.toLowerCase() === column.name.toLowerCase())
+})));
+const writableStatuses = computed(() => (boardData.value?.columns ?? []).map(column => column.name).filter(name => !["running", "review", "scheduled", "archived"].includes(name.toLowerCase())));
+const selectedBoardInfo = computed(() => boards.value.find(board => board.slug === selectedBoard.value) ?? null);
+
+async function loadBoards(): Promise<void> {
+  const id = ++generation;
+  loading.value = true; error.value = "";
+  try {
+    const result = await props.service.getBoards(false);
+    if (id !== generation) return;
+    boards.value = result.boards ?? [];
+    const target = boards.value.find(board => board.slug === selectedBoard.value)
+      ?? boards.value.find(board => board.slug === result.current)
+      ?? boards.value[0];
+    if (target) {
+      selectedBoard.value = target.slug;
+      await loadBoard(target.slug, id);
+    } else {
+      selectedBoard.value = "";
+      boardData.value = null;
+    }
+  } catch (cause) {
+    if (id === generation) error.value = cause instanceof Error ? cause.message : "Could not load Kanban boards.";
+  } finally { if (id === generation) loading.value = false; }
+}
+async function loadBoard(slug = selectedBoard.value, owner = generation): Promise<void> {
+  if (!slug) return;
+  try {
+    const result = await props.service.getBoard(slug);
+    if (owner === generation && slug === selectedBoard.value) boardData.value = result;
+  } catch (cause) {
+    if (owner === generation) error.value = cause instanceof Error ? cause.message : "Could not load this board.";
+  }
+}
+async function selectBoard(slug: string): Promise<void> {
+  selectedBoard.value = slug;
+  const id = ++generation;
+  loading.value = true; error.value = "";
+  try { await loadBoard(slug, id); }
+  finally { if (id === generation) loading.value = false; }
+}
+async function createBoard(): Promise<void> {
+  const slug = boardSlug.value.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
+  if (!slug) { error.value = "Enter a valid board identifier."; return; }
+  saving.value = true; error.value = "";
+  try {
+    const result = await props.service.createBoard({ slug, name: boardName.value.trim() || undefined, description: boardDescription.value.trim() || undefined });
+    showCreateBoard.value = false; boardSlug.value = ""; boardName.value = ""; boardDescription.value = "";
+    notice.value = result.board?.name ? `Created board: ${result.board.name}` : "Board created.";
+    await loadBoards();
+    if (result.board?.slug) await selectBoard(result.board.slug);
+  } catch (cause) { error.value = cause instanceof Error ? cause.message : "Could not create board."; }
+  finally { saving.value = false; }
+}
+async function renameBoard(): Promise<void> {
+  const current = selectedBoard.value;
+  const name = renameValue.value.trim();
+  if (!current || !name) return;
+  saving.value = true; error.value = "";
+  try {
+    await props.service.updateBoard(current, { name });
+    notice.value = "Board name updated."; renameMode.value = false;
+    await loadBoards();
+  } catch (cause) { error.value = cause instanceof Error ? cause.message : "Could not rename board."; }
+  finally { saving.value = false; }
+}
+async function archiveBoard(): Promise<void> {
+  const current = selectedBoard.value;
+  if (!current || current.toLowerCase() === "default") return;
+  if (!window.confirm(`Archive the board "${selectedBoardInfo.value?.name || current}"? It will no longer appear in the active board list.`)) return;
+  saving.value = true; error.value = "";
+  try {
+    await props.service.archiveBoard(current);
+    notice.value = "Board archived."; selectedBoard.value = ""; boardData.value = null;
+    await loadBoards();
+  } catch (cause) { error.value = cause instanceof Error ? cause.message : "Could not archive board."; }
+  finally { saving.value = false; }
+}
+async function createTask(): Promise<void> {
+  const title = taskTitle.value.trim();
+  if (!selectedBoard.value || !title) { error.value = "Task title is required."; return; }
+  saving.value = true; error.value = "";
+  try {
+    const result = await props.service.createTask(selectedBoard.value, { title, body: taskBody.value.trim() || undefined });
+    if (!result.task?.id) throw new Error("Server did not return the created task.");
+    if (taskTargetStatus.value !== "todo") await props.service.updateTask(result.task.id, selectedBoard.value, { status: taskTargetStatus.value });
+    notice.value = result.warning ? `Task created: ${result.warning}` : "Task created.";
+    taskTitle.value = ""; taskBody.value = ""; taskTargetStatus.value = "todo"; showCreateTask.value = false;
+    await loadBoard(selectedBoard.value);
+  } catch (cause) { error.value = cause instanceof Error ? cause.message : "Could not create task."; }
+  finally { saving.value = false; }
+}
+async function moveTask(task: KanbanTask, targetStatus: string): Promise<void> {
+  if (!selectedBoard.value) return;
+  if (targetStatus === "archived" && !window.confirm(`Archive task "${task.title}"?`)) return;
+  let summary: string | undefined;
+  if (targetStatus === "done") {
+    summary = window.prompt("Completion summary (optional):")?.trim() || undefined;
+  }
+  saving.value = true; error.value = "";
+  try {
+    await props.service.updateTask(task.id, selectedBoard.value, { status: targetStatus, ...(summary ? { summary, result: summary } : {}) });
+    notice.value = `Moved "${task.title}" to ${kanbanTaskStatusLabel(targetStatus)}.`;
+    await loadBoard(selectedBoard.value);
+  } catch (cause) { error.value = cause instanceof Error ? cause.message : "Could not move task."; }
+  finally { saving.value = false; }
+}
+async function deleteTask(): Promise<void> {
+  const task = confirmDeleteTask.value;
+  if (!task || !selectedBoard.value) return;
+  confirmDeleteTask.value = null; saving.value = true; error.value = "";
+  try {
+    await props.service.deleteTask(task.id, selectedBoard.value);
+    notice.value = "Task deleted."; await loadBoard(selectedBoard.value);
+  } catch (cause) { error.value = cause instanceof Error ? cause.message : "Could not delete task."; }
+  finally { saving.value = false; }
+}
+function beginRename(): void {
+  renameValue.value = selectedBoardInfo.value?.name || selectedBoard.value;
+  renameMode.value = true;
+}
+function countFor(board: KanbanBoard): number {
+  return board.total ?? Object.values(board.counts ?? {}).reduce((sum, count) => sum + count, 0);
+}
+watch(() => props.service, () => { boards.value = []; boardData.value = null; selectedBoard.value = ""; void loadBoards(); });
+onMounted(() => void loadBoards());
+onUnmounted(() => { generation++; });
+</script>
+
+<template>
+<section class="kanban-view">
+  <header class="kanban-heading">
+    <div><h2>Kanban</h2><p class="muted">Manage task boards on the connected Hermes gateway.</p></div>
+    <div class="kanban-toolbar">
+      <button class="control" :disabled="loading || saving" @click="loadBoards">Refresh</button>
+      <button class="primary-button" :disabled="saving" @click="showCreateBoard = !showCreateBoard">New board</button>
+    </div>
+  </header>
+  <p v-if="error" class="error" role="alert">{{ error }}</p><p v-if="notice" class="notice" role="status">{{ notice }}</p>
+
+  <form v-if="showCreateBoard" class="panel kanban-form" @submit.prevent="createBoard">
+    <h3>Create board</h3>
+    <label>Board identifier<input v-model="boardSlug" class="field-input" required maxlength="48" placeholder="engineering" /></label>
+    <label>Display name<input v-model="boardName" class="field-input" maxlength="100" placeholder="Engineering" /></label>
+    <label>Description<textarea v-model="boardDescription" class="field-input" rows="2" /></label>
+    <div class="kanban-toolbar"><button class="primary-button" :disabled="saving">Create board</button><button class="control" type="button" @click="showCreateBoard = false">Cancel</button></div>
+  </form>
+
+  <div class="kanban-boardbar">
+    <label class="kanban-board-select">Board
+      <select class="field-input" :value="selectedBoard" :disabled="!boards.length" @change="selectBoard(($event.target as HTMLSelectElement).value)">
+        <option v-for="board in boards" :key="board.slug" :value="board.slug">{{ board.name || board.slug }} · {{ countFor(board) }}</option>
+      </select>
+    </label>
+    <div v-if="selectedBoardInfo" class="kanban-board-actions">
+      <button class="control" :disabled="saving" @click="beginRename">Rename</button>
+      <button v-if="selectedBoard.toLowerCase() !== 'default'" class="control danger" :disabled="saving" @click="archiveBoard">Archive board</button>
+    </div>
+  </div>
+  <form v-if="renameMode" class="panel kanban-inline-form" @submit.prevent="renameBoard">
+    <label>Board name<input v-model="renameValue" class="field-input" required maxlength="100" /></label>
+    <button class="primary-button" :disabled="saving">Save name</button><button class="control" type="button" @click="renameMode = false">Cancel</button>
+  </form>
+
+  <template v-if="selectedBoard">
+    <div class="kanban-taskbar">
+      <input v-model="query" class="field-input kanban-search" type="search" placeholder="Search tasks by title, description, status or ID" />
+      <button class="primary-button" :disabled="saving" @click="showCreateTask = !showCreateTask">New task</button>
+    </div>
+    <form v-if="showCreateTask" class="panel kanban-form" @submit.prevent="createTask">
+      <h3>Create task</h3>
+      <label>Title<input v-model="taskTitle" class="field-input" required maxlength="240" /></label>
+      <label>Description<textarea v-model="taskBody" class="field-input" rows="3" /></label>
+      <label>Initial column<select v-model="taskTargetStatus" class="field-input"><option value="todo">To do</option><option v-for="status in writableStatuses" :key="status" :value="status">{{ kanbanTaskStatusLabel(status) }}</option></select></label>
+      <div class="kanban-toolbar"><button class="primary-button" :disabled="saving">Create task</button><button class="control" type="button" @click="showCreateTask = false">Cancel</button></div>
+    </form>
+    <p v-if="loading" class="muted">Loading board…</p>
+    <div v-else-if="!columns.length" class="panel muted">This board has no columns yet.</div>
+    <div v-else class="kanban-columns">
+      <section v-for="column in columns" :key="column.name" class="kanban-column">
+        <header><h3>{{ kanbanTaskStatusLabel(column.name) }}</h3><span class="kanban-count">{{ column.tasks.length }}</span></header>
+        <p v-if="!column.tasks.length" class="kanban-empty">No tasks</p>
+        <article v-for="task in column.tasks" :key="task.id" class="kanban-task panel">
+          <div class="kanban-task-title"><strong>{{ task.title }}</strong><span v-if="task.priority != null" class="muted">P{{ task.priority }}</span></div>
+          <p v-if="task.body" class="muted kanban-task-body">{{ task.body }}</p>
+          <div class="kanban-meta"><span v-if="task.assignee">Assigned: {{ task.assignee }}</span><span v-if="task.tenant">Tenant: {{ task.tenant }}</span><span v-if="task.commentCount">Comments: {{ task.commentCount }}</span></div>
+          <div class="kanban-task-id">#{{ task.id }}</div>
+          <div class="kanban-task-actions">
+            <button v-for="action in kanbanActionsForStatus(task.status)" :key="action.targetStatus" class="control compact" :disabled="saving" @click="moveTask(task, action.targetStatus)">{{ action.targetStatus === 'archived' ? 'Archive' : '→ ' + kanbanTaskStatusLabel(action.targetStatus) }}</button>
+            <button class="control compact danger" :disabled="saving" @click="confirmDeleteTask = task">Delete</button>
+          </div>
+        </article>
+      </section>
+    </div>
+  </template>
+  <div v-else-if="!loading" class="panel muted">No active boards are available. Create a board to get started.</div>
+  <div v-if="confirmDeleteTask" class="kanban-confirm panel" role="alertdialog" aria-label="Confirm task deletion">
+    <p>Delete task “{{ confirmDeleteTask.title }}”? This cannot be undone.</p>
+    <div class="kanban-toolbar"><button class="primary-button danger-button" :disabled="saving" @click="deleteTask">Delete task</button><button class="control" @click="confirmDeleteTask = null">Cancel</button></div>
+  </div>
+</section>
+</template>
+
+<style scoped>
+.kanban-view{display:grid;gap:16px;min-width:0}.kanban-heading,.kanban-toolbar,.kanban-boardbar,.kanban-taskbar,.kanban-board-actions,.kanban-task-title,.kanban-task-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.kanban-heading,.kanban-boardbar,.kanban-taskbar{justify-content:space-between}.kanban-heading h2{margin:0}.kanban-heading p{margin:5px 0 0}.kanban-form,.kanban-inline-form{display:grid;gap:12px;max-width:620px}.kanban-form h3{margin:0}.kanban-form label,.kanban-inline-form label,.kanban-board-select{display:grid;gap:6px;min-width:0}.kanban-form .field-input,.kanban-inline-form .field-input,.kanban-board-select .field-input,.kanban-search{width:100%;min-width:0}.kanban-boardbar{padding:12px 0;border-block:1px solid var(--md-sys-color-outline-variant)}.kanban-board-select{min-width:min(320px,100%);flex:1}.kanban-search{max-width:480px;flex:1}.kanban-columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px;align-items:start}.kanban-column{min-width:0;border:1px solid var(--md-sys-color-outline-variant);border-radius:16px;padding:12px;background:var(--md-sys-color-surface-container-low)}.kanban-column>header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.kanban-column h3{margin:0;font-size:1rem}.kanban-count{border-radius:999px;padding:2px 9px;background:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container);font-size:.8rem}.kanban-empty{color:var(--md-sys-color-on-surface-variant);font-size:.88rem}.kanban-task{padding:12px;margin:0 0 10px;display:grid;gap:8px;background:var(--md-sys-color-surface-container)}.kanban-task-title{justify-content:space-between;align-items:flex-start}.kanban-task-title strong{overflow-wrap:anywhere}.kanban-task-body{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:100px;overflow:auto}.kanban-meta{display:flex;gap:8px;flex-wrap:wrap;color:var(--md-sys-color-on-surface-variant);font-size:.78rem}.kanban-task-id{font: .72rem ui-monospace,monospace;color:var(--md-sys-color-on-surface-variant);overflow-wrap:anywhere}.kanban-task-actions{padding-top:6px;border-top:1px solid var(--md-sys-color-outline-variant)}.compact{font-size:.76rem;padding:5px 9px}.danger{color:var(--md-sys-color-error)}.danger-button{background:var(--md-sys-color-error)!important;color:var(--md-sys-color-on-error)!important}.kanban-confirm{position:sticky;bottom:12px;z-index:2;box-shadow:0 6px 24px #0002}.kanban-inline-form{grid-template-columns:minmax(0,1fr) auto auto;align-items:end}.kanban-inline-form label{grid-column:1/-1}@media(max-width:640px){.kanban-inline-form{grid-template-columns:1fr 1fr}.kanban-inline-form label{grid-column:1/-1}.kanban-heading{align-items:flex-start}.kanban-taskbar{align-items:stretch}.kanban-taskbar>*{width:100%;max-width:none}}
+</style>
