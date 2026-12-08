@@ -18,13 +18,6 @@ export interface MessagingCatalogPlatform {
 export interface MessagingPlatformsResponse {
   env_path: string; gateway_start_command: string; platforms: MessagingPlatform[]; available?: MessagingCatalogPlatform[];
 }
-export interface MessagingPlatformUpdate {
-  enabled?: boolean; env?: Record<string, string>; clear_env?: string[]; profile?: string;
-}
-export interface MessagingLiveApply { applied?: boolean; state?: string | null; detail?: string | null; }
-export interface MessagingPlatformUpdateResponse {
-  ok?: boolean; platform?: string | null; hot_served?: boolean; live?: MessagingLiveApply | null;
-}
 export interface MessagingPlatformTestResult { ok: boolean; state: string; message: string; }
 export interface MessagingCatalogInstallResponse {
   ok: boolean; plugin_name?: string | null; platforms?: string[]; warnings?: string[];
