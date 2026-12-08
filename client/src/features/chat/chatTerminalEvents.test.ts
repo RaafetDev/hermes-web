@@ -46,6 +46,11 @@ describe("chat terminal gateway outcomes", () => {
     });
   });
 
+  it("uses the gateway event sequence when a completion id is absent", () => {
+    expect(replyFailureFromPayload({ status: "error", error: "failed" }, "", null, 91)?.id)
+      .toBe("reply-failure-seq-91");
+  });
+
   it("redacts credentials, private keys, bearer values and URLs", () => {
     const raw = [
       "Provider failed with HTTP 429",
