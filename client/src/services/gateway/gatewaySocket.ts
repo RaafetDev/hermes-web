@@ -3,6 +3,7 @@ import { parseGatewayEvent, type ParsedGatewayEvent } from "./eventParser.js";
 import { classifyGatewayFrame, createJsonRpcRequest, type IncomingGatewayFrame, type JsonRpcError } from "./jsonRpc";
 import { ServerEndpoint } from "../network/serverEndpoint";
 import { decorateGatewayProfileParams } from "@hermes-web/shared/gateway/profileScope";
+import { GatewayReplayTracker, type SessionEventsSinceResult } from "./replayTracker";
 
 export type GatewayConnectionStatus = "disconnected" | "connecting" | "open" | "ready" | "closed" | "error";
 export type WebSocketFactory = (url: string) => WebSocket;
@@ -43,9 +44,9 @@ export class GatewayRpcError extends Error {
 /**
  * Direct browser WebSocket transport for the upstream /api/ws JSON-RPC gateway.
  *
- * This first transport deliberately does not auto-reconnect: gated sessions need
- * a fresh server-minted ticket before each handshake, and replay semantics must
- * be implemented before reconnect can safely be enabled.
+ * This transport deliberately leaves reconnect policy to the owning app: gated
+ * sessions need a fresh server-minted ticket for each handshake. Sequence replay
+ * is handled here whenever the owner reconnects this socket.
  */
 export class HermesGatewaySocket {
   static readonly REQUEST_TIMEOUT_MS = 120_000;
@@ -58,6 +59,7 @@ export class HermesGatewaySocket {
   private guiCreateSourceRequired = false;
   private activeProfile: string | null = null;
   private readonly socketFactory: WebSocketFactory;
+  private readonly replayTracker: GatewayReplayTracker<ParsedGatewayEvent>;
 
   status: GatewayConnectionStatus = "disconnected";
   capabilities: GatewayCapabilities = { ...EMPTY_GATEWAY_CAPABILITIES };
@@ -67,6 +69,28 @@ export class HermesGatewaySocket {
 
   constructor(socketFactory: WebSocketFactory = (url) => new WebSocket(url)) {
     this.socketFactory = socketFactory;
+    this.replayTracker = new GatewayReplayTracker<ParsedGatewayEvent>(
+      (params) => this.sendRpc<SessionEventsSinceResult>(
+        mobileGatewayMethods.SESSION_EVENTS_SINCE,
+        params,
+        10_000
+      ),
+      (raw) => parseGatewayEvent(raw) ?? {
+        type: "unknown",
+        sessionId: null,
+        seq: null,
+        payload: null,
+        raw
+      },
+      (event) => this.onEvent?.(event),
+      (sessionId) => ({
+        type: "transcript.resync_required",
+        sessionId,
+        seq: null,
+        payload: null,
+        raw: { type: "transcript.resync_required", session_id: sessionId }
+      })
+    );
   }
 
   connect(
@@ -187,6 +211,7 @@ export class HermesGatewaySocket {
   }
 
   disconnect(): void {
+    this.replayTracker.clear();
     const socket = this.socket;
     if (!socket) {
       this.setStatus("disconnected");
@@ -261,7 +286,18 @@ export class HermesGatewaySocket {
 
     if (frame.kind === "notification" && frame.method === "event") {
       const parsedEvent = parseGatewayEvent(frame.params);
-      if (parsedEvent) this.onEvent?.(parsedEvent);
+      if (parsedEvent) {
+        if (parsedEvent.type === "gateway.ready") {
+          // Android reads replay_epoch from gateway.ready before replaying any missed events.
+          this.replayTracker.updateEpoch(parsedEvent.epoch);
+          this.onEvent?.(parsedEvent);
+          void this.replayTracker.triggerReplay();
+        } else if (parsedEvent.sessionId && parsedEvent.seq !== null) {
+          this.replayTracker.acceptLiveEvent(parsedEvent.sessionId, parsedEvent.seq, parsedEvent);
+        } else {
+          this.onEvent?.(parsedEvent);
+        }
+      }
     }
 
     this.onFrame?.(frame);
