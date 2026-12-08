@@ -23,7 +23,8 @@ export class HermesMessagingService {
   getPlatforms(): Promise<MessagingPlatformsResponse> {
     const query = new URLSearchParams();
     if (this.options.profile) query.set("profile", this.options.profile);
-    return this.client.request(`api/messaging/platforms${query.size ? `?${query.toString()}` : ""}`);
+    const suffix = query.toString();
+    return this.client.request(`api/messaging/platforms${suffix ? `?${suffix}` : ""}`);
   }
   configurePlatform(id: string, update: MessagingPlatformUpdate): Promise<MessagingPlatformUpdateResponse> {
     return this.client.request(`api/messaging/platforms/${pathId(id)}`, {
