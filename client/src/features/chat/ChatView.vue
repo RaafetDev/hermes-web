@@ -2184,6 +2184,18 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
   if (!runtimeSessionId.value || event.sessionId !== runtimeSessionId.value) return;
 
   switch (event.type) {
+    case "transcript.resync_required":
+      tokenBuffer.flushPending();
+      reasoningBuffer.flushPending();
+      streamGate.resetSession(event.sessionId ?? runtimeSessionId.value);
+      streamingText.value = "";
+      reasoningText.value = "";
+      thinkingText.value = "";
+      tokenBuffer.clear();
+      reasoningBuffer.clear();
+      void refreshTranscript(true);
+      break;
+
     case "approval.request":
       surfaceApprovalEvent(event);
       break;
