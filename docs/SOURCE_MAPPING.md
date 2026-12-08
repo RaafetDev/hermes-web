@@ -251,9 +251,9 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 
 | Web target | Android source | Ported behavior | Verification |
 |---|---|---|---|
-| `client/src/services/mcp/mcpService.ts` | `data/remote/HermesApiService.kt` MCP methods | GET server list/catalog; PUT enabled; POST test/add/catalog install; DELETE server | `mcpService.test.ts` verifies route, method, JSON bodies and profile query scope |
-| `shared/src/types/mcp.ts` | `data/model/McpServer.kt` | Installed server, tool test, add request, catalog entry/env and install request DTOs | TypeScript typecheck |
-| `client/src/features/mcp/McpServersView.vue` | `McpServersScreen.kt`, `McpServersViewModel.kt`, AddServerSection/CatalogSection/ServerCard | HTTP/STDIO add, auth mode, installed filtering, plugin-owned restrictions, test/test-all, delete confirmation, catalog search and env-backed install | CI typecheck/build/tests; runtime WS status, OAuth and raw-config env edit remain pending |
+| `client/src/services/mcp/mcpService.ts` | `data/remote/HermesApiService.kt` MCP methods | GET server list/catalog/config; PUT enabled and complete saved MCP map for env edits; POST test/add/catalog install/OAuth start; GET OAuth flow; DELETE server/OAuth flow | `mcpService.test.ts` verifies route, method, JSON bodies, profile query and preservation of saved server fields |
+| `shared/src/types/mcp.ts` | `data/model/McpServer.kt`, OAuth flow/cancel DTOs | Installed server, tool test, add request, catalog entry/env, install and OAuth flow DTOs | TypeScript typecheck |
+| `client/src/features/mcp/McpServersView.vue`, `client/src/features/mcp/mcpImport.ts` | `McpServersScreen.kt`, `McpServersViewModel.kt`, AddServerSection/CatalogSection/ServerCard/McpDialogs, `McpJsonParser.kt`, `McpImportSummary.kt` | HTTP/STDIO add, installed filtering, test/test-all, delete, catalog, batch JSON import, environment add/remove via saved-config preservation, OAuth start/poll/cancel | Parser/service contract tests and CI; advanced OAuth session ownership/cleanup recovery, runtime WS status and exact Android visual parity remain pending |
 
 
 ## Toolset management

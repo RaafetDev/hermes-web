@@ -161,3 +161,12 @@ This document records capabilities declared or used by the upstream Android appl
 
 
 | `SpeechInputHelper.kt`, `ChatMediaLaunchers.kt` speech recognizer launcher | OS speech recognizer prompt, final transcript collection and chat draft insertion | `client/src/features/chat/speechInput.ts`, `client/src/features/chat/ChatView.vue` | PARTIAL; browser Web Speech API adapter, locale selection, final result insertion and explicit unsupported/permission/network errors are ported; platform-independent browser support remains pending |
+
+
+## MCP JSON import, environment editing and OAuth
+
+| Android source | Source behavior | Web implementation | Port status |
+|---|---|---|---|
+| `ui/mcp/McpJsonParser.kt`, `McpImportSummary.kt` | Parse `mcpServers`/`mcp_servers`, name-to-server maps and single-server JSON; infer names, map args/env and Authorization headers; summarize independent batch results | `client/src/features/mcp/mcpImport.ts`, `mcpImport.test.ts`, `McpServersView.vue` | PORTED; parser tests cover wrappers, single entries, inferred names, auth header, invalid input and partial-result summary |
+| `ui/mcp/McpServersViewModel.kt` environment mutation, `data/model/McpServer.kt` `replaceMcpEnvValue`, `HermesApiService.kt` saved config and MCP replacement | Read saved config, modify only selected server env map, preserve all other fields, reject profile/scope change before replacement | `client/src/services/mcp/mcpService.ts` `updateServerEnv`, `McpServersView.vue` | PORTED with serialized read-modify-write and active profile; full Android DataScope generation fencing still pending |
+| `ui/mcp/McpServersViewModel.kt` OAuth lifecycle, `ui/mcp/components/McpDialogs.kt`, `HermesApiService.kt` OAuth routes | Start auth, open authorization URL, poll flow every two seconds, terminate on approved/completed/error/cancelled/expired, cancel on dismissal | `mcpService.ts`, `McpServersView.vue` | PARTIAL; start/status/cancel and UI polling are ported; Android session generation ownership, prior-flow cleanup chain and retryable failed cleanup are not yet equivalent |
