@@ -2440,6 +2440,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       currentTurnNoticeTexts.clear();
       liveRows.value = liveRows.value.filter(row => row.status !== "Failed partial");
       replyFailure.value = null;
+      replyFailureProjection.value = null;
       // Upstream seals a non-empty orphan segment before a new turn starts.
       if (streamingText.value || reasoningText.value) sealCurrentSegment();
       currentTurnLiveRowStart = liveRows.value.length;
@@ -2573,7 +2574,11 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
           payload: event.payload
         }, runtimeSessionId.value);
       }
-      const failure = replyFailureFromPayload(event.payload, fullText, event.completionId);
+      const failureCandidate = replyFailureFromPayload(event.payload, fullText, event.completionId, event.seq);
+      const existingFailureProjection = replyFailureProjection.value;
+      const failure = failureCandidate
+        ? { ...failureCandidate, id: existingFailureProjection?.failureId ?? failureCandidate.id }
+        : null;
       const currentTurnRows = liveRows.value.slice(currentTurnLiveRowStart);
       const sealedPrefix = currentTurnRows
         .filter((row) => row.role === "assistant")
@@ -2591,11 +2596,19 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
         const visiblePartial = sealedPrefix && partialText.startsWith(sealedPrefix)
           ? partialText.slice(sealedPrefix.length)
           : partialText;
-        if (visiblePartial.trim() || currentReasoning.trim()) {
-          addAssistantSegment(visiblePartial, currentReasoning);
-          const partialRow = liveRows.value.at(-1);
-          if (partialRow?.role === "assistant") partialRow.status = "Failed partial";
+        const hasPartial = visiblePartial.trim().length > 0 || currentReasoning.trim().length > 0;
+        const projectionMessageId = existingFailureProjection?.messageId ??
+          (hasPartial ? "reply-failure-message-" + failure.id : null);
+        if (hasPartial && projectionMessageId) {
+          upsertFailedPartial(projectionMessageId, visiblePartial, currentReasoning);
+        } else if (projectionMessageId) {
+          liveRows.value = liveRows.value.filter((row) => row.id !== projectionMessageId);
         }
+        replyFailureProjection.value = {
+          messageId: projectionMessageId,
+          failureId: failure.id,
+          completionId: event.completionId ?? existingFailureProjection?.completionId ?? null
+        };
         replyFailure.value = failure;
         if (event.turnId) streamGate.markTurnCompleted(runtimeSessionId.value, event.turnId);
         streamingText.value = "";
@@ -2658,6 +2671,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       serverRunning.value = false;
       stopRequested.value = false;
       replyFailure.value = null;
+      replyFailureProjection.value = null;
       notice.value = "Response completed. Refreshing the server transcript…";
       void refreshTranscript(true);
       void drainPendingQueue();
