@@ -64,6 +64,7 @@ import AccountConnectorsView from "./features/integrations/AccountConnectorsView
 import { AccountConnectorsService } from "./services/connectors/accountConnectorsService";
 import VaultView from "./features/vault/VaultView.vue";
 import { HermesVaultService } from "./services/vault/vaultService";
+import { HermesAudioService } from "./services/audio/audioService";
 
 const storedTheme = localStorage.getItem("hermes-theme");
 const storedMode = localStorage.getItem("hermes-mode");
@@ -115,6 +116,7 @@ const kanbanService = shallowRef<HermesKanbanService | null>(null);
 const messagingService = shallowRef<HermesMessagingService | null>(null);
 const accountConnectorsService = shallowRef<AccountConnectorsService | null>(null);
 const vaultService = shallowRef<HermesVaultService | null>(null);
+const audioService = shallowRef<HermesAudioService | null>(null);
 const pairingRefreshKey = ref(0);
 const activeView = ref<"overview" | "sessions" | "chat" | "localModels" | "memory" | "skills" | "models" | "cron" | "webhooks" | "profiles" | "analytics" | "achievements" | "logs" | "pairing" | "keys" | "billing" | "providers" | "system" | "mcp" | "toolsets" | "plugins" | "files" | "kanban" | "messaging" | "accountConnectors" | "vault">("overview");
 const gatewayStatus = ref<GatewayConnectionStatus>("disconnected");
@@ -192,6 +194,7 @@ watch(serverUrl, () => {
   messagingService.value = null;
   accountConnectorsService.value = null;
   vaultService.value = null;
+  audioService.value = null;
   activeProfileId.value = "default";
   localStorage.setItem("hermes-active-profile", "default");
   activeView.value = "overview";
@@ -229,6 +232,7 @@ async function probeServer(): Promise<void> {
   messagingService.value = null;
   accountConnectorsService.value = null;
   vaultService.value = null;
+  audioService.value = null;
   activeView.value = "overview";
   authMessage.value = "";
   authError.value = "";
@@ -331,6 +335,7 @@ function createAuthenticatedServices(endpoint: ServerEndpoint, credential: Authe
   messagingService.value = new HermesMessagingService({ endpoint, authentication, profile: activeProfileId.value });
   accountConnectorsService.value = new AccountConnectorsService({ gateway: () => gatewaySocket, profile: activeProfileId.value });
   vaultService.value = new HermesVaultService(() => gatewaySocket);
+  audioService.value = new HermesAudioService({ endpoint, authentication, profile: activeProfileId.value });
 }
 
 async function switchActiveProfile(name: string): Promise<void> {
@@ -511,7 +516,7 @@ onUnmounted(() => {
         <section v-else-if="activeView === 'mcp' && !mcpService" class="panel"><h2>Connect to Hermes first</h2><p class="muted">Authenticate with a dashboard to manage MCP servers.</p></section>
         <SystemView v-else-if="activeView === 'system' && systemService" :service="systemService" />
         <section v-else-if="activeView === 'system' && !systemService" class="panel"><h2>Connect to Hermes first</h2><p class="muted">Authenticate with a dashboard to inspect host and gateway operations.</p></section>
-        <ChatView v-else-if="activeView === 'chat' && sessionService && gatewaySocket" :service="sessionService" :gateway="gatewaySocket" :scope="outboxScope" />
+        <ChatView v-else-if="activeView === 'chat' && sessionService && gatewaySocket" :service="sessionService" :gateway="gatewaySocket" :scope="outboxScope" :audio-service="audioService" />
         <LocalModelsView v-else-if="activeView === 'localModels' && localModelsService" :service="localModelsService" />
         <MemoryView v-else-if="activeView === 'memory' && memoryService" :service="memoryService" />
         <SkillsView v-else-if="activeView === 'skills' && skillsService" :service="skillsService" />
