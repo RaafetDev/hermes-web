@@ -1042,7 +1042,11 @@ async function performModelSwitch(spec: string, confirmExpensive = false): Promi
 async function chooseChatModel(model: string): Promise<void> {
   const provider = modelPickerProvider.value;
   if (!provider || !model) return;
-  await performModelSwitch(model + " --provider " + provider + " --session");
+  try {
+    await performModelSwitch(model + " --provider " + provider + " --session");
+  } catch (cause) {
+    modelPickerError.value = cause instanceof Error ? cause.message : "Model switch failed.";
+  }
 }
 
 async function confirmExpensiveModelSwitch(): Promise<void> {
