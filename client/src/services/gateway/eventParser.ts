@@ -30,6 +30,7 @@ export interface ParsedGatewayEvent {
   taskId?: string | null;
   requestId?: string | null;
   serverRequestId?: string | null;
+  serverRequestMethod?: string | null;
   backend?: string | null;
   displayName?: string | null;
   origin?: string | null;
@@ -187,6 +188,16 @@ export function parseGatewayEvent(params: unknown): ParsedGatewayEvent | null {
       event.runtimeSessionId = runtimeId ? runtimeId : null;
       event.storedSessionId = storedId ? storedId : null;
       event.reason = reason ? reason : null;
+      return event;
+    }
+
+    case "server.request.cancelled": {
+      event.serverRequestId = nonEmptyString(payload?.id) ??
+        nonEmptyString(payload?.server_request_id) ??
+        nonEmptyString(payload?.request_id) ??
+        nonEmptyString(params.id);
+      event.requestId = nonEmptyString(payload?.request_id);
+      event.serverRequestMethod = stringValue(payload?.method) ?? stringValue(params.method);
       return event;
     }
 
