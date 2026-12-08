@@ -326,3 +326,12 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `client/src/services/projects/projectsService.ts` | `ProjectsRepository.kt`, `ProjectsListParams.kt`, `ProjectsMutationParams.kt` | `projects.list`, `projects.discover_repos`, create/update/archive/delete, add/remove folder and set-primary RPCs | `projectsService.test.ts` asserts method names and exact params; active profile is attached by gateway profile decorator |
 | `shared/src/types/projects.ts` | `ProjectModels.kt` | Project/folder/archive/color and discovered repository DTOs | TypeScript typecheck |
 | `client/src/features/projects/ProjectsView.vue` | `ProjectsScreen.kt`, `ProjectsViewModel.kt` | Active/archived filters, search, create/edit, color selection, folder association and primary folder, archive/restore/delete, repository suggestions | CI typecheck/build/tests; remote folder picker and change-event refresh remain pending |
+
+
+## Hosted rooms
+
+| Web target | Android source | Ported behavior | Verification |
+|---|---|---|---|
+| `client/src/services/hostedRooms/hostedRoomsService.ts` | `HostedRoomsSource.kt`, `contract/HostedRooms.kt` | `groups.capabilities`, `groups.list`, `groups.state`, `groups.log`; protocol-v2 required methods/features and explicit profile parameter | `hostedRoomsService.test.ts` asserts capability contract and exact RPC payloads |
+| `shared/src/types/hostedRooms.ts` | `HostedRoomModels.kt` | Hosted-room capabilities, roster, snapshot, driver, events and log page DTOs | TypeScript typecheck |
+| `client/src/features/hostedRooms/HostedRoomsView.vue` | `HostedRoomsScreen.kt`, `HostedRoomsViewModel.kt` | Read-only room list/detail, member roster, driver state, context summary and event log | CI typecheck/build/tests; adaptive polling and mutation flows remain pending |
