@@ -25,6 +25,7 @@ import { StreamingBuffer } from "./streamingBuffer";
 import { applyToolOutputRisk } from "./toolRisk";
 import { CONTINUING_NOTICE, isGatewayInterruptSentinel, isTitleGenerationFailure, replyFailureFromPayload, REPETITION_LOOP_INTERRUPTED } from "./chatTerminalEvents";
 import { createInitialChatAuxiliaryState, reduceChatAuxiliaryEvent } from "./chatEventReducer";
+import { createBrowserChatLocalProjectionStore, type ChatLocalProjection } from "./chatProjectionStore";
 import { classifySlashCommand, parseReasoningSlashArgs } from "./slashCommands";
 import {
   ChatSendStore,
@@ -127,6 +128,7 @@ let modelPickerRequestGeneration = 0;
 const error = ref("");
 const notice = ref("");
 const replyFailure = ref<{ id: string; details: string } | null>(null);
+const replyFailureProjection = ref<{ messageId: string | null; failureId: string; completionId: string | null } | null>(null);
 const gatewayCompressing = ref(false);
 const gatewayCompressionStatus = ref("");
 const streamingText = ref("");
@@ -155,20 +157,27 @@ let liveRowCounter = 0;
 let currentTurnLiveRowStart = 0;
 const currentTurnNoticeTexts = new Set<string>();
 let transcriptRequestGeneration = 0;
+let projectionLoadGeneration = 0;
 let sendStore: ChatSendStore = createBrowserChatSendStore();
 const attachmentStore = createBrowserPendingAttachmentStore();
+const localProjectionStore = createBrowserChatLocalProjectionStore();
 const outboxDurable = typeof indexedDB !== "undefined";
 let outboxInitPromise: Promise<boolean> | null = null;
 let previousGatewayEventHandler: ((event: ParsedGatewayEvent) => void) | undefined;
 
 watch(() => runtimeSessionId.value, () => {
+  projectionLoadGeneration += 1;
   auxiliary.value = createInitialChatAuxiliaryState();
   messageReactions.value = {};
   replyFailure.value = null;
+  replyFailureProjection.value = null;
   gatewayCompressing.value = false;
   gatewayCompressionStatus.value = "";
   currentTurnNoticeTexts.clear();
   currentTurnLiveRowStart = 0;
+  liveRows.value = [];
+  const sessionId = runtimeSessionId.value;
+  if (sessionId) void restoreLocalProjections(sessionId);
 });
 
 const gatewayEventListener = (event: ParsedGatewayEvent) => {
@@ -757,8 +766,17 @@ function addAssistantSegment(content: string, reasoning = ""): void {
     id: nextLiveId(),
     role: "assistant",
     content,
-    reasoning
+    reasoning,
+    createdAt: Date.now()
   });
+}
+
+function upsertFailedPartial(id: string, content: string, reasoning: string): void {
+  const existing = liveRows.value.findIndex((row) => row.id === id);
+  const createdAt = existing >= 0 ? liveRows.value[existing]?.createdAt ?? Date.now() : Date.now();
+  const row = { id, role: "assistant" as const, content, reasoning, status: "Failed partial", createdAt };
+  if (existing >= 0) liveRows.value[existing] = row;
+  else liveRows.value.push(row);
 }
 
 function sealCurrentSegment(fallbackText = ""): void {
@@ -782,7 +800,7 @@ function clearLiveTurn(preserveTerminalRows = false): void {
   reasoningText.value = "";
   thinkingText.value = "";
   liveRows.value = preserveTerminalRows
-    ? liveRows.value.filter(row => row.role === "system" || row.status === "Interrupted partial")
+    ? liveRows.value.filter(row => row.role === "system" || row.status === "Interrupted partial" || row.status === "Failed partial")
     : [];
   streamGate.reset();
 }
@@ -2231,11 +2249,65 @@ async function dismissVaultCode(): Promise<void> {
   await respondToVaultPrompt(prompt, mobileGatewayMethods.VAULT_CODE_RESPOND, "code", "", "");
 }
 
-function appendGatewayNotice(text: string | null | undefined): void {
+function projectionPluginSummary(card: NonNullable<ChatLocalProjection["pluginCard"]>): string {
+  return [card.directiveName, ...Object.entries(card.directiveAttrs).map(([key, value]) => key + "=" + value)]
+    .filter(Boolean).join(" · ");
+}
+
+async function restoreLocalProjections(sessionId: string): Promise<void> {
+  const generation = ++projectionLoadGeneration;
+  try {
+    const rows = await localProjectionStore.load(sessionId);
+    if (generation !== projectionLoadGeneration || runtimeSessionId.value !== sessionId) return;
+    for (const row of rows) {
+      if (liveRows.value.some((live) => live.id === row.id)) continue;
+      liveRows.value.push({
+        id: row.id,
+        role: "system",
+        content: row.content,
+        status: row.status,
+        createdAt: row.createdAt,
+        ...(row.pluginCard ? {
+          pluginCard: row.pluginCard,
+          pluginCardSummary: projectionPluginSummary(row.pluginCard)
+        } : {})
+      });
+    }
+  } catch {
+    if (generation === projectionLoadGeneration && runtimeSessionId.value === sessionId) {
+      notice.value = "Local chat notices could not be restored from this browser.";
+    }
+  }
+}
+
+function persistLocalProjection(row: ChatLocalProjection): void {
+  void localProjectionStore.upsert(row).catch(() => {
+    notice.value = "A local chat notice could not be saved in this browser.";
+  });
+}
+
+function appendGatewayNotice(
+  text: string | null | undefined,
+  persist = true,
+  eventSeq?: number | null
+): void {
   const normalized = text?.trim();
   if (!normalized || currentTurnNoticeTexts.has(normalized)) return;
   currentTurnNoticeTexts.add(normalized);
-  liveRows.value.push({ id: nextLiveId(), role: "system", content: normalized, status: "Gateway notice", createdAt: Date.now() });
+  const sessionId = runtimeSessionId.value;
+  const id = persist && sessionId && typeof eventSeq === "number"
+    ? "gateway-notice-" + eventSeq
+    : nextLiveId();
+  const createdAt = Date.now();
+  const existing = liveRows.value.findIndex((row) => row.id === id);
+  const row = { id, role: "system" as const, content: normalized, status: "Gateway notice", createdAt };
+  if (existing >= 0) liveRows.value[existing] = row;
+  else liveRows.value.push(row);
+  if (persist && sessionId) {
+    persistLocalProjection({
+      id, sessionId, kind: "gateway_notice", content: normalized, status: "Gateway notice", createdAt
+    });
+  }
 }
 
 function handleGatewayEvent(event: ParsedGatewayEvent): void {
