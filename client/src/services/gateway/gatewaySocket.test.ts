@@ -123,6 +123,63 @@ describe("HermesGatewaySocket", () => {
     expect(fake.sent).toHaveLength(0);
   });
 
+  it("dispatches server-to-client requests to the owning chat handler", async () => {
+    let fake!: FakeWebSocket;
+    const client = new HermesGatewaySocket((url) => { fake = new FakeWebSocket(url); return fake as unknown as WebSocket; });
+    const opening = client.connect(ServerEndpoint.parse("https://dashboard.test/"), "ticket", "ticket-value");
+    fake.open();
+    await opening;
+    const handler = vi.fn();
+    const frameHandler = vi.fn();
+    client.onServerRequest = handler;
+    client.onFrame = frameHandler;
+
+    fake.receive({ jsonrpc: "2.0", id: "approval-rpc-1", method: "approval", params: { session_id: "runtime-1" } });
+
+    expect(handler).toHaveBeenCalledWith({
+      kind: "server-request", id: "approval-rpc-1", method: "approval", params: { session_id: "runtime-1" }
+    });
+    expect(frameHandler).toHaveBeenCalledWith(expect.objectContaining({ kind: "server-request", id: "approval-rpc-1" }));
+    expect(fake.sent).toHaveLength(0);
+  });
+
+  it("returns a JSON-RPC internal error if a server-request handler throws", async () => {
+    let fake!: FakeWebSocket;
+    const client = new HermesGatewaySocket((url) => { fake = new FakeWebSocket(url); return fake as unknown as WebSocket; });
+    const opening = client.connect(ServerEndpoint.parse("https://dashboard.test/"), "ticket", "ticket-value");
+    fake.open();
+    await opening;
+    client.onServerRequest = () => { throw new Error("handler failed"); };
+
+    fake.receive({ jsonrpc: "2.0", id: "request-2", method: "approval", params: {} });
+
+    expect(JSON.parse(fake.sent[0]!)).toMatchObject({
+      jsonrpc: "2.0", id: "request-2", error: { code: -32603, message: "handler failed" }
+    });
+  });
+
+  it("routes direct server.request.cancelled notifications through the event listener", async () => {
+    let fake!: FakeWebSocket;
+    const client = new HermesGatewaySocket((url) => { fake = new FakeWebSocket(url); return fake as unknown as WebSocket; });
+    const opening = client.connect(ServerEndpoint.parse("https://dashboard.test/"), "ticket", "ticket-value");
+    fake.open();
+    await opening;
+    const onEvent = vi.fn();
+    client.onEvent = onEvent;
+
+    fake.receive({
+      jsonrpc: "2.0", method: "server.request.cancelled",
+      params: { id: "approval-rpc-3", method: "approval", session_id: "runtime-1" }
+    });
+
+    expect(onEvent).toHaveBeenCalledWith(expect.objectContaining({
+      type: "server.request.cancelled",
+      serverRequestId: "approval-rpc-3",
+      serverRequestMethod: "approval",
+      sessionId: "runtime-1"
+    }));
+  });
+
   it("rejects pending calls when the socket closes", async () => {
     let fake!: FakeWebSocket;
     const client = new HermesGatewaySocket((url) => { fake = new FakeWebSocket(url); return fake as unknown as WebSocket; });
