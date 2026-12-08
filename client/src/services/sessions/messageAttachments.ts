@@ -97,7 +97,7 @@ export function extractUserImagePaths(content: string): string[] {
   return paths;
 }
 
-/** Hides only complete @image directive lines and a validated persisted image suffix. */
+/** Producer-generated context wrappers and attachment reference markers from the Android transcript contract. */
 const OUT_OF_BAND_START = /^\[OUT-OF-BAND USER MESSAGE[^\n\]]*\]\s*/i;
 const OUT_OF_BAND_END = /\s*\[\/OUT-OF-BAND USER MESSAGE\]/i;
 const ATTACHED_CONTEXT_MARKER = /(?:^|\n)--- Attached Context ---\s*\n/;
