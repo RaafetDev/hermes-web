@@ -149,7 +149,6 @@ export async function switchSessionModel(
   return result;
 }
 
-/** Dispatch a context-aware side question without submitting it to the session transcript. */
 /** Run context compression against the active runtime session (Android timeout: 5 minutes). */
 export async function compressSessionContext(
   gateway: GatewayRpcSender,
@@ -166,6 +165,7 @@ export async function compressSessionContext(
   return result;
 }
 
+/** Dispatch a context-aware side question without submitting it to the session transcript. */
 export interface SideQuestionResult {
   task_id?: string | null;
 }
