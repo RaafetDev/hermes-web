@@ -2586,13 +2586,10 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
         : null;
       const currentTurnRows = liveRows.value.slice(currentTurnLiveRowStart);
       const sealedPrefix = currentTurnRows
-        .filter((row) => row.role === "assistant")
+        .filter((row) => row.role === "assistant" && row.status !== "Failed partial")
         .map((row) => row.content)
         .join("");
-      const currentAssistant = currentTurnRows.filter((row) => row.role === "assistant").at(-1);
-      const currentReasoning = event.reasoning?.trim()
-        ? event.reasoning
-        : reasoningText.value || currentAssistant?.reasoning || "";
+      const currentReasoning = event.reasoning?.trim() ? event.reasoning : reasoningText.value;
 
       if (failure) {
         const partialText = event.payload?.partial === true
