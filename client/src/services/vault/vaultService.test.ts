@@ -35,7 +35,7 @@ describe("HermesVaultService", () => {
   it("requires an active gateway and validates response envelopes", async () => {
     const disconnected = new HermesVaultService(() => null);
     await expect(disconnected.getSources()).rejects.toThrow("Gateway connection is not ready");
-    const malformed = new HermesVaultService(() => ({ sendRpc: vi.fn().mockResolvedValue({ items: [] }) }));
+    const malformed = new HermesVaultService(() => ({ sendRpc: vi.fn().mockResolvedValue(null) }));
     await expect(malformed.getSources()).rejects.toThrow("Malformed vault sources");
   });
 });
