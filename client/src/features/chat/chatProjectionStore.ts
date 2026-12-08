@@ -210,10 +210,13 @@ export class MemoryChatProjectionPersistence implements ChatProjectionPersistenc
 }
 
 export class ChatLocalProjectionStore {
+  private readonly writeQueues = new Map<string, Promise<void>>();
+
   constructor(private readonly persistence: ChatProjectionPersistence, readonly durable: boolean) {}
 
   async load(sessionId: string): Promise<ChatLocalProjection[]> {
     validateSessionId(sessionId);
+    await this.writeQueues.get(sessionId)?.catch(() => undefined);
     return normalizeRows(await this.persistence.load(sessionId), sessionId);
   }
 
@@ -221,14 +224,16 @@ export class ChatLocalProjectionStore {
     validateSessionId(row.sessionId);
     const normalized = normalizeProjection(row, row.sessionId);
     if (!normalized) throw new TypeError("Invalid local chat projection");
-    const rows = normalizeRows(await this.persistence.load(row.sessionId), row.sessionId);
-    const next = normalizeRows([...rows.filter((item) => item.id !== normalized.id), normalized], row.sessionId);
-    await this.persistence.save(row.sessionId, next);
+    await this.enqueue(row.sessionId, async () => {
+      const rows = normalizeRows(await this.persistence.load(row.sessionId), row.sessionId);
+      const next = normalizeRows([...rows.filter((item) => item.id !== normalized.id), normalized], row.sessionId);
+      await this.persistence.save(row.sessionId, next);
+    });
   }
 
   async removeSession(sessionId: string): Promise<void> {
     validateSessionId(sessionId);
-    await this.persistence.remove(sessionId);
+    await this.enqueue(sessionId, () => this.persistence.remove(sessionId));
   }
 
   async prune(activeSessionIds: ReadonlySet<string>): Promise<void> {
@@ -239,6 +244,15 @@ export class ChatLocalProjectionStore {
 
   close(): void {
     if (this.persistence instanceof IndexedDbChatProjectionPersistence) this.persistence.close();
+  }
+
+  private enqueue(sessionId: string, operation: () => Promise<void>): Promise<void> {
+    const previous = this.writeQueues.get(sessionId) ?? Promise.resolve();
+    const next = previous.catch(() => undefined).then(operation);
+    this.writeQueues.set(sessionId, next);
+    return next.finally(() => {
+      if (this.writeQueues.get(sessionId) === next) this.writeQueues.delete(sessionId);
+    });
   }
 }
 
