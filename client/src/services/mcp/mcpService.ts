@@ -75,8 +75,8 @@ export class HermesMcpService {
     return operation;
   }
 
-  startOAuth(name: string): Promise<McpOAuthFlowResponse> {
-    return this.client.request("api/mcp/servers/" + encodeURIComponent(name) + "/auth", { method: "POST" });
+  startOAuth(name: string, signal?: AbortSignal): Promise<McpOAuthFlowResponse> {
+    return this.client.request("api/mcp/servers/" + encodeURIComponent(name) + "/auth", { method: "POST", signal });
   }
   getOAuthFlow(flowId: string): Promise<McpOAuthFlowResponse> {
     return this.client.request("api/mcp/oauth/flows/" + encodeURIComponent(flowId));
