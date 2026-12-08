@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { mobileGatewayMethods, type MobileGatewayMethod } from "../../services/gateway/methods";
-import { createSubmissionId, dispatchSlashCommand, interruptSession, submitPrompt, type GatewayRpcSender } from "./chatService";
+import { createSessionBranch, createSubmissionId, dispatchSlashCommand, interruptSession, submitPrompt, type GatewayRpcSender } from "./chatService";
 
 function gatewayReturning<T>(result: T) {
   const sendRpc = vi.fn(async () => result);
