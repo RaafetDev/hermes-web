@@ -98,13 +98,37 @@ export function extractUserImagePaths(content: string): string[] {
 }
 
 /** Hides only complete @image directive lines and a validated persisted image suffix. */
+const OUT_OF_BAND_START = /^\\[OUT-OF-BAND USER MESSAGE[^\\n\\]]*\\]\\s*/i;
+const OUT_OF_BAND_END = /\\s*\\[\\/OUT-OF-BAND USER MESSAGE\\]/i;
+const ATTACHED_CONTEXT_MARKER = /(?:^|\\n)--- Attached Context ---\\s*\\n/;
+const CONTEXT_REFERENCE = /@(file|folder|url|image|tool|terminal):(?:"[^"\\n]+"|'[^'\\n]+'|`[^`\\n]+`|\\S+)/;
+
+export function stripGatewaySteerWrapper(content: string): string {
+  const trimmed = content.trimStart();
+  const start = OUT_OF_BAND_START.exec(trimmed);
+  if (!start || start.index !== 0) return content;
+  const afterStart = trimmed.slice(start[0].length);
+  const end = OUT_OF_BAND_END.exec(afterStart);
+  return (end ? afterStart.slice(0, end.index) : afterStart).trim();
+}
+
+export function stripGatewayAttachedContext(content: string): string {
+  const marker = ATTACHED_CONTEXT_MARKER.exec(content);
+  if (!marker) return content;
+  const attachedContext = content.slice(marker.index + marker[0].length);
+  if (!CONTEXT_REFERENCE.test(attachedContext)) return content;
+  return content.slice(0, marker.index).trimEnd();
+}
+
+/** Mirrors Android stripAttachmentRefLines for user transcript display. */
 export function hideUserImageRefs(content: string): string {
-  const suffix = parsePersistedImageSuffix(content);
-  const body = suffix?.bodyWithoutSuffix ?? content;
-  return body.split(/\r?\n/).filter(rawLine => {
+  const unwrapped = stripGatewayAttachedContext(stripGatewaySteerWrapper(content));
+  const suffix = parsePersistedImageSuffix(unwrapped);
+  const body = suffix?.bodyWithoutSuffix ?? unwrapped;
+  return body.split(/\\r?\\n/).filter(rawLine => {
     const line = rawLine.trim();
-    return !(line.startsWith("@image:") && normalizeGatewayMediaPath(line.slice("@image:".length)) !== null);
-  }).join("\n").trim();
+    return !line.startsWith("@image:") && !line.startsWith("@file:") && line !== "[screenshot]";
+  }).join("\\n").trim();
 }
 
 export interface HostMediaItem {
@@ -221,12 +245,13 @@ export function hydrateChatMessageAttachments(
   let text = content;
   let attachments: HydratedChatAttachment[] = [];
   if (normalizedRole === "user") {
-    const paths = extractUserImagePaths(content);
+    const prepared = stripGatewayAttachedContext(stripGatewaySteerWrapper(content));
+    const paths = extractUserImagePaths(prepared);
     attachments = paths.flatMap(path => {
       const item = makeAttachment(path, mediaUrl);
       return item ? [item] : [];
     });
-    if (attachments.length) text = hideUserImageRefs(content);
+    text = hideUserImageRefs(prepared);
   } else if (normalizedRole === "assistant" && content.includes("MEDIA:")) {
     const mediaItems = extractHostMedia(content);
     if (mediaItems.length) {
