@@ -213,8 +213,12 @@ const gatewayEventListener = (event: ParsedGatewayEvent) => {
 };
 
 const gatewayServerRequestListener = (request: GatewayServerRequest) => {
-  previousGatewayServerRequestHandler?.(request);
-  handleServerRequest(request);
+  if (handleServerRequest(request)) return;
+  if (previousGatewayServerRequestHandler) {
+    previousGatewayServerRequestHandler(request);
+    return;
+  }
+  rejectServerRequest(request.id, -32601, "No handler for server request: " + request.method);
 };
 
 function findLastToolRowIndex(matches: (row: typeof liveRows.value[number]) => boolean): number {
@@ -2120,13 +2124,13 @@ function rejectServerRequest(requestId: string, code: number, message: string): 
   props.gateway.rejectServerRequest(requestId, { code, message });
 }
 
-function handleServerRequest(request: GatewayServerRequest): void {
+function handleServerRequest(request: GatewayServerRequest): boolean {
   const sessionId = typeof request.params.session_id === "string"
     ? request.params.session_id
     : runtimeSessionId.value;
   if (!sessionId || !runtimeSessionId.value || sessionId !== runtimeSessionId.value) {
     rejectServerRequest(request.id, 4404, "This request does not belong to the active chat session.");
-    return;
+    return true;
   }
 
   const payload = { ...request.params, server_request_id: request.id };
@@ -2136,10 +2140,10 @@ function handleServerRequest(request: GatewayServerRequest): void {
     });
     if (!event) {
       rejectServerRequest(request.id, -32602, "Malformed approval request.");
-      return;
+      return true;
     }
     surfaceApprovalEvent(event);
-    return;
+    return true;
   }
 
   const serverRequestEventType: Record<string, string> = {
@@ -2156,10 +2160,10 @@ function handleServerRequest(request: GatewayServerRequest): void {
     });
     if (!event) {
       rejectServerRequest(request.id, -32602, "Malformed credential-vault request.");
-      return;
+      return true;
     }
     handleGatewayEvent(event);
-    return;
+    return true;
   }
 
   if (["preview.read", "preview.act", "terminal.read", "window.read", "tour"].includes(request.method) &&
@@ -2169,9 +2173,9 @@ function handleServerRequest(request: GatewayServerRequest): void {
       4404,
       "This chat is not shown in a Hermes Desktop window, so this request is unavailable. Open the chat in Desktop and retry."
     );
-    return;
+    return true;
   }
-  rejectServerRequest(request.id, -32601, "No handler for server request: " + request.method);
+  return false;
 }
 
 function surfaceApprovalEvent(event: ParsedGatewayEvent): void {
