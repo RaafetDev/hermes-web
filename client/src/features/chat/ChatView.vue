@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import type { ActionStatusResponse, ModelProvider } from "@hermes-web/shared/types";
 import {
   sessionMessageDisplayReasoningText,
@@ -23,6 +23,7 @@ import { createBrowserPendingAttachmentStore } from "./pendingAttachmentStore";
 import { canOptimizeImage, prepareImageUpload } from "./imageUploadPreparation";
 import { StreamingBuffer } from "./streamingBuffer";
 import { applyToolOutputRisk } from "./toolRisk";
+import { createInitialChatAuxiliaryState, reduceChatAuxiliaryEvent } from "./chatEventReducer";
 import { classifySlashCommand, parseReasoningSlashArgs } from "./slashCommands";
 import {
   ChatSendStore,
@@ -86,6 +87,8 @@ const btwAnswer = ref("");
 const btwTaskId = ref<string | null>(null);
 const btwLoading = ref(false);
 const btwError = ref("");
+const auxiliary = ref(createInitialChatAuxiliaryState());
+const messageReactions = ref<Record<number, Array<{ emoji: string; author: string }>>>({});
 type ApprovalPrompt = { key: string; sessionId: string | null; requestId: string | null; serverRequestId: string | null; command: string | null; description: string | null; choices: string[]; kind: string; path: string | null; access: string | null; host: string | null; label: string | null; risk: string | null };
 let nextApprovalPromptKey = 0;
 const approvalPrompts = ref<ApprovalPrompt[]>([]);
@@ -127,7 +130,7 @@ const reasoningText = ref("");
 const thinkingText = ref("");
 const liveRows = ref<Array<{
   id: string;
-  role: "assistant" | "tool";
+  role: "assistant" | "tool" | "system";
   content: string;
   reasoning?: string;
   toolName?: string;
@@ -136,6 +139,8 @@ const liveRows = ref<Array<{
   risk?: string;
   findings?: string[];
   redacted?: boolean;
+  pluginCard?: { pluginId: string; cardId: string; directiveName: string | null; directiveAttrs: Record<string, string> };
+  pluginCardSummary?: string;
 }>>([]);
 const streamGate = new StreamSegmentGate();
 const tokenBuffer = new StreamingBuffer(33, (content) => { streamingText.value = content; });
@@ -148,6 +153,11 @@ const attachmentStore = createBrowserPendingAttachmentStore();
 const outboxDurable = typeof indexedDB !== "undefined";
 let outboxInitPromise: Promise<boolean> | null = null;
 let previousGatewayEventHandler: ((event: ParsedGatewayEvent) => void) | undefined;
+
+watch(() => runtimeSessionId.value, () => {
+  auxiliary.value = createInitialChatAuxiliaryState();
+  messageReactions.value = {};
+});
 
 const gatewayEventListener = (event: ParsedGatewayEvent) => {
   previousGatewayEventHandler?.(event);
@@ -174,6 +184,7 @@ const renderedTranscript = computed(() => transcript.value.map((source, index) =
   return {
     key: source.id ?? `${source.role ?? "message"}-${index}`,
     source,
+    reactions: typeof source.id === "number" ? messageReactions.value[source.id] ?? [] : [],
     ...hydrated
   };
 }));
@@ -2183,7 +2194,37 @@ async function dismissVaultCode(): Promise<void> {
 function handleGatewayEvent(event: ParsedGatewayEvent): void {
   if (!runtimeSessionId.value || event.sessionId !== runtimeSessionId.value) return;
 
+  auxiliary.value = reduceChatAuxiliaryEvent(auxiliary.value, event, runtimeSessionId.value);
+
   switch (event.type) {
+    case "review.summary": {
+      const text = event.text?.trim();
+      if (text) liveRows.value.push({ id: nextLiveId(), role: "system", content: text, status: "Review summary" });
+      break;
+    }
+    case "background.complete":
+      notice.value = event.label?.trim() ? "Background job finished: " + event.label.trim() : "Background job finished";
+      break;
+    case "message.reaction":
+      if (event.rowId !== null && event.rowId !== undefined) {
+        messageReactions.value = { ...messageReactions.value, [event.rowId]: event.reactions ?? [] };
+      }
+      break;
+    case "plugin.card": {
+      const pluginId = event.pluginId;
+      const cardId = event.cardId;
+      if (!pluginId || !cardId || !event.text?.trim()) break;
+      const card = { pluginId, cardId, directiveName: event.directiveName ?? null, directiveAttrs: event.directiveAttrs ?? {} };
+      const pluginCardSummary = [card.directiveName, ...Object.entries(card.directiveAttrs).map(([key, value]) => key + "=" + value)].filter(Boolean).join(" · ");
+      const existing = liveRows.value.findIndex((row) => row.role === "system" && row.pluginCard?.pluginId === pluginId && row.pluginCard.cardId === cardId);
+      const nextRow = {
+        id: existing >= 0 ? liveRows.value[existing]!.id : nextLiveId(),
+        role: "system" as const, content: event.text, status: "Plugin card", pluginCard: card, pluginCardSummary
+      };
+      if (existing >= 0) liveRows.value[existing] = nextRow;
+      else liveRows.value.push(nextRow);
+      break;
+    }
     case "transcript.resync_required":
       // Android handles this event by reloading the stored transcript for the affected session.
       void refreshTranscript(true);
@@ -2729,6 +2770,32 @@ onUnmounted(() => {
         </form>
       </section>
 
+    <section v-if="auxiliary.todos.length" class="panel chat-auxiliary-panel" aria-label="Agent todo list">
+      <header><strong>Agent plan</strong><span class="muted" v-if="auxiliary.todoRevision !== null">Revision {{ auxiliary.todoRevision }}</span></header>
+      <ul class="chat-todo-list">
+        <li v-for="todo in auxiliary.todos" :key="todo.id" :class="'chat-todo-' + todo.status">
+          <span aria-hidden="true">{{ todo.status === 'completed' || todo.status === 'done' ? '✓' : todo.status === 'in_progress' ? '◉' : '○' }}</span>
+          <span>{{ todo.content }}</span><small>{{ todo.status }}</small>
+        </li>
+      </ul>
+    </section>
+    <section v-if="auxiliary.subagents.length" class="panel chat-auxiliary-panel" aria-label="Subagent activity">
+      <header><strong>Delegated work</strong><span class="muted">{{ auxiliary.subagents.length }} task(s)</span></header>
+      <article v-for="(agent, index) in auxiliary.subagents" :key="agent.subagentId || agent.goal || index" class="chat-subagent-row">
+        <div><strong>{{ agent.goal || 'Subagent task' }}</strong><span class="muted">{{ agent.status }}<template v-if="agent.model"> · {{ agent.model }}</template></span></div>
+        <p v-if="agent.summary">{{ agent.summary }}</p><p v-else-if="agent.text">{{ agent.text }}</p>
+        <details v-if="agent.logs.length"><summary>Activity log ({{ agent.logs.length }})</summary>
+          <p v-for="(line, lineIndex) in agent.logs" :key="lineIndex" :class="{ 'chat-subagent-error': line.isError, 'chat-subagent-summary': line.isSummary }">{{ line.text }}</p>
+        </details>
+      </article>
+    </section>
+    <section v-if="Object.keys(auxiliary.usage).length" class="panel chat-usage-summary" aria-label="Session usage">
+      <strong>Session usage</strong><span v-if="auxiliary.usage.model">{{ auxiliary.usage.model }}</span>
+      <span v-if="typeof auxiliary.usage.context_used === 'number'">Context {{ auxiliary.usage.context_used.toLocaleString() }}<template v-if="typeof auxiliary.usage.context_max === 'number'"> / {{ auxiliary.usage.context_max.toLocaleString() }}</template></span>
+      <span v-if="typeof auxiliary.usage.avg_tps === 'number'">{{ auxiliary.usage.avg_tps.toFixed(1) }} tok/s</span>
+      <span v-if="typeof auxiliary.usage.total_tokens === 'number'">{{ auxiliary.usage.total_tokens.toLocaleString() }} tokens</span>
+    </section>
+
     <section class="panel chat-transcript">
       <div v-if="!selectedSessionId" class="chat-placeholder">
         <h2>Select a session</h2>
@@ -2777,16 +2844,17 @@ onUnmounted(() => {
             <summary>Reasoning</summary>
             <p>{{ sessionMessageDisplayReasoningText(message.source) }}</p>
           </details>
+          <div v-if="message.reactions.length" class="chat-message-reactions" aria-label="Message reactions"><span v-for="reaction in message.reactions" :key="reaction.emoji + reaction.author">{{ reaction.emoji }} <small>{{ reaction.author }}</small></span></div>
         </article>
 
         <article
           v-for="row in renderedLiveRows"
           :key="row.source.id"
           class="chat-message"
-          :class="row.source.role === 'tool' ? 'chat-message-tool' : 'chat-message-assistant'"
+           :class="row.source.role === 'tool' ? 'chat-message-tool' : row.source.role === 'system' ? 'chat-message-system' : 'chat-message-assistant'"
         >
           <header>
-            <strong>{{ row.source.role === "tool" ? row.source.toolName : "Assistant" }}</strong>
+            <strong>{{ row.source.role === "tool" ? row.source.toolName : row.source.role === "system" ? (row.source.pluginCard ? "Plugin · " + row.source.pluginCard.pluginId : "Hermes notice") : "Assistant" }}</strong>
             <span v-if="row.source.status" class="muted">{{ row.source.status }}</span>
             <span v-else class="muted">Live segment</span>
           </header>
@@ -2800,7 +2868,9 @@ onUnmounted(() => {
             <template v-if="row.source.redacted && (row.source.risk === 'high' || row.source.risk === 'medium')"> · Redacted</template>
           </span>
           <pre v-if="row.source.role === 'tool'">{{ row.text }}</pre>
-          <template v-else v-for="segment in row.segments" :key="segment.key">
+          <div v-else-if="row.source.role === 'system' && row.source.pluginCard" class="chat-plugin-card"><p>{{ row.source.content }}</p><small v-if="row.source.pluginCardSummary">{{ row.source.pluginCardSummary }}</small></div>
+          <p v-else-if="row.source.role === 'system'">{{ row.source.content }}</p>
+          <template v-else-if="row.source.role === 'assistant'" v-for="segment in row.segments" :key="segment.key">
             <p v-if="segment.kind === 'text'">{{ segment.text }}</p>
             <figure v-else-if="segment.attachment.kind === 'image'" class="chat-attachment-image">
               <a :href="segment.attachment.url" target="_blank" rel="noopener noreferrer">
