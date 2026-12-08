@@ -1,0 +1,191 @@
+export interface ChatTodoItem {
+  id: string;
+  content: string;
+  status: string;
+  parent: string | null;
+}
+
+export interface ChatSubagentLogLine {
+  text: string;
+  isError: boolean;
+  isSummary: boolean;
+}
+
+export interface ChatSubagentIndicator {
+  type: string;
+  goal: string | null;
+  taskIndex: number | null;
+  taskCount: number | null;
+  text: string | null;
+  status: string;
+  summary: string | null;
+  subagentId: string | null;
+  childSessionId: string | null;
+  logs: ChatSubagentLogLine[];
+  durationSeconds: number | null;
+  model: string | null;
+  lastEventTimestamp: number;
+}
+
+export interface ChatUsageSnapshot {
+  [key: string]: string | number | boolean | string[] | null;
+}
+
+export interface ChatAuxiliaryState {
+  todos: ChatTodoItem[];
+  todoRevision: number | null;
+  subagents: ChatSubagentIndicator[];
+  usage: ChatUsageSnapshot;
+}
+
+export interface AuxiliaryGatewayEvent {
+  type: string;
+  sessionId: string | null;
+  payload: Record<string, unknown> | null;
+  revision?: number | null;
+  todos?: unknown;
+}
+
+const EMPTY_STATE: ChatAuxiliaryState = {
+  todos: [],
+  todoRevision: null,
+  subagents: [],
+  usage: {}
+};
+
+export function createInitialChatAuxiliaryState(): ChatAuxiliaryState {
+  return { ...EMPTY_STATE, todos: [], subagents: [], usage: {} };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function finiteNumber(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function parseTodos(payload: Record<string, unknown> | null, event: AuxiliaryGatewayEvent): ChatTodoItem[] {
+  const candidates: unknown[] = [
+    event.todos,
+    payload?.todos,
+    isRecord(payload?.args) ? payload.args.todos : undefined,
+    isRecord(payload?.parameters) ? payload.parameters.todos : undefined,
+    isRecord(payload?.result) ? payload.result.todos : undefined
+  ];
+  const raw = candidates.find(Array.isArray);
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((entry): ChatTodoItem[] => {
+    if (!isRecord(entry) || typeof entry.id !== "string") return [];
+    const content = typeof entry.content === "string"
+      ? entry.content
+      : typeof entry.text === "string" ? entry.text : "";
+    const status = typeof entry.status === "string" ? entry.status : "pending";
+    const parent = typeof entry.parent === "string" && entry.parent.trim() ? entry.parent : null;
+    return [{ id: entry.id, content, status, parent }];
+  });
+}
+
+function mergeUsage(previous: ChatUsageSnapshot, payload: Record<string, unknown> | null): ChatUsageSnapshot {
+  const source = isRecord(payload?.usage) ? payload.usage : payload;
+  if (!source) return previous;
+  const fields: Record<string, "number" | "string" | "boolean" | "string[]"> = {
+    model: "string", provider: "string",
+    input_tokens: "number", output_tokens: "number", reasoning_tokens: "number",
+    prompt_tokens: "number", completion_tokens: "number", total_tokens: "number",
+    api_calls: "number", cache_read_tokens: "number", cache_write_tokens: "number",
+    compressions: "number", context_used: "number", context_max: "number",
+    context_percent: "number", context_source: "string", context_estimated: "boolean",
+    cache_hit_percent: "number", avg_latency_seconds: "number", avg_tps: "number",
+    active_subagents: "number", dev_credits_spent_micros: "number", cost_usd: "number",
+    cost_status: "string", cost_source: "string", credits_lines: "string[]"
+  };
+  const next = { ...previous };
+  for (const [key, kind] of Object.entries(fields)) {
+    const value = source[key];
+    if (kind === "number" && finiteNumber(value) !== null) next[key] = value as number;
+    else if (kind === "string" && typeof value === "string") next[key] = value;
+    else if (kind === "boolean" && typeof value === "boolean") next[key] = value;
+    else if (kind === "string[]" && Array.isArray(value)) {
+      next[key] = value.filter((item): item is string => typeof item === "string");
+    }
+  }
+  // Android keeps the previous positive throughput/context counters when a snapshot omits or invalidates them.
+  if (!(typeof next.avg_tps === "number" && next.avg_tps > 0)) delete next.avg_tps;
+  if (!(typeof next.context_used === "number" && next.context_used > 0)) delete next.context_used;
+  if (!(typeof next.context_max === "number" && next.context_max > 0)) delete next.context_max;
+  return { ...previous, ...next };
+}
+
+/** Source-aligned subset of ChatWsEventReducer for todos, subagents and cumulative usage. */
+export function reduceChatAuxiliaryEvent(
+  state: ChatAuxiliaryState,
+  event: AuxiliaryGatewayEvent,
+  currentSessionId: string,
+  now = Date.now()
+): ChatAuxiliaryState {
+  if (event.sessionId && event.sessionId !== currentSessionId) return state;
+
+  if (event.type === "todo.updated") {
+    return {
+      ...state,
+      todos: parseTodos(event.payload, event),
+      todoRevision: typeof event.revision === "number" ? event.revision : null
+    };
+  }
+
+  if (event.type === "session.usage") {
+    return { ...state, usage: mergeUsage(state.usage, event.payload) };
+  }
+
+  if (!event.type.startsWith("subagent.")) return state;
+
+  const payload = event.payload ?? {};
+  const goal = typeof payload.goal === "string" ? payload.goal : null;
+  const taskIndex = finiteNumber(payload.task_index);
+  const taskCount = finiteNumber(payload.task_count);
+  const text = typeof payload.text === "string" ? payload.text : null;
+  const status = typeof payload.status === "string" ? payload.status : null;
+  const summary = typeof payload.summary === "string" ? payload.summary : null;
+  const durationSeconds = finiteNumber(payload.duration_seconds);
+  const model = typeof payload.model === "string" ? payload.model : null;
+  const subagentId = typeof payload.subagent_id === "string"
+    ? payload.subagent_id
+    : typeof payload.child_session_id === "string" ? payload.child_session_id : null;
+  const childSessionId = typeof payload.child_session_id === "string" ? payload.child_session_id : null;
+
+  const index = subagentId
+    ? state.subagents.findLastIndex((item) => item.subagentId === subagentId)
+    : goal ? state.subagents.findLastIndex((item) => item.goal === goal) : -1;
+  const existing = index >= 0 ? state.subagents[index] : undefined;
+  const logs = existing ? [...existing.logs] : [];
+  if (text?.trim() && logs.at(-1)?.text !== text) {
+    logs.push({ text, isError: status === "failed", isSummary: false });
+  }
+  if (event.type === "subagent.complete" && summary?.trim() && logs.at(-1)?.text !== summary) {
+    logs.push({ text: summary, isError: false, isSummary: true });
+  }
+
+  const finalStatus = event.type === "subagent.complete"
+    ? status ?? "completed"
+    : status ?? existing?.status ?? "running";
+  const indicator: ChatSubagentIndicator = {
+    type: event.type,
+    goal: goal ?? existing?.goal ?? null,
+    taskIndex: taskIndex === null ? existing?.taskIndex ?? null : Math.trunc(taskIndex),
+    taskCount: taskCount === null ? existing?.taskCount ?? null : Math.trunc(taskCount),
+    text: summary ?? text ?? existing?.text ?? null,
+    status: finalStatus,
+    summary: summary ?? existing?.summary ?? null,
+    subagentId: subagentId ?? existing?.subagentId ?? null,
+    childSessionId: childSessionId ?? existing?.childSessionId ?? null,
+    logs: logs.slice(-30),
+    durationSeconds: durationSeconds ?? existing?.durationSeconds ?? null,
+    model: model ?? existing?.model ?? null,
+    lastEventTimestamp: now
+  };
+  const subagents = [...state.subagents];
+  if (index >= 0) subagents[index] = indicator;
+  else subagents.push(indicator);
+  return { ...state, subagents };
+}
