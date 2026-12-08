@@ -682,6 +682,7 @@ async function resumeSession(): Promise<void> {
   resuming.value = true;
   error.value = "";
   notice.value = "";
+  dismissBtw();
   runtimeSessionId.value = "";
   serverRunning.value = false;
   transcript.value = [];
