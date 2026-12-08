@@ -70,6 +70,8 @@ import VaultView from "./features/vault/VaultView.vue";
 import { HermesVaultService } from "./services/vault/vaultService";
 import { HermesAudioService } from "./services/audio/audioService";
 import HostedRoomsView from "./features/hostedRooms/HostedRoomsView.vue";
+import NotificationsPanel from "./features/notifications/NotificationsPanel.vue";
+import { BrowserNotificationService } from "./services/notifications/notificationService";
 import { HermesHostedRoomsService } from "./services/hostedRooms/hostedRoomsService";
 
 const storedTheme = localStorage.getItem("hermes-theme");
@@ -292,6 +294,7 @@ async function attachGateway(refreshTicket: boolean): Promise<void> {
   socket.onStatus = (status) => { gatewayStatus.value = status; };
   socket.onEvent = (event) => {
     if (event.type === "pairing.changed") pairingRefreshKey.value += 1;
+    if (event.type === "message.complete") browserNotificationService.notifySessionCompletion(event);
     hostedRoomsService.value?.handleGatewayEvent(event);
   };
   socket.onFrame = (frame: IncomingGatewayFrame) => {
@@ -518,6 +521,7 @@ onUnmounted(() => {
         <div class="control-row">
           <span v-if="profileService" class="muted">Profile: {{ activeProfileId }}</span>
           <span class="muted"><span class="status-dot" :class="{ 'status-success': gatewayStatus === 'ready' }"></span>{{ connectionLabel }}</span>
+          <NotificationsPanel :service="browserNotificationService" />
         </div>
       </header>
 
