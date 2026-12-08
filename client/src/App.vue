@@ -56,6 +56,8 @@ import PluginsView from "./features/plugins/PluginsView.vue";
 import { HermesPluginsService } from "./services/plugins/pluginsService";
 import FilesView from "./features/files/FilesView.vue";
 import { HermesFilesService } from "./services/files/filesService";
+import ProjectsView from "./features/projects/ProjectsView.vue";
+import { HermesProjectsService } from "./services/projects/projectsService";
 import KanbanView from "./features/kanban/KanbanView.vue";
 import { HermesKanbanService } from "./services/kanban/kanbanService";
 import MessagingChannelsView from "./features/integrations/MessagingChannelsView.vue";
@@ -111,12 +113,13 @@ const mcpService = shallowRef<HermesMcpService | null>(null);
 const toolsetsService = shallowRef<HermesToolsetsService | null>(null);
 const pluginsService = shallowRef<HermesPluginsService | null>(null);
 const filesService = shallowRef<HermesFilesService | null>(null);
+const projectsService = shallowRef<HermesProjectsService | null>(null);
 const kanbanService = shallowRef<HermesKanbanService | null>(null);
 const messagingService = shallowRef<HermesMessagingService | null>(null);
 const accountConnectorsService = shallowRef<AccountConnectorsService | null>(null);
 const vaultService = shallowRef<HermesVaultService | null>(null);
 const pairingRefreshKey = ref(0);
-const activeView = ref<"overview" | "sessions" | "chat" | "localModels" | "memory" | "skills" | "models" | "cron" | "webhooks" | "profiles" | "analytics" | "achievements" | "logs" | "pairing" | "keys" | "billing" | "providers" | "system" | "mcp" | "toolsets" | "plugins" | "files" | "kanban" | "messaging" | "accountConnectors" | "vault">("overview");
+const activeView = ref<"overview" | "sessions" | "chat" | "localModels" | "memory" | "skills" | "models" | "cron" | "webhooks" | "profiles" | "analytics" | "achievements" | "logs" | "pairing" | "keys" | "billing" | "providers" | "system" | "mcp" | "toolsets" | "plugins" | "files" | "kanban" | "messaging" | "accountConnectors" | "vault" | "projects">("overview");
 const gatewayStatus = ref<GatewayConnectionStatus>("disconnected");
 const gatewayEventCount = ref(0);
 const serverRequestCount = ref(0);
@@ -188,6 +191,7 @@ watch(serverUrl, () => {
   skillsService.value = null;
   modelService.value = null;
   filesService.value = null;
+  projectsService.value = null;
   kanbanService.value = null;
   messagingService.value = null;
   accountConnectorsService.value = null;
@@ -327,6 +331,7 @@ function createAuthenticatedServices(endpoint: ServerEndpoint, credential: Authe
   toolsetsService.value = new HermesToolsetsService({ endpoint, authentication, profile: activeProfileId.value });
   pluginsService.value = new HermesPluginsService({ endpoint, authentication, profile: activeProfileId.value, gateway: () => gatewaySocket });
   filesService.value = new HermesFilesService({ endpoint, authentication });
+  projectsService.value = new HermesProjectsService({ gateway: () => gatewaySocket });
   kanbanService.value = new HermesKanbanService({ endpoint, authentication, profile: activeProfileId.value });
   messagingService.value = new HermesMessagingService({ endpoint, authentication, profile: activeProfileId.value });
   accountConnectorsService.value = new AccountConnectorsService({ gateway: () => gatewaySocket, profile: activeProfileId.value });
@@ -485,7 +490,7 @@ onUnmounted(() => {
 
     <main class="main-area">
       <header class="topbar">
-        <div class="topbar-title">{{ activeView === "overview" ? "Overview" : activeView === "sessions" ? "Session history" : activeView === "chat" ? "Chat" : activeView === "localModels" ? "Local models" : activeView === "memory" ? "Memory" : activeView === "skills" ? "Skills" : activeView === "models" ? "Models" : activeView === "cron" ? "Cron jobs" : activeView === "webhooks" ? "Webhooks" : activeView === "profiles" ? "Profiles" : activeView === "analytics" ? "Analytics" : activeView === "achievements" ? "Achievements" : activeView === "logs" ? "Logs" : activeView === "pairing" ? "Pairing" : activeView === "keys" ? "Environment keys" : activeView === "billing" ? "Billing & plan" : activeView === "system" ? "System" : activeView === "mcp" ? "MCP servers" : activeView === "toolsets" ? "Toolsets" : activeView === "plugins" ? "Plugins" : activeView === "files" ? "Files" : activeView === "kanban" ? "Kanban" : activeView === "messaging" ? "Messaging channels" : activeView === "accountConnectors" ? "Account connectors" : activeView === "vault" ? "Credential vault" : "Providers" }}</div>
+        <div class="topbar-title">{{ activeView === "overview" ? "Overview" : activeView === "sessions" ? "Session history" : activeView === "chat" ? "Chat" : activeView === "localModels" ? "Local models" : activeView === "memory" ? "Memory" : activeView === "skills" ? "Skills" : activeView === "models" ? "Models" : activeView === "cron" ? "Cron jobs" : activeView === "webhooks" ? "Webhooks" : activeView === "profiles" ? "Profiles" : activeView === "analytics" ? "Analytics" : activeView === "achievements" ? "Achievements" : activeView === "logs" ? "Logs" : activeView === "pairing" ? "Pairing" : activeView === "keys" ? "Environment keys" : activeView === "billing" ? "Billing & plan" : activeView === "system" ? "System" : activeView === "mcp" ? "MCP servers" : activeView === "toolsets" ? "Toolsets" : activeView === "plugins" ? "Plugins" : activeView === "files" ? "Files" : activeView === "kanban" ? "Kanban" : activeView === "messaging" ? "Messaging channels" : activeView === "accountConnectors" ? "Account connectors" : activeView === "vault" ? "Credential vault" : activeView === "projects" ? "Projects" : "Providers" }}</div>
         <div class="control-row">
           <span v-if="profileService" class="muted">Profile: {{ activeProfileId }}</span>
           <span class="muted"><span class="status-dot" :class="{ 'status-success': gatewayStatus === 'ready' }"></span>{{ connectionLabel }}</span>
