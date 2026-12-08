@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mobileGatewayMethods, type MobileGatewayMethod } from "../gateway/methods";
-import { HermesHostedRoomsService, type HostedRoomsGateway } from "./hostedRoomsService";
+import { HermesHostedRoomsService, hostedPollIntervalMs, type HostedRoomsGateway } from "./hostedRoomsService";
 
 describe("HermesHostedRoomsService", () => {
   it("checks protocol v2 capabilities using the exact required method and feature set", async () => {
@@ -45,6 +45,24 @@ describe("HermesHostedRoomsService", () => {
       { method: mobileGatewayMethods.GROUPS_STATE, params: { profile: "work", room_id: "r1" } },
       { method: mobileGatewayMethods.GROUPS_LOG, params: { profile: "work", room_id: "r1", since_seq: 8, limit: 50 } }
     ]);
+  });
+
+  it("deduplicates groups.changed broadcasts and supports listener cleanup", () => {
+    const service = new HermesHostedRoomsService(() => null);
+    const received: string[] = [];
+    const unsubscribe = service.subscribe(event => received.push(event.broadcastId ?? "none"));
+    const event = { type: "groups.changed", sessionId: null, seq: null, payload: null, raw: {}, roomIds: ["r1"], broadcastId: "broadcast-1" };
+    service.handleGatewayEvent(event);
+    service.handleGatewayEvent(event);
+    unsubscribe();
+    service.handleGatewayEvent({ ...event, broadcastId: "broadcast-2" });
+    expect(received).toEqual(["broadcast-1"]);
+  });
+
+  it("uses Android hosted-room polling backstop intervals", () => {
+    expect(hostedPollIntervalMs(true, false)).toBe(15_000);
+    expect(hostedPollIntervalMs(false, false)).toBe(2_000);
+    expect(hostedPollIntervalMs(true, true)).toBe(2_000);
   });
 
   it("rejects malformed room responses and missing room IDs", async () => {

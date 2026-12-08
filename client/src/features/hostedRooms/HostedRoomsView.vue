@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from "vue";
 import type { HostedCapabilities, HostedEvent, HostedRoom, HostedRoomSnapshot } from "@hermes-web/shared/types";
-import type { HermesHostedRoomsService } from "../../services/hostedRooms/hostedRoomsService";
+import type { ParsedGatewayEvent } from "../../services/gateway/eventParser";
+import { hostedPollIntervalMs, type HermesHostedRoomsService } from "../../services/hostedRooms/hostedRoomsService";
 
 const props = defineProps<{ service: HermesHostedRoomsService; profile: string }>();
 const capabilities = ref<HostedCapabilities | null>(null);
@@ -14,6 +15,9 @@ const detailLoading = ref(false);
 const error = ref("");
 const notice = ref("");
 let generation = 0;
+let unsubscribeEvents: (() => void) | null = null;
+let pollTimer: ReturnType<typeof setTimeout> | null = null;
+let lastReadFailed = false;
 
 function eventText(event: HostedEvent): string {
   const payload = event.payload ?? {};
@@ -35,9 +39,26 @@ function driverLabel(): string {
   return status.running ? "Running · idle" : "Stopped";
 }
 
+function clearPoll(): void {
+  if (pollTimer !== null) clearTimeout(pollTimer);
+  pollTimer = null;
+}
+
+function schedulePoll(): void {
+  clearPoll();
+  if (!selectedRoomId.value || document.visibilityState !== "visible") return;
+  const delay = hostedPollIntervalMs(snapshot.value?.change_events === true, lastReadFailed);
+  pollTimer = setTimeout(async () => {
+    await refreshSelectedRoom();
+    schedulePoll();
+  }, delay);
+}
+
 async function openRoom(roomId: string): Promise<void> {
   const current = generation;
   selectedRoomId.value = roomId;
+  lastReadFailed = false;
+  clearPoll();
   detailLoading.value = true;
   error.value = "";
   try {
@@ -48,15 +69,72 @@ async function openRoom(roomId: string): Promise<void> {
     if (current !== generation || selectedRoomId.value !== roomId) return;
     snapshot.value = state;
     events.value = [...log.events].sort((a, b) => a.seq - b.seq);
+    lastReadFailed = false;
   } catch (cause) {
-    if (current === generation) error.value = cause instanceof Error ? cause.message : "Could not load hosted room.";
+    if (current === generation) { lastReadFailed = true; error.value = cause instanceof Error ? cause.message : "Could not load hosted room."; }
   } finally {
-    if (current === generation) detailLoading.value = false;
+    if (current === generation) {
+      detailLoading.value = false;
+      schedulePoll();
+    }
   }
+}
+
+async function refreshSelectedRoom(): Promise<void> {
+  const roomId = selectedRoomId.value;
+  if (!roomId) return;
+  const current = generation;
+  const service = props.service;
+  detailLoading.value = true;
+  try {
+    const sinceSeq = events.value.reduce((latest, event) => Math.max(latest, event.seq), 0);
+    const [state, log] = await Promise.all([
+      service.state(props.profile, roomId),
+      service.log(props.profile, roomId, sinceSeq, capabilities.value?.max_log_limit || 100)
+    ]);
+    if (current !== generation || service !== props.service || selectedRoomId.value !== roomId) return;
+    snapshot.value = state;
+    const merged = new Map(events.value.map(event => [event.event_id, event]));
+    for (const event of log.events) merged.set(event.event_id, event);
+    events.value = [...merged.values()].sort((a, b) => a.seq - b.seq);
+    lastReadFailed = false;
+  } catch (cause) {
+    if (current === generation) {
+      lastReadFailed = true;
+      error.value = cause instanceof Error ? cause.message : "Could not refresh hosted room.";
+    }
+  } finally {
+    if (current === generation) {
+      detailLoading.value = false;
+      schedulePoll();
+    }
+  }
+}
+
+function handleGatewayEvent(event: ParsedGatewayEvent): void {
+  if (event.type !== "groups.changed") return;
+  if (!event.roomIds) {
+    void load();
+    return;
+  }
+  const roomId = selectedRoomId.value;
+  if (roomId && event.roomIds.includes(roomId)) void refreshSelectedRoom();
+}
+
+function onVisibilityChange(): void {
+  if (document.visibilityState === "visible") schedulePoll();
+  else clearPoll();
+}
+
+function subscribeToGatewayEvents(): void {
+  unsubscribeEvents?.();
+  unsubscribeEvents = props.service.subscribe(handleGatewayEvent);
 }
 
 async function load(): Promise<void> {
   const current = ++generation;
+  clearPoll();
+  lastReadFailed = false;
   const service = props.service;
   loading.value = true;
   error.value = "";
@@ -79,7 +157,7 @@ async function load(): Promise<void> {
     if (selectedRoomId.value && !result.rooms.some(room => room.room_id === selectedRoomId.value)) selectedRoomId.value = null;
     if (selectedRoomId.value) await openRoom(selectedRoomId.value);
   } catch (cause) {
-    if (current === generation) error.value = cause instanceof Error ? cause.message : "Could not load hosted rooms.";
+    if (current === generation) { lastReadFailed = true; error.value = cause instanceof Error ? cause.message : "Could not load hosted rooms."; }
   } finally {
     if (current === generation) loading.value = false;
   }
@@ -87,6 +165,9 @@ async function load(): Promise<void> {
 
 watch(() => [props.service, props.profile] as const, () => {
   generation++;
+  subscribeToGatewayEvents();
+  clearPoll();
+  lastReadFailed = false;
   capabilities.value = null;
   rooms.value = [];
   selectedRoomId.value = null;
@@ -94,8 +175,18 @@ watch(() => [props.service, props.profile] as const, () => {
   events.value = [];
   void load();
 });
-onMounted(() => { void load(); });
-onUnmounted(() => { generation++; });
+onMounted(() => {
+  subscribeToGatewayEvents();
+  document.addEventListener("visibilitychange", onVisibilityChange);
+  void load();
+});
+onUnmounted(() => {
+  generation++;
+  clearPoll();
+  unsubscribeEvents?.();
+  unsubscribeEvents = null;
+  document.removeEventListener("visibilitychange", onVisibilityChange);
+});
 </script>
 
 <template>

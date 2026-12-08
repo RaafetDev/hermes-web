@@ -114,6 +114,6 @@ This document records capabilities declared or used by the upstream Android appl
 
 | Upstream file | Responsibility | Target web file | Status |
 |---|---|---|---|
-| `ui/bots/group/HostedRoomsScreen.kt`, `HostedRoomsViewModel.kt`, `HostedRoomsController.kt` | Hosted-room capability lifecycle, room selection, snapshot/log reads and guarded actions | `client/src/features/hostedRooms/HostedRoomsView.vue` | PARTIAL; read-only listing, snapshot and log are implemented; state-changing controller behavior remains pending |
+| `ui/bots/group/HostedRoomsScreen.kt`, `HostedRoomsViewModel.kt`, `HostedRoomsController.kt` | Hosted-room capability lifecycle, room selection, snapshot/log reads and guarded actions | `client/src/features/hostedRooms/HostedRoomsView.vue` | PARTIAL; read-only listing, snapshot/log, groups.changed dedupe/targeting and adaptive 2s/15s polling are implemented; state-changing controller behavior remains pending |
 | `data/ws/HostedRoomsSource.kt`, `contract/HostedRooms.kt` | Explicit-profile Gateway RPC methods and protocol-v2 capability negotiation | `client/src/services/hostedRooms/hostedRoomsService.ts` | IMPLEMENTED for capabilities/list/state/log; send/stop/retry/approve/context methods remain pending |
 | `data/ws/HostedRoomModels.kt` | Capabilities, room/member, snapshot/driver, task/event and log DTOs | `shared/src/types/hostedRooms.ts` | IMPLEMENTED for the fields consumed by the read-only view |
