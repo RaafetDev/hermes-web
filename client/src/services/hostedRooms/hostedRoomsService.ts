@@ -1,5 +1,5 @@
 import { mobileGatewayMethods, type MobileGatewayMethod } from "../gateway/methods";
-import type { HostedCapabilities, HostedLogPage, HostedRoomList, HostedRoomSnapshot } from "@hermes-web/shared/types";
+import type { HostedCapabilities, HostedContextReceipt, HostedLogPage, HostedRoomList, HostedRoomSnapshot, HostedTask } from "@hermes-web/shared/types";
 import type { ParsedGatewayEvent } from "../gateway/eventParser";
 
 export interface HostedRoomsGateway {
@@ -84,6 +84,51 @@ export class HermesHostedRoomsService {
     const result = await this.rpc<unknown>(mobileGatewayMethods.GROUPS_STATE, { profile, room_id: roomId });
     if (!record(result) || !record(result.room)) throw new Error("Malformed hosted-room state response.");
     return result as unknown as HostedRoomSnapshot;
+  }
+
+  async context(profile: string, roomId: string, eventId: string, purpose: string, notes: string, routing?: "everyone" | "lead", leadMemberId?: string): Promise<HostedContextReceipt> {
+    if (!roomId.trim() || !eventId.trim()) throw new TypeError("Hosted room and context event IDs are required.");
+    if (routing !== undefined && routing !== "everyone" && routing !== "lead") throw new TypeError("Invalid hosted room routing.");
+    if (routing === "lead" && !leadMemberId?.trim()) throw new TypeError("A lead member is required for lead routing.");
+    if (routing !== "lead" && leadMemberId !== undefined && leadMemberId !== "") throw new TypeError("Lead member is only valid with lead routing.");
+    const params: Record<string, unknown> = { profile, room_id: roomId, event_id: eventId, purpose, notes };
+    if (routing !== undefined) params.routing = routing;
+    if (leadMemberId !== undefined) params.lead_member_id = leadMemberId;
+    const result = await this.rpc<unknown>(mobileGatewayMethods.GROUPS_CONTEXT, params);
+    if (!record(result) || !record(result.context) || !record(result.event) || result.event.room_id !== roomId || result.event.event_id !== eventId || result.event.kind !== "room.context_set") {
+      throw new Error("Hosted room context receipt identity mismatch.");
+    }
+    return result as unknown as HostedContextReceipt;
+  }
+
+  async send(profile: string, roomId: string, eventId: string, text: string): Promise<void> {
+    if (!roomId.trim() || !eventId.trim() || !text.trim()) throw new TypeError("Hosted room, event ID and message text are required.");
+    const result = await this.rpc<unknown>(mobileGatewayMethods.GROUPS_SEND, { profile, room_id: roomId, event_id: eventId, payload: { text } });
+    if (!record(result) || result.accepted !== true) throw new Error("Send rejected by hosted room.");
+  }
+
+  async stop(profile: string, roomId: string, cancelId: string): Promise<void> {
+    if (!roomId.trim() || !cancelId.trim()) throw new TypeError("Hosted room and cancellation IDs are required.");
+    await this.rpc(mobileGatewayMethods.GROUPS_STOP, { profile, room_id: roomId, cancel_id: cancelId });
+  }
+
+  async retry(profile: string, roomId: string, task: HostedTask): Promise<void> {
+    if (!roomId.trim() || task.kind !== "retry" || !task.task_id.trim()) throw new TypeError("Hosted retry action is invalid.");
+    const params: Record<string, unknown> = { profile, room_id: roomId, task_id: task.task_id };
+    if (task.member_id) params.member_id = task.member_id;
+    if (Number.isInteger(task.execution_generation)) params.execution_generation = task.execution_generation;
+    const result = await this.rpc<unknown>(mobileGatewayMethods.GROUPS_RETRY, params);
+    if (!record(result) || result.retried !== true) throw new Error("Retry rejected by hosted room.");
+  }
+
+  async approve(profile: string, roomId: string, task: HostedTask, choice: "once" | "deny"): Promise<void> {
+    if (!roomId.trim() || task.kind !== "approval" || !task.task_id.trim() || !task.member_id.trim() || !task.request_id?.trim()) throw new TypeError("Hosted approval identity is incomplete.");
+    if (!task.approval?.choices.includes(choice)) throw new TypeError("Approval choice is not available for this task.");
+    const result = await this.rpc<unknown>(mobileGatewayMethods.GROUPS_APPROVE, {
+      profile, room_id: roomId, member_id: task.member_id, task_id: task.task_id,
+      execution_generation: task.execution_generation, choice, request_id: task.request_id
+    });
+    if (!record(result) || result.approved !== true) throw new Error("Approval rejected by hosted room.");
   }
 
   async log(profile: string, roomId: string, sinceSeq = 0, limit = 100): Promise<HostedLogPage> {
