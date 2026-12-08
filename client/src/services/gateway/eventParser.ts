@@ -36,6 +36,8 @@ export interface ParsedGatewayEvent {
   origin?: string | null;
   site?: string | null;
   hint?: string | null;
+  envVar?: string | null;
+  prompt?: string | null;
   command?: string | null;
   description?: string | null;
   patternKeys?: string[];
@@ -231,6 +233,16 @@ export function parseGatewayEvent(params: unknown): ParsedGatewayEvent | null {
       event.approvalRisk = stringValue(payload.risk);
       return event;
     }
+
+    case "sudo.request":
+    case "sudo.expire":
+    case "secret.request":
+    case "secret.expire":
+      event.requestId = nonEmptyString(payload?.request_id);
+      event.serverRequestId = nonEmptyString(payload?.server_request_id) ?? nonEmptyString(params.server_request_id);
+      event.envVar = stringValue(payload?.env_var);
+      event.prompt = stringValue(payload?.prompt);
+      return event;
 
     case "vault.unlock.request":
     case "vault.unlock.expire":
