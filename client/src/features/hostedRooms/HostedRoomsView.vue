@@ -43,6 +43,13 @@ function formatTime(value?: number | null): string {
 function memberName(member: HostedRoom["members"][number]): string {
   return member.display_name || member.handle || member.profile || member.member_id || "Unknown member";
 }
+function canMutateRoom(): boolean {
+  return capabilities.value?.supported === true && capabilities.value.driver && snapshot.value?.driver_status?.running === true && !snapshot.value.room.disbanded_at && !detailLoading.value && !sending.value && !stopping.value && !taskBusy.value;
+}
+function canEditContext(): boolean {
+  return capabilities.value?.context_supported === true && !!snapshot.value?.context && !snapshot.value.room.disbanded_at && !detailLoading.value && !contextSaving.value;
+}
+
 function driverLabel(): string {
   const status = snapshot.value?.driver_status;
   if (!status) return "Driver status unavailable";
@@ -159,7 +166,7 @@ async function reconcilePendingSend(): Promise<void> {
 
 async function sendMessage(retry = false): Promise<void> {
   const roomId = selectedRoomId.value;
-  if (!roomId || sending.value) return;
+  if (!roomId || sending.value || !canMutateRoom()) return;
   const pending = retry ? pendingSend.value : (messageDraft.value.trim() ? { eventId: newEventId(), text: messageDraft.value } : null);
   if (!pending || (!retry && pendingSend.value)) return;
   if (!retry) pendingSend.value = pending;
@@ -179,7 +186,7 @@ async function sendMessage(retry = false): Promise<void> {
 
 async function stopRoom(): Promise<void> {
   const roomId = selectedRoomId.value;
-  if (!roomId || stopping.value) return;
+  if (!roomId || stopping.value || !canMutateRoom()) return;
   stopping.value = true;
   error.value = "";
   try {
@@ -193,7 +200,7 @@ async function stopRoom(): Promise<void> {
 async function retryTask(task: HostedTask): Promise<void> {
   const roomId = selectedRoomId.value;
   const key = `${task.member_id}:${task.task_id}:${task.execution_generation}`;
-  if (!roomId || task.kind !== "retry" || taskBusy.value) return;
+  if (!roomId || task.kind !== "retry" || taskBusy.value || !canMutateRoom()) return;
   const stillPending = snapshot.value?.driver_status?.pending_actions.some(item =>
     item.kind === task.kind && item.member_id === task.member_id && item.task_id === task.task_id &&
     item.execution_generation === task.execution_generation
@@ -212,7 +219,7 @@ async function retryTask(task: HostedTask): Promise<void> {
 async function approveTask(task: HostedTask, choice: "once" | "deny"): Promise<void> {
   const roomId = selectedRoomId.value;
   const key = `${task.member_id}:${task.task_id}:${task.execution_generation}`;
-  if (!roomId || task.kind !== "approval" || taskBusy.value) return;
+  if (!roomId || task.kind !== "approval" || taskBusy.value || !canMutateRoom()) return;
   const stillPending = snapshot.value?.driver_status?.pending_actions.some(item =>
     item.kind === task.kind && item.member_id === task.member_id && item.task_id === task.task_id &&
     item.execution_generation === task.execution_generation && item.request_id === task.request_id
@@ -230,7 +237,7 @@ async function approveTask(task: HostedTask, choice: "once" | "deny"): Promise<v
 
 async function saveContext(retry = false): Promise<void> {
   const roomId = selectedRoomId.value;
-  if (!roomId || contextSaving.value || !capabilities.value?.context_supported) return;
+  if (!roomId || contextSaving.value || !canEditContext()) return;
   const pending = retry ? pendingContextSave.value : {
     eventId: newEventId(),
     purpose: contextPurpose.value,
@@ -365,7 +372,7 @@ onUnmounted(() => {
             <div><h3>{{ snapshot.room.name }}</h3><p class="muted">{{ snapshot.room.room_id }}</p></div>
             <div class="detail-actions">
               <span class="room-state">{{ driverLabel() }}</span>
-              <button v-if="snapshot.driver_status?.running" class="danger-button" type="button" :disabled="stopping || detailLoading" @click="stopRoom">{{ stopping ? "Stopping…" : "Stop room" }}</button>
+              <button v-if="snapshot.driver_status?.running && !snapshot.room.disbanded_at" class="danger-button" type="button" :disabled="stopping || detailLoading" @click="stopRoom">{{ stopping ? "Stopping…" : "Stop room" }}</button>
             </div>
           </header>
           <section v-if="snapshot.driver_status?.pending_actions?.length" class="detail-section">
@@ -393,8 +400,8 @@ onUnmounted(() => {
             </div>
           </section>
           
-          <section v-if="snapshot.context && capabilities?.context_supported" class="detail-section">
-            <h4>Room context</h4>
+          <section v-if="snapshot.context && capabilities?.context_supported && !snapshot.room.disbanded_at" class="detail-section">
+            <h4>Room context</h4><p class="muted">Current routing: {{ snapshot.context.routing }}</p>
             <form class="context-form" @submit.prevent="saveContext()">
               <label>Purpose<input v-model="contextPurpose" type="text" maxlength="500" @input="contextDirty = true" /></label>
               <label>Notes<textarea v-model="contextNotes" rows="3" maxlength="10000" @input="contextDirty = true" /></label>
@@ -421,8 +428,8 @@ onUnmounted(() => {
           <section class="detail-section">
             <h4>Send a message</h4>
             <form class="send-form" @submit.prevent="sendMessage()">
-              <textarea v-model="messageDraft" rows="3" maxlength="20000" placeholder="Message the hosted room…" :disabled="sending || !!pendingSend || !snapshot.driver_status?.running" />
-              <button class="control" type="submit" :disabled="sending || !!pendingSend || !messageDraft.trim() || !snapshot.driver_status?.running">Send message</button>
+              <textarea v-model="messageDraft" rows="3" maxlength="20000" placeholder="Message the hosted room…" :disabled="sending || !!pendingSend || !canMutateRoom()" />
+              <button class="control" type="submit" :disabled="sending || !!pendingSend || !messageDraft.trim() || !canMutateRoom()">Send message</button>
             </form>
             <div v-if="pendingSend" class="pending-send" role="status">
               <strong>Message delivery is unconfirmed</strong>
