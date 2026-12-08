@@ -145,6 +145,7 @@ const liveRows = ref<Array<{
   redacted?: boolean;
   pluginCard?: { pluginId: string; cardId: string; directiveName: string | null; directiveAttrs: Record<string, string> };
   pluginCardSummary?: string;
+  createdAt?: number;
 }>>([]);
 const streamGate = new StreamSegmentGate();
 const tokenBuffer = new StreamingBuffer(33, (content) => { streamingText.value = content; });
@@ -205,11 +206,25 @@ const renderedTranscript = computed(() => transcript.value.map((original, index)
 }));
 const renderedLiveRows = computed(() => liveRows.value
   .filter(source => {
-    if (source.role === "system" && isGatewayInterruptSentinel(source.content) &&
-      transcript.value.some(message => isGatewayInterruptSentinel(sessionMessageVisibleText(message)))) return false;
-    if (source.role === "assistant" && (source.status === "Interrupted partial" || source.status === "Failed partial") &&
-      transcript.value.some(message => message.role === "assistant" && sessionMessageVisibleText(message) === source.content)) return false;
-    return true;
+    if (source.createdAt === undefined) return true;
+    const isSentinel = source.role === "system" && isGatewayInterruptSentinel(source.content);
+    const isPartial = source.role === "assistant" && (source.status === "Interrupted partial" || source.status === "Failed partial");
+    if (!isSentinel && !isPartial) return true;
+    return !transcript.value.some(message => {
+      const messageText = sessionMessageVisibleText(message);
+      const roleMatches = isSentinel
+        ? (message.role === "system" || message.role === "assistant") && isGatewayInterruptSentinel(messageText)
+        : message.role === "assistant" && messageText === source.content;
+      if (!roleMatches || messageText !== source.content && isPartial) return false;
+      const messageTime = sessionMessageTimestampMs(message);
+      if (messageTime === null || Math.abs(messageTime - source.createdAt!) > 120_000) return false;
+      const laterUserExists = transcript.value.some(candidate => {
+        if (candidate.role !== "user") return false;
+        const candidateTime = sessionMessageTimestampMs(candidate);
+        return candidateTime !== null && candidateTime > messageTime && candidateTime <= source.createdAt!;
+      });
+      return !laterUserExists;
+    });
   })
   .map(source => ({
     source,
@@ -2220,7 +2235,7 @@ function appendGatewayNotice(text: string | null | undefined): void {
   const normalized = text?.trim();
   if (!normalized || currentTurnNoticeTexts.has(normalized)) return;
   currentTurnNoticeTexts.add(normalized);
-  liveRows.value.push({ id: nextLiveId(), role: "system", content: normalized, status: "Gateway notice" });
+  liveRows.value.push({ id: nextLiveId(), role: "system", content: normalized, status: "Gateway notice", createdAt: Date.now() });
 }
 
 function handleGatewayEvent(event: ParsedGatewayEvent): void {
