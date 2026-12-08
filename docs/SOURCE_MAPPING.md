@@ -352,3 +352,12 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `client/src/features/chat/slashCommands.ts` | `SlashCommandDispatcher.kt` | `/model` is a dedicated route; it is never sent to generic `slash.exec` or `command.dispatch` | Slash routing tests cover bare and argument forms |
 | `client/src/features/chat/chatService.ts` | `ChatModelSwitchDelegate.kt`, `WsMethods.kt` | Sends `config.set` with `key=model`, original model spec, runtime `session_id`, and only includes `confirm_expensive_model=true` after explicit user confirmation | Service tests assert method, exact params, and malformed response rejection |
 | `client/src/features/chat/ChatView.vue` | `ModelPickerDialog.kt`, `ChatModelSwitchDelegate.kt` | Bare `/model` opens provider/model picker; typed specs and reset call the dedicated model config RPC; gateway cost confirmation is shown before confirmed retry | CI typecheck/build/tests; pinned models, model capability labels and rollback of optimistic picker state are not yet ported |
+
+
+## Chat side questions
+
+| Web target | Android source | Ported behavior | Verification |
+|---|---|---|---|
+| `client/src/features/chat/slashCommands.ts` | `SlashCommandDispatcher.kt` | `/btw` is intercepted and never submitted as a normal prompt or generic slash command | Slash tests cover argument and bare usage form |
+| `client/src/features/chat/chatService.ts` | `SessionMisc.kt`, `RpcMethod.kt` | Sends `prompt.btw` with `session_id` and trimmed `text`; receives optional `task_id` | Service tests verify exact wire contract and invalid input/response handling |
+| `client/src/services/gateway/eventParser.ts`, `client/src/features/chat/ChatView.vue` | `EventParser.kt`, `WsEvent.kt`, `ChatWsEventReducer.kt`, `SideQuestionSheet.kt` | Handles `btw.complete` by task/session and renders question, loading, answer, error and copy state in a separate sheet; does not append to chat transcript | Event parser test verifies task ID, question and trimmed answer; CI validates build/tests |

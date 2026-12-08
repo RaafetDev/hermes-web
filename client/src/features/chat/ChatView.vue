@@ -600,6 +600,7 @@ async function forkCurrentSession(name: string): Promise<void> {
   try {
     const result = await createSessionBranch(props.gateway, parentRuntimeId, name);
     const storedId = result.stored_session_id || result.session_id;
+    dismissBtw();
     runtimeSessionId.value = result.session_id;
     selectedSessionId.value = storedId;
     serverRunning.value = false;
@@ -632,6 +633,7 @@ async function createNewSession(): Promise<void> {
   resuming.value = true;
   error.value = "";
   notice.value = "";
+  dismissBtw();
   runtimeSessionId.value = "";
   serverRunning.value = false;
   stopRequested.value = false;
