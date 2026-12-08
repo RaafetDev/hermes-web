@@ -23,3 +23,10 @@ export interface ProjectFolderParams { id:string; path:string; }
 - The web port currently supports read-only hosted-room capability negotiation, room listing, room snapshots, member roster and event-log reads over the Gateway WebSocket. Every RPC carries the active profile explicitly, matching the Android hosted-room source.
 - The view now listens for `groups.changed`, deduplicates broadcast IDs (bounded to 64), refreshes only the selected room when room IDs are supplied, and uses Android's adaptive 2-second/15-second polling backstop while the page is visible.
 - Sending messages, idempotent pending-send recovery, stopping, retrying, resolving approvals and editing room context are intentionally unavailable until their controller state machine and exact confirmation flows are ported.
+
+
+## Bot roster
+
+- The web Bots view reuses the profile REST API for profile listing/create/delete and uses the Gateway `profiles.configure` RPC for the `hermes-bots` UI metadata and optional Soul write.
+- Avatar shape/color, title and description are editable. Bot groups are currently displayed from profile UI metadata; create/disband and the `hermes-bots-groups` cross-device snapshot mutation are not yet ported.
+- Local hidden-bot state uses browser localStorage, while Android stores it through its local AuthManager. This state is device-local on both platforms, but the storage mechanism differs.
