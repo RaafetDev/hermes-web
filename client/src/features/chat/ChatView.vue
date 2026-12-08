@@ -2137,7 +2137,7 @@ function handleServerRequest(request: GatewayServerRequest): boolean {
     const event = parseGatewayEvent({
       type: "approval.request", session_id: sessionId, server_request_id: request.id, payload
     });
-    if (!event) {
+    if (!event || !approvalPromptFromEvent(event)) {
       rejectServerRequest(request.id, -32602, "Malformed approval request.");
       return true;
     }
