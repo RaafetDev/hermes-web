@@ -6,7 +6,7 @@ describe("HermesHostedRoomsService", () => {
   it("checks protocol v2 capabilities using the exact required method and feature set", async () => {
     const calls: Array<{ method: MobileGatewayMethod; params?: Record<string, unknown> }> = [];
     const gateway: HostedRoomsGateway = {
-      async sendRpc<T>(method, params = {}) {
+      async sendRpc<T>(method: MobileGatewayMethod, params: Record<string, unknown> = {}) {
         calls.push({ method, params });
         return ({
           protocol_version: 2, driver: true, max_log_limit: 200,
@@ -25,7 +25,7 @@ describe("HermesHostedRoomsService", () => {
   it("uses explicit profile and exact snake-case room/log RPC payloads", async () => {
     const calls: Array<{ method: MobileGatewayMethod; params?: Record<string, unknown> }> = [];
     const gateway: HostedRoomsGateway = {
-      async sendRpc<T>(method, params = {}) {
+      async sendRpc<T>(method: MobileGatewayMethod, params: Record<string, unknown> = {}) {
         calls.push({ method, params });
         if (method === mobileGatewayMethods.GROUPS_LIST) {
           return { rooms: [{ room_id: "r1", name: "Room", members: [] }] } as T;
