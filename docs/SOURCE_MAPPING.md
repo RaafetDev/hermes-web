@@ -343,3 +343,12 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 |---|---|---|---|
 | `client/src/services/bots/botRosterService.ts` | `ProfilesConfigureParams.kt`, `WsMethods.kt`, `BotsViewModel.kt` | Writes `profiles.configure` for `hermes-bots` identity metadata, selected bot group membership and the default profile `hermes-bots-groups` snapshot/tombstones | `botRosterService.test.ts` asserts exact RPC method and params |
 | `client/src/features/bots/BotsView.vue` | `BotsScreen.kt`, `BotsViewModel.kt`, `EditBotBottomSheet.kt` | Bot list, search, active state, local hidden profiles, profile switching, create/edit/delete, avatar shape/color, group creation/disband, membership overview and snapshot tombstone filtering | CI typecheck/build/tests including group membership/snapshot/tombstone contract coverage; full group chat messaging remains pending |
+
+
+## Chat session model switching
+
+| Web target | Android source | Ported behavior | Verification |
+|---|---|---|---|
+| `client/src/features/chat/slashCommands.ts` | `SlashCommandDispatcher.kt` | `/model` is a dedicated route; it is never sent to generic `slash.exec` or `command.dispatch` | Slash routing tests cover bare and argument forms |
+| `client/src/features/chat/chatService.ts` | `ChatModelSwitchDelegate.kt`, `WsMethods.kt` | Sends `config.set` with `key=model`, original model spec, runtime `session_id`, and only includes `confirm_expensive_model=true` after explicit user confirmation | Service tests assert method, exact params, and malformed response rejection |
+| `client/src/features/chat/ChatView.vue` | `ModelPickerDialog.kt`, `ChatModelSwitchDelegate.kt` | Bare `/model` opens provider/model picker; typed specs and reset call the dedicated model config RPC; gateway cost confirmation is shown before confirmed retry | CI typecheck/build/tests; pinned models, model capability labels and rollback of optimistic picker state are not yet ported |

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { mobileGatewayMethods, type MobileGatewayMethod } from "../../services/gateway/methods";
-import { createSessionBranch, createSubmissionId, dispatchSlashCommand, interruptSession, submitPrompt, type GatewayRpcSender } from "./chatService";
+import { createSessionBranch, createSubmissionId, dispatchSlashCommand, interruptSession, submitPrompt, switchSessionModel, type GatewayRpcSender } from "./chatService";
 
 function gatewayReturning<T>(result: T) {
   const sendRpc = vi.fn(async () => result);
@@ -188,5 +188,36 @@ describe("createSessionBranch", () => {
     await expect(createSessionBranch(failing, "runtime-parent")).rejects.toMatchObject({ code: 4001 });
     const invalid: GatewayRpcSender = { async sendRpc<T>() { return {} as T; } };
     await expect(createSessionBranch(invalid, "runtime-parent")).rejects.toThrow("runtime session ID");
+  });
+});
+
+
+describe("switchSessionModel", () => {
+  it("uses config.set with the model key, original spec and runtime session", async () => {
+    const response = { key: "model", value: "claude-sonnet" };
+    const { gateway, sendRpc } = gatewayReturning(response);
+    await expect(switchSessionModel(gateway, "runtime-model-1", "claude-sonnet --provider anthropic --session"))
+      .resolves.toBe(response);
+    expect(sendRpc).toHaveBeenCalledOnce();
+    expect(sendRpc).toHaveBeenCalledWith(mobileGatewayMethods.CONFIG_SET, {
+      key: "model", value: "claude-sonnet --provider anthropic --session", session_id: "runtime-model-1"
+    });
+  });
+
+  it("adds expensive-model confirmation only after explicit confirmation", async () => {
+    const { gateway, sendRpc } = gatewayReturning({ key: "model", value: "opus" });
+    await switchSessionModel(gateway, "runtime-model-2", "opus --provider anthropic --session", true);
+    expect(sendRpc).toHaveBeenCalledWith(mobileGatewayMethods.CONFIG_SET, {
+      key: "model", value: "opus --provider anthropic --session", session_id: "runtime-model-2", confirm_expensive_model: true
+    });
+  });
+
+  it("rejects missing sessions, blank specs and malformed responses", async () => {
+    const { gateway, sendRpc } = gatewayReturning({});
+    await expect(switchSessionModel(gateway, "", "gpt-4o")).rejects.toThrow("runtime session ID");
+    await expect(switchSessionModel(gateway, "runtime-1", "  ")).rejects.toThrow("model specification");
+    expect(sendRpc).not.toHaveBeenCalled();
+    const invalid: GatewayRpcSender = { async sendRpc<T>() { return { key: "reasoning" } as T; } };
+    await expect(switchSessionModel(invalid, "runtime-1", "gpt-4o")).rejects.toThrow("different key");
   });
 });

@@ -9,6 +9,7 @@ export type SlashCommand =
   | { kind: "undo"; count: string }
   | { kind: "fork"; name: string }
   | { kind: "reasoning"; argument: string }
+  | { kind: "model"; argument: string }
   | { kind: "unsupported-special"; name: string }
   | { kind: "dispatch"; command: string; name: string; argument: string };
 
@@ -56,6 +57,7 @@ export function classifySlashCommand(input: string): SlashCommand {
     case "/reasoning":
       return { kind: "reasoning", argument };
     case "/model":
+      return { kind: "model", argument };
     case "/update":
     case "/btw":
     case "/compress":

@@ -119,6 +119,35 @@ export function dispatchSlashCommand(
   });
 }
 
+/**
+ * Switch the active runtime session model through the gateway config API.
+ * Android routes /model here (not command.dispatch or prompt.submit).
+ */
+export async function switchSessionModel(
+  gateway: GatewayRpcSender,
+  runtimeSessionId: string,
+  spec: string,
+  confirmExpensive = false
+): Promise<Record<string, unknown>> {
+  if (!runtimeSessionId.trim()) throw new TypeError("A runtime session ID is required");
+  const value = spec.trim();
+  if (!value) throw new TypeError("A model specification is required");
+  const params: Record<string, unknown> = {
+    key: "model",
+    value,
+    session_id: runtimeSessionId
+  };
+  if (confirmExpensive) params.confirm_expensive_model = true;
+  const result = await gateway.sendRpc<Record<string, unknown>>(mobileGatewayMethods.CONFIG_SET, params);
+  if (typeof result !== "object" || result === null || Array.isArray(result)) {
+    throw new Error("Invalid model config.set response.");
+  }
+  if (typeof result.key === "string" && result.key !== "model") {
+    throw new Error("Gateway returned a config.set response for a different key.");
+  }
+  return result;
+}
+
 export interface SessionBranchResult {
   session_id: string;
   stored_session_id?: string;
