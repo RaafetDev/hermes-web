@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { mobileGatewayMethods } from "../gateway/methods";
+import { GatewayRpcError } from "../gateway/gatewaySocket";
 import { HermesVaultService } from "./vaultService";
 describe("HermesVaultService", () => {
   it("loads source status and item metadata without exposing credential values", async () => {
@@ -31,6 +32,11 @@ describe("HermesVaultService", () => {
       [mobileGatewayMethods.VAULT_LOCK, { name: "1password" }],
       [mobileGatewayMethods.VAULT_LOCK, {}]
     ]);
+  });
+  it("sanitizes RPC failures so secret-bearing unlock requests are never echoed", async () => {
+    const service = new HermesVaultService(() => ({ sendRpc: vi.fn().mockRejectedValue(new GatewayRpcError(4000, "bad password: secret")) }));
+    await expect(service.unlockSource("1password", "secret")).rejects.toThrow("Credential vault request failed");
+    await expect(service.unlockSource("1password", "secret")).rejects.not.toThrow("secret");
   });
   it("requires an active gateway and validates response envelopes", async () => {
     const disconnected = new HermesVaultService(() => null);
