@@ -336,6 +336,7 @@ async function restoreRejectedAttachments(id: string): Promise<void> {
     if (draft.value.trim() && !window.confirm("Replace the current draft with the rejected receipt's original text?")) {
       return;
     }
+    draft.value = snapshot.text;
     const existing = new Set(pendingAttachments.value.map((file) => `${file.name}:${file.size}:${file.lastModified}`));
     const additions = restored.filter((file) => !existing.has(`${file.name}:${file.size}:${file.lastModified}`));
     pendingAttachments.value = [...pendingAttachments.value, ...additions];
@@ -1049,7 +1050,7 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
     } else {
       if (files.length > 0) {
         pendingAttachments.value = pendingAttachments.value.filter((file) => !files.includes(file));
-        notice.value = "Delivery is uncertain. The original files are not persisted by this browser build; reattach them before another send.";
+        notice.value = "Delivery is uncertain. Original files remain in this browser's IndexedDB until the transcript confirms the send; no automatic retry will occur.";
       } else {
         notice.value = "The gateway returned an unrecognized status. Delivery is uncertain; the draft was kept.";
       }
