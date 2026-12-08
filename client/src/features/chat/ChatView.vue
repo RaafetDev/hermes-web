@@ -340,7 +340,6 @@ async function restoreRejectedAttachments(id: string): Promise<void> {
     const existing = new Set(pendingAttachments.value.map((file) => `${file.name}:${file.size}:${file.lastModified}`));
     const additions = restored.filter((file) => !existing.has(`${file.name}:${file.size}:${file.lastModified}`));
     pendingAttachments.value = [...pendingAttachments.value, ...additions];
-    if (!draft.value.trim()) draft.value = snapshot.text;
     notice.value = `Restored ${additions.length} attachment(s) from local storage. Review the composer before sending a new prompt.`;
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : "Could not restore the original attachment bytes.";
