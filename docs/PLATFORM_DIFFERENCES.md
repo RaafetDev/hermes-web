@@ -16,3 +16,10 @@ export interface ProjectFolderParams { id:string; path:string; }
 - Project mutations and discovery use profile-scoped gateway RPC methods. The shared gateway decorator attaches the active profile to the `projects.*` allowlisted methods.
 - The browser currently accepts a folder path as text instead of porting Android's remote folder picker. Repository suggestions come from `projects.discover_repos`; this is not a filesystem scan.
 - The Projects view refreshes after mutations and guards list loads and mutations against a service/profile switch. Android's debounced `change` event refresh remains pending.
+
+
+## Hosted rooms
+
+- The web port currently supports read-only hosted-room capability negotiation, room listing, room snapshots, member roster and event-log reads over the Gateway WebSocket. Every RPC carries the active profile explicitly, matching the Android hosted-room source.
+- The current view uses manual refresh. Android's `groups.changed` broadcast gate and adaptive 2-second/15-second backstop polling are not yet ported.
+- Sending messages, idempotent pending-send recovery, stopping, retrying, resolving approvals and editing room context are intentionally unavailable until their controller state machine and exact confirmation flows are ported.
