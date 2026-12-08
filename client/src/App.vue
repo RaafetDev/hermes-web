@@ -326,6 +326,7 @@ function createAuthenticatedServices(endpoint: ServerEndpoint, credential: Authe
     ? { mode: "token" as const, accessToken: credential.credential }
     : { mode: "cookie" as const };
   sessionService.value = new HermesSessionService({ endpoint, authentication, profile: activeProfileId.value });
+  audioService.value = new HermesAudioService({ endpoint, authentication, profile: activeProfileId.value });
   cronService.value = new HermesCronService({ endpoint, authentication, profile: activeProfileId.value });
   webhookService.value = new HermesWebhookService({ endpoint, authentication, profile: activeProfileId.value });
   profileService.value = new HermesProfileService({ endpoint, authentication });
@@ -440,6 +441,7 @@ async function validateCredentials(): Promise<void> {
     }
   } catch (error) {
     sessionService.value = null;
+   audioService.value = null;
    audioService.value = null;
     cronService.value = null;
     webhookService.value = null;
