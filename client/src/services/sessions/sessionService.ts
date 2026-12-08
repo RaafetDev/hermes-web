@@ -1,4 +1,5 @@
 import { HermesHttpClient, type HermesHttpClientOptions, type RestAuthentication } from "../http/httpClient";
+import { classifyChatAttachment, normalizeGatewayMediaPath } from "../../features/chat/messageAttachments";
 import type {
   EmptySessionsCountResponse,
   LatestDescendantResponse,
@@ -123,11 +124,34 @@ function createRequestId(): string {
 
 export class HermesSessionService {
   private readonly client: HermesHttpClient;
+  private readonly endpoint: ServerEndpoint;
+  private readonly authentication: RestAuthentication;
   private readonly profile: string | null;
 
   constructor(options: SessionServiceOptions) {
     this.client = new HermesHttpClient(options);
+    this.endpoint = options.endpoint;
+    this.authentication = options.authentication;
     this.profile = options.profile?.trim() || null;
+  }
+
+  /** Build the same authenticated gateway media URL as Android GatewayFileClient.
+   * Audio/video use the seekable stream route; other files use the download route.
+   * Token mode follows the upstream query-token contract because browser media elements
+   * cannot attach the REST Authorization header. Cookie-gated mode never puts a token in the URL.
+   */
+  buildChatAttachmentUrl(path: string, mimeType?: string | null, profile: string | null = this.profile): string | null {
+    const normalized = normalizeGatewayMediaPath(path);
+    if (!normalized) return null;
+    const media = classifyChatAttachment(normalized, mimeType);
+    const streamed = media.kind === "audio" || media.kind === "video";
+    const url = this.endpoint.resolve(streamed ? "api/files/stream" : "api/files/download");
+    url.searchParams.set("path", normalized);
+    if (this.authentication.mode === "token" && this.authentication.accessToken) {
+      url.searchParams.set("token", this.authentication.accessToken);
+    }
+    if (streamed && profile?.trim()) url.searchParams.set("profile", profile.trim());
+    return url.toString();
   }
 
   /** Upload using the same gateway routes as Android's ChatAttachmentStager. */
