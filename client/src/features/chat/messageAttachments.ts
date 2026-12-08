@@ -144,7 +144,7 @@ export function extractHostMedia(content: string): HostMediaItem[] {
   return items;
 }
 
-function classify(path: string, suppliedMime?: string | null): { kind: ChatAttachmentKind; mimeType: string } {
+export function classifyChatAttachment(path: string, suppliedMime?: string | null): { kind: ChatAttachmentKind; mimeType: string } {
   const mime = suppliedMime?.split(";")[0]?.trim().toLowerCase() ?? "";
   if (mime.startsWith("image/")) return { kind: "image", mimeType: suppliedMime! };
   if (mime.startsWith("audio/") || mime === "application/ogg" || mime === "application/x-flac") {
@@ -170,7 +170,7 @@ function makeAttachment(
   suppliedMime?: string | null,
   contentOffset: number | null = null
 ): HydratedChatAttachment | null {
-  const media = classify(path, suppliedMime);
+  const media = classifyChatAttachment(path, suppliedMime);
   const url = mediaUrl(path, media.mimeType);
   if (!url) return null;
   return {
