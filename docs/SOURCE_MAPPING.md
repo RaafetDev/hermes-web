@@ -370,3 +370,12 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `client/src/features/chat/slashCommands.ts` | `SlashCommandDispatcher.kt` | `/update` is intercepted and never sent to the slash worker or prompt endpoint | Slash tests cover case-insensitive command routing |
 | `client/src/features/chat/ChatView.vue` | `ChatViewModel.kt` update flow and shared ActionProgressDialog | Confirmation, server update start, action status polling with bounded consecutive failure handling, log tail and update receipt follow-ups | CI typecheck/build/Docker smoke/unit tests |
 | `client/src/App.vue` | Android shared REST service usage | Passes the profile-scoped `HermesSystemService` into ChatView | Existing System service contract tests cover update routes |
+
+
+## Chat context compression
+
+| Web target | Android source | Ported behavior | Verification |
+|---|---|---|---|
+| `client/src/features/chat/slashCommands.ts` | `SlashCommandDispatcher.kt` | `/compress` and `/compact` are routed to the dedicated handler, not generic slash dispatch | Slash tests cover both aliases and focus topic |
+| `client/src/features/chat/chatService.ts`, `client/src/services/gateway/gatewaySocket.ts` | `SessionMisc.kt`, `RpcMethod.kt`, `ChatViewModel.kt` | `session.compress` uses runtime session ID, optional `focus_topic` and a 300-second request timeout | Service tests verify exact payload and timeout; socket tests verify explicit timeout behavior |
+| `client/src/features/chat/ChatView.vue` | `ChatViewModel.kt` compression result handler | Handles preview/no-op without replacing history; resumes returned target session; applies returned canonical messages when row IDs are complete or refreshes REST transcript otherwise; reports compression summary | CI typecheck/build/Docker smoke/unit tests; local Room persistence barrier and context usage refresh remain platform-specific gaps |
