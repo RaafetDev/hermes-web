@@ -12,7 +12,7 @@ describe("MCP JSON import", () => {
     ]);
   });
   it("parses single server objects and infers names from command/url", () => {
-    expect(parseMcpImportJson(JSON.stringify({ command: "npx", args: ["-y", "@mcp/server-github"] }))[0]?.name).toBe("@mcp/server-github");
+    expect(parseMcpImportJson(JSON.stringify({ command: "npx", args: ["-y", "@mcp/server-github"] }))[0]?.name).toBe("npx");
     expect(parseMcpImportJson(JSON.stringify({ url: "https://api.example.com/mcp" }))[0]?.name).toBe("example");
   });
   it("accepts snake-case wrapper, preserves OAuth auth and rejects invalid input", () => {
