@@ -109,7 +109,7 @@ async function refreshSelectedRoom(): Promise<void> {
 
 function handleGatewayEvent(event: ParsedGatewayEvent): void {
   if (event.type !== "groups.changed") return;
-  if (event.roomIds === null) {
+  if (!event.roomIds) {
     void load();
     return;
   }
