@@ -47,8 +47,13 @@ describe("Android-compatible slash command routing", () => {
     });
   });
 
+  it("routes /btw to its dedicated context-aware side-question RPC", () => {
+    expect(classifySlashCommand("/btw what changed?")).toEqual({ kind: "btw", argument: "what changed?" });
+    expect(classifySlashCommand("/BTW")).toEqual({ kind: "btw", argument: "" });
+  });
+
   it("does not misroute other Android commands that require dedicated RPC or REST handlers", () => {
-    for (const command of ["/update", "/btw context", "/compress", "/compact"]) {
+    for (const command of ["/update", "/compress", "/compact"]) {
       expect(classifySlashCommand(command)).toMatchObject({ kind: "unsupported-special" });
     }
   });

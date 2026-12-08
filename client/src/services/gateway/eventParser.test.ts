@@ -109,6 +109,16 @@ describe("upstream gateway event parser", () => {
     })).toMatchObject({ runtimeSessionId: "runtime", storedSessionId: "stored", reason: "idle" });
   });
 
+  it("parses the side-question completion event without treating it as a chat transcript message", () => {
+    expect(parseGatewayEvent({
+      type: "btw.complete", session_id: "runtime-side",
+      payload: { task_id: "btw-1", question: "What is this?", text: "  A concise answer.  " }
+    })).toMatchObject({
+      type: "btw.complete", sessionId: "runtime-side", taskId: "btw-1",
+      question: "What is this?", text: "A concise answer."
+    });
+  });
+
   it("retains unknown event types and their payload for future feature reducers", () => {
     const raw = { type: "future.feature.event", session_id: "s1", payload: { value: 1 } };
     expect(parseGatewayEvent(raw)).toMatchObject({
