@@ -70,6 +70,18 @@ describe("chat auxiliary gateway event reducer", () => {
     expect(next.subagents).toEqual([]);
   });
 
+  it("retains cancelled subagents when Android would not clear the indicator", () => {
+    let state = createInitialChatAuxiliaryState();
+    state = reduceChatAuxiliaryEvent(state, {
+      type: "subagent.progress", sessionId: "runtime-1",
+      payload: { subagent_id: "child-cancelled", status: "cancelled" }
+    }, "runtime-1");
+    const next = reduceChatAuxiliaryEvent(state, {
+      type: "message.start", sessionId: "runtime-1", payload: null
+    }, "runtime-1");
+    expect(next.subagents).toHaveLength(1);
+  });
+
   it("upserts subagents by stable id, deduplicates log tails and caps logs at 30", () => {
     let state = createInitialChatAuxiliaryState();
     state = reduceChatAuxiliaryEvent(state, {
