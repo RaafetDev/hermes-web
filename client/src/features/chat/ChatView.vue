@@ -2331,6 +2331,65 @@ async function dismissVaultCode(): Promise<void> {
   await respondToVaultPrompt(prompt, mobileGatewayMethods.VAULT_CODE_RESPOND, "code", "", "");
 }
 
+async function respondToCredentialPrompt(
+  prompt: CredentialPrompt,
+  method: typeof mobileGatewayMethods.SUDO_RESPOND | typeof mobileGatewayMethods.SECRET_RESPOND,
+  field: "password" | "value",
+  value: string
+): Promise<void> {
+  const sessionId = prompt.sessionId || runtimeSessionId.value;
+  if (!sessionId || credentialPromptBusy.value) return;
+  const params: Record<string, unknown> = { session_id: sessionId, [field]: value };
+  if (prompt.requestId) params.request_id = prompt.requestId;
+  credentialPromptBusy.value = true;
+  try {
+    if (prompt.serverRequestId) {
+      props.gateway.respondToServerRequest(prompt.serverRequestId, { value });
+    } else {
+      await props.gateway.sendRpc(method, params);
+    }
+    notice.value = value ? "Credential response sent." : "Credential prompt dismissed.";
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not respond to the credential prompt.";
+  } finally {
+    credentialPromptBusy.value = false;
+  }
+}
+
+async function submitSudoPrompt(): Promise<void> {
+  const prompt = sudoPrompt.value;
+  const value = sudoPassword.value;
+  if (!prompt || !value) return;
+  sudoPrompt.value = null;
+  sudoPassword.value = "";
+  await respondToCredentialPrompt(prompt, mobileGatewayMethods.SUDO_RESPOND, "password", value);
+}
+
+async function dismissSudoPrompt(): Promise<void> {
+  const prompt = sudoPrompt.value;
+  if (!prompt) return;
+  sudoPrompt.value = null;
+  sudoPassword.value = "";
+  await respondToCredentialPrompt(prompt, mobileGatewayMethods.SUDO_RESPOND, "password", "");
+}
+
+async function submitSecretPrompt(): Promise<void> {
+  const prompt = secretPrompt.value;
+  const value = secretValue.value;
+  if (!prompt || !value) return;
+  secretPrompt.value = null;
+  secretValue.value = "";
+  await respondToCredentialPrompt(prompt, mobileGatewayMethods.SECRET_RESPOND, "value", value);
+}
+
+async function dismissSecretPrompt(): Promise<void> {
+  const prompt = secretPrompt.value;
+  if (!prompt) return;
+  secretPrompt.value = null;
+  secretValue.value = "";
+  await respondToCredentialPrompt(prompt, mobileGatewayMethods.SECRET_RESPOND, "value", "");
+}
+
 function projectionPluginSummary(card: NonNullable<ChatLocalProjection["pluginCard"]>): string {
   return [card.directiveName, ...Object.entries(card.directiveAttrs).map(([key, value]) => key + "=" + value)]
     .filter(Boolean).join(" · ");
