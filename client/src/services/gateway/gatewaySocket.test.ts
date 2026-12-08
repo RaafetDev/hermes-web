@@ -135,6 +135,31 @@ describe("HermesGatewaySocket", () => {
     expect(client.status).toBe("closed");
   });
 
+  it("honors an explicit long-running RPC timeout", async () => {
+    let fake!: FakeWebSocket;
+    const client = new HermesGatewaySocket((url) => { fake = new FakeWebSocket(url); return fake as unknown as WebSocket; });
+    const opening = client.connect(ServerEndpoint.parse("https://dashboard.test/"), "token", "token-value");
+    fake.open();
+    await opening;
+    const timeoutSpy = vi.spyOn(globalThis, "setTimeout");
+    const pending = client.sendRpc(mobileGatewayMethods.SESSION_COMPRESS, { session_id: "runtime-1" }, 300_000);
+    const request = JSON.parse(fake.sent[0]!);
+    expect(timeoutSpy).toHaveBeenCalledWith(expect.any(Function), 300_000);
+    fake.receive({ id: request.id, result: { status: "noop" } });
+    await expect(pending).resolves.toEqual({ status: "noop" });
+    timeoutSpy.mockRestore();
+  });
+
+  it("rejects non-positive RPC timeouts before sending", async () => {
+    let fake!: FakeWebSocket;
+    const client = new HermesGatewaySocket((url) => { fake = new FakeWebSocket(url); return fake as unknown as WebSocket; });
+    const opening = client.connect(ServerEndpoint.parse("https://dashboard.test/"), "token", "token-value");
+    fake.open();
+    await opening;
+    await expect(client.sendRpc(mobileGatewayMethods.SESSION_COMPRESS, {}, 0)).rejects.toThrow("positive finite number");
+    expect(fake.sent).toHaveLength(0);
+  });
+
   it("maps JSON-RPC errors to GatewayRpcError", async () => {
     let fake!: FakeWebSocket;
     const client = new HermesGatewaySocket((url) => { fake = new FakeWebSocket(url); return fake as unknown as WebSocket; });
