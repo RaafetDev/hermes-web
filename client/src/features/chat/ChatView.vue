@@ -2232,7 +2232,10 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
   switch (event.type) {
     case "review.summary": {
       const text = event.text?.trim();
-      if (text) liveRows.value.push({ id: nextLiveId(), role: "system", content: text, status: "Review summary" });
+      if (text) {
+        currentTurnNoticeTexts.add(text);
+        liveRows.value.push({ id: nextLiveId(), role: "system", content: text, status: "Review summary" });
+      }
       break;
     }
     case "background.complete":
