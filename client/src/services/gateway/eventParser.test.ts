@@ -119,6 +119,22 @@ describe("upstream gateway event parser", () => {
     });
   });
 
+  it("parses source-defined approval choices and validates sandbox targets", () => {
+    expect(parseGatewayEvent({
+      type: "approval.request", session_id: "runtime-approval",
+      payload: { request_id: "approval-1", command: "rm -rf /tmp/cache", description: "Delete cache", allow_session: true, allow_permanent: false }
+    })).toMatchObject({
+      type: "approval.request", requestId: "approval-1", command: "rm -rf /tmp/cache",
+      description: "Delete cache", choices: ["once", "session", "deny"], allowPermanent: false, approvalKind: "command"
+    });
+    expect(parseGatewayEvent({
+      type: "approval.request", session_id: "runtime-approval",
+      payload: { prompt_id: "sandbox-1", kind: "network", host: "api.example.test", choices: ["once", "deny"], risk: "Outbound access" }
+    })).toMatchObject({ requestId: "sandbox-1", approvalKind: "network", host: "api.example.test", choices: ["once", "deny"], approvalRisk: "Outbound access" });
+    expect(parseGatewayEvent({ type: "approval.request", payload: { kind: "access" } })).toBeNull();
+    expect(parseGatewayEvent({ type: "approval.request", payload: { kind: "unknown" } })).toBeNull();
+  });
+
   it("parses credential-vault request and expiry events without losing request identity", () => {
     expect(parseGatewayEvent({
       type: "vault.unlock.request", session_id: "runtime-vault",
