@@ -522,7 +522,7 @@ onUnmounted(() => {
       </header>
 
       <div class="content">
-        <McpServersView v-if="activeView === 'mcp' && mcpService" :service="mcpService" :gateway="gatewaySocket" />
+        <McpServersView v-if="activeView === 'mcp' && mcpService" :service="mcpService" :gateway="gatewaySocket" :gateway-status="gatewayStatus" />
          <ToolsetsView v-else-if="activeView === 'toolsets' && toolsetsService" :service="toolsetsService" />
          <PluginsView v-else-if="activeView === 'plugins' && pluginsService" :service="pluginsService" />
          <FilesView v-else-if="activeView === 'files' && filesService" :service="filesService" />

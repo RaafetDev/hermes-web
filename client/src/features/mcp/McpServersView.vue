@@ -7,7 +7,7 @@ import type { McpOAuthFlowResponse } from "@hermes-web/shared/types";
 import type { HermesGatewaySocket } from "../../services/gateway/gatewaySocket";
 import { decodeMcpRuntimeStatus, estimateMcpToolTokens, formatMcpTokenOverhead, resolveMcpHealth, type McpRuntimeStatus } from "./mcpRuntime";
 
-const props = defineProps<{ service: HermesMcpService; gateway?: HermesGatewaySocket | null }>();
+const props = defineProps<{ service: HermesMcpService; gateway?: HermesGatewaySocket | null; gatewayStatus?: string }>();
 type Tab = "installed" | "catalog";
 type Mode = "http" | "stdio";
 const tab = ref<Tab>("installed");
@@ -98,23 +98,32 @@ function stateClass(value: string): string {
     : ["disabled", "disconnected", "unknown"].includes(v) ? "neutral" : "warning";
 }
 
+async function loadRuntimeStatus(): Promise<void> {
+  if (!props.gateway || props.gatewayStatus !== "ready") {
+    runtimeStatus.value = null;
+    return;
+  }
+  try {
+    const decoded = decodeMcpRuntimeStatus(await props.gateway.sendRpc<unknown>("mcp.servers.status"));
+    runtimeStatus.value = decoded ? Object.fromEntries(decoded) : null;
+  } catch {
+    // REST server configuration remains useful when the gateway RPC is unavailable.
+    runtimeStatus.value = null;
+  }
+}
+
 async function loadServers(): Promise<void> {
   loading.value = true;
   error.value = "";
   try {
     const [serverResult, runtimeResult] = await Promise.allSettled([
       props.service.getServers(),
-      props.gateway?.status === "ready" ? props.gateway.sendRpc<unknown>("mcp.servers.status") : Promise.resolve(null)
+      loadRuntimeStatus()
     ]);
     if (serverResult.status === "rejected") throw serverResult.reason;
     servers.value = serverResult.value;
     testResults.value = {};
-    if (runtimeResult.status === "fulfilled") {
-      const decoded = decodeMcpRuntimeStatus(runtimeResult.value);
-      runtimeStatus.value = decoded ? Object.fromEntries(decoded) : null;
-    } else {
-      runtimeStatus.value = null;
-    }
+    // loadRuntimeStatus owns its independent failure handling.
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : "Failed to load MCP servers.";
   } finally { loading.value = false; }
@@ -127,6 +136,7 @@ async function loadCatalog(): Promise<void> {
   finally { catalogLoading.value = false; }
 }
 watch(tab, value => { if (value === "catalog" && !catalog.value.length && !catalogLoading.value) void loadCatalog(); });
+watch(() => props.gatewayStatus, value => { if (value === "ready") void loadRuntimeStatus(); else runtimeStatus.value = null; });
 onMounted(() => { disposed = false; void loadServers(); });
 onUnmounted(() => {
   disposed = true;
