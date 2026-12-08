@@ -19,6 +19,7 @@ import type { HermesAudioService } from "../../services/audio/audioService";
 import { appendSpeechDraft, getSpeechRecognitionConstructor, type SpeechRecognitionLike } from "./speechInput";
 import { compressSessionContext, createSessionBranch, createSubmissionId, dispatchSlashCommand, interruptSession, submitPrompt, submitSideQuestion, switchSessionModel, type PromptImageRef } from "./chatService";
 import { hydrateChatMessageAttachments } from "../../services/sessions/messageAttachments";
+import { createBrowserPendingAttachmentStore } from "./pendingAttachmentStore";
 import { StreamingBuffer } from "./streamingBuffer";
 import { applyToolOutputRisk } from "./toolRisk";
 import { classifySlashCommand, parseReasoningSlashArgs } from "./slashCommands";
@@ -141,6 +142,7 @@ const reasoningBuffer = new StreamingBuffer(33, (content) => { reasoningText.val
 let liveRowCounter = 0;
 let transcriptRequestGeneration = 0;
 let sendStore: ChatSendStore = createBrowserChatSendStore();
+const attachmentStore = createBrowserPendingAttachmentStore();
 const outboxDurable = typeof indexedDB !== "undefined";
 let outboxInitPromise: Promise<boolean> | null = null;
 let previousGatewayEventHandler: ((event: ParsedGatewayEvent) => void) | undefined;
@@ -280,6 +282,12 @@ async function removeAcknowledgedPendingSend(snapshot: PendingSend): Promise<voi
     error.value = "The receipt changed before it could be removed. Refresh the transcript and try again.";
     return;
   }
+  try {
+    await attachmentStore.remove(snapshot.id);
+  } catch (cause) {
+    error.value = cause instanceof Error ? `Receipt removed, but attachment cleanup failed: ${cause.message}` : "Receipt removed, but attachment cleanup failed.";
+    return;
+  }
   notice.value = "Local receipt removed. Server-side conversation history was not changed.";
 }
 
@@ -297,9 +305,44 @@ async function discardPendingSend(id: string): Promise<void> {
   if (!window.confirm("Discard this pending local send receipt?")) return;
   try {
     await sendStore.remove(id);
+    await attachmentStore.remove(id);
     refreshPendingSends();
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : "Could not discard the local receipt.";
+  }
+}
+
+/**
+ * Restore bytes from a known-rejected receipt into the composer.
+ * Unknown/accepted sends are intentionally excluded because retrying may duplicate work.
+ */
+async function restoreRejectedAttachments(id: string): Promise<void> {
+  const snapshot = sendStore.all().find((row) => row.id === id);
+  if (
+    !snapshot ||
+    snapshot.state !== "REJECTED" ||
+    snapshot.requiresAttachmentRecovery ||
+    snapshot.attachments.length === 0 ||
+    snapshot.scope !== props.scope ||
+    snapshot.sessionId !== selectedSessionId.value
+  ) return;
+
+  try {
+    const restored = await attachmentStore.restore(id, snapshot.attachments);
+    if (!restored) {
+      error.value = "The original attachment bytes are missing or do not match this receipt. Reattach the files manually.";
+      return;
+    }
+    if (draft.value.trim() && !window.confirm("Replace the current draft with the rejected receipt's original text?")) {
+      return;
+    }
+    const existing = new Set(pendingAttachments.value.map((file) => `${file.name}:${file.size}:${file.lastModified}`));
+    const additions = restored.filter((file) => !existing.has(`${file.name}:${file.size}:${file.lastModified}`));
+    pendingAttachments.value = [...pendingAttachments.value, ...additions];
+    if (!draft.value.trim()) draft.value = snapshot.text;
+    notice.value = `Restored ${additions.length} attachment(s) from local storage. Review the composer before sending a new prompt.`;
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not restore the original attachment bytes.";
   }
 }
 
@@ -485,7 +528,7 @@ async function initializeOutbox(): Promise<boolean> {
       outboxReady.value = true;
       refreshPendingSends();
       if (!outboxDurable) {
-        notice.value = "IndexedDB is unavailable; pending sends are kept only for this tab.";
+        notice.value = "IndexedDB is unavailable; pending sends are kept only for this tab and file attachments are disabled because their bytes cannot be recovered after reload.";
       }
       if (selectedSessionId.value && transcript.value.length) {
         try {
@@ -535,8 +578,11 @@ async function reconcilePendingSends(messages: readonly SessionMessage[], sessio
     ...pendingSendIdsConfirmedBySubmissionIds(submissionIds, scoped)
   ]);
 
-  // Persist each removal sequentially; every store write replaces the full receipt snapshot.
-  for (const id of confirmed) await sendStore.remove(id);
+  // Persist each removal sequentially; attachment bytes are retained until the exact REST row confirms delivery.
+  for (const id of confirmed) {
+    await sendStore.remove(id);
+    await attachmentStore.remove(id);
+  }
   refreshPendingSends();
 }
 
@@ -850,6 +896,12 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
       size: file.size,
       source: "LOCAL"
     }));
+    if (files.length > 0) {
+      if (!attachmentStore.durable) {
+        throw new Error("Persistent attachment storage is unavailable in this browser. No attachment was sent; enable IndexedDB or reattach later.");
+      }
+      await attachmentStore.save(receiptId, files);
+    }
     const receipt: PendingSend = {
       id: receiptId,
       scope: props.scope,
@@ -860,7 +912,7 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
       state: "SENDING",
       createdAt: Date.now(),
       attempts: 1,
-      requiresAttachmentRecovery: files.length > 0,
+      requiresAttachmentRecovery: false,
       userRowId: null,
       requiresExactReconciliation: false,
       userOrderingReleased: false,
@@ -952,16 +1004,6 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
     const fullText = fileRefs.length
       ? fileRefs.join("\n") + (text.trim() ? `\n\n${text}` : "")
       : text;
-    if (files.length > 0) {
-      await sendStore.update(receiptId, (current) => ({
-        ...current,
-        text: fullText,
-        attachments: attachmentMetadata,
-        requiresAttachmentRecovery: true
-      }));
-      refreshPendingSends();
-    }
-
     promptStarted = true;
     const result = await submitPrompt(props.gateway, {
       sessionId: runtimeId,
@@ -985,7 +1027,7 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
       state: nextState,
       userRowId,
       requiresExactReconciliation: nextState !== "REJECTED",
-      requiresAttachmentRecovery: files.length > 0,
+      requiresAttachmentRecovery: false,
       refusalReason: null
     }));
     refreshPendingSends();
@@ -1013,13 +1055,16 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
       }
     }
   } catch (cause) {
+    if (!receiptStored && files.length > 0) {
+      try { await attachmentStore.remove(receiptId); } catch { /* Preserve the original send error. */ }
+    }
     if (receiptStored) {
       try {
         await sendStore.update(receiptId, (current) => ({
           ...current,
           state: promptStarted ? "UNKNOWN" : "REJECTED",
           requiresExactReconciliation: promptStarted,
-          requiresAttachmentRecovery: files.length > 0,
+          requiresAttachmentRecovery: false,
           refusalReason: typeof cause === "object" && cause !== null
             ? refusalReasonOf(cause as { data?: unknown })
             : null
@@ -2448,8 +2493,14 @@ onUnmounted(() => {
         <small v-else-if="receipt.state === 'REJECTED'">
           The gateway rejected this prompt or its previous attachment requires recovery.
         </small>
-        <small v-if="receipt.requiresAttachmentRecovery || receipt.attachments.length > 0">
-          This browser does not persist the original file bytes. Reattach these files before creating another send; manual retry is disabled.
+        <small v-if="receipt.requiresAttachmentRecovery">
+          The original file bytes were not retained. Reattach these files manually; automatic retry is disabled.
+        </small>
+        <small v-else-if="receipt.attachments.length && receipt.state === 'REJECTED'">
+          Original file bytes are saved in this browser profile. Restore them to the composer to review and create a new send.
+        </small>
+        <small v-else-if="receipt.attachments.length">
+          Original file bytes are saved in IndexedDB. They are retained until the exact transcript row confirms delivery; no automatic retry is allowed.
         </small>
         <small v-else-if="receipt.state === 'SENDING'">
           Submission is in progress. A reload will conservatively recover it as UNKNOWN.
@@ -2458,6 +2509,15 @@ onUnmounted(() => {
           This send is waiting for an explicit queue/recovery workflow. It will not be sent automatically by this web port.
         </small>
         <div class="chat-outbox-actions">
+          <button
+            v-if="receipt.state === 'REJECTED' && receipt.attachments.length > 0 && !receipt.requiresAttachmentRecovery"
+            class="control"
+            type="button"
+            :disabled="sending"
+            @click="restoreRejectedAttachments(receipt.id)"
+          >
+            Restore attachments
+          </button>
           <button
             v-if="receipt.state !== 'SENDING' && !receipt.requiresAttachmentRecovery && receipt.attachments.length === 0"
             class="primary-button"
