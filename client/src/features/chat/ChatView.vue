@@ -2382,7 +2382,7 @@ function appendGatewayNotice(
 }
 
 function handleGatewayEvent(event: ParsedGatewayEvent): void {
-  const isGlobalEvent = event.type === "background.complete";
+  const isGlobalEvent = event.type === "background.complete" || event.type === "server.request.cancelled";
   if (!isGlobalEvent && (!runtimeSessionId.value || event.sessionId !== runtimeSessionId.value)) return;
 
   if (runtimeSessionId.value) {
@@ -2460,6 +2460,37 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
     case "approval.request":
       surfaceApprovalEvent(event);
       break;
+    case "server.request.cancelled": {
+      const requestId = event.serverRequestId ?? event.requestId;
+      if (!requestId) break;
+      const method = event.serverRequestMethod;
+      if (!method || method === "approval" || method === "approval.request") {
+        approvalPrompts.value = approvalPrompts.value.filter(prompt =>
+          prompt.serverRequestId !== requestId && prompt.requestId !== requestId && prompt.key !== requestId
+        );
+        if (approvalBusyKey.value === requestId) approvalBusyKey.value = null;
+      }
+      if (!method || method === "vault.unlock_prompt") {
+        if (promptMatches(vaultUnlockPrompt.value, event)) {
+          vaultUnlockPrompt.value = null;
+          vaultUnlockPassword.value = "";
+        }
+      }
+      if (!method || method === "vault.save_login") {
+        if (promptMatches(vaultSaveLoginPrompt.value, event)) {
+          vaultSaveLoginPrompt.value = null;
+          vaultSaveIdentifier.value = "";
+          vaultSavePassword.value = "";
+        }
+      }
+      if (!method || method === "vault.code") {
+        if (promptMatches(vaultCodePrompt.value, event)) {
+          vaultCodePrompt.value = null;
+          vaultCodeValue.value = "";
+        }
+      }
+      break;
+    }
     case "vault.unlock.request":
       vaultUnlockPrompt.value = {
         requestId: event.requestId ?? null, sessionId: event.sessionId,
