@@ -2433,6 +2433,7 @@ onUnmounted(() => {
         <button class="control" type="button" :disabled="sending || voiceRecording || voiceTranscribing || !audioService || gateway.status !== 'ready' || !runtimeSessionId" @click="startVoiceRecording">
           {{ voiceTranscribing ? "Transcribing…" : "Record voice note" }}
         </button>
+        <button v-if="voiceRecording" class="control" type="button" @click="stopVoiceRecording(true)">Cancel recording</button>
         <button v-if="voiceRecording" class="primary-button" type="button" @click="stopVoiceRecording()">Stop & transcribe</button>
         <button class="control" type="button" :disabled="sending || gateway.status !== 'ready' || !runtimeSessionId" @click="fileInput?.click()">
           Attach files
