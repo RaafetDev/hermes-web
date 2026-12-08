@@ -730,6 +730,7 @@ async function resumeSession(): Promise<void> {
   notice.value = "";
   dismissBtw();
   clearVaultPrompts();
+  stopDictation(true);
   runtimeSessionId.value = "";
   serverRunning.value = false;
   transcript.value = [];

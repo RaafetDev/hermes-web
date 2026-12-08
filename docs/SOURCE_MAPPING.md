@@ -396,3 +396,10 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 |---|---|---|
 | `VoiceNoteRecorder.kt`, `ChatMediaLaunchers.kt`, `VoiceNoteRecordingPanel.kt` | `ChatView.vue` | Browser MediaRecorder capture; chooses a supported WebM/Opus, Ogg/Opus or MP4 MIME type; minimum 500 ms, maximum 120 seconds; explicit stop, auto-stop and disposal cancellation. No Android hold-to-record gesture or microphone level meter. |
 | `VoiceNoteRepository.kt`, `AudioTranscription.kt`, `HermesApiService.kt` | `HermesAudioService`, `shared/src/types/audio.ts` | POST `api/audio/transcribe` with `data_url` and `mime_type`, profile query scope and configured REST auth; 25 MiB payload guard; no automatic replay of transcription POST; result inserted into editable composer draft. |
+
+
+## Chat speech dictation
+
+| Android source | Web implementation | Ported behavior and platform differences |
+|---|---|---|
+| `SpeechInputHelper.kt`, `ChatMediaLaunchers.kt` | `speechInput.ts`, `ChatView.vue` | Uses `SpeechRecognition` or `webkitSpeechRecognition` when exposed by the browser; selects the browser locale, collects final results and appends them to the editable draft; stop/cancel on session change and component disposal. Unsupported browsers receive an explicit message; browser speech recognition may use browser/vendor services and is not guaranteed to be on-device. |
