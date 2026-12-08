@@ -39,6 +39,15 @@ export interface ParsedGatewayEvent {
   description?: string | null;
   patternKeys?: string[];
   choices?: string[];
+  revision?: number | null;
+  todos?: unknown;
+  rowId?: number | null;
+  reactions?: Array<{ emoji: string; author: string }>;
+  reactionRole?: string;
+  pluginId?: string;
+  cardId?: string;
+  directiveName?: string | null;
+  directiveAttrs?: Record<string, string>;
   allowPermanent?: boolean | null;
   allowSession?: boolean | null;
   smartDenied?: boolean | null;
@@ -231,6 +240,70 @@ export function parseGatewayEvent(params: unknown): ParsedGatewayEvent | null {
         event.hint = stringValue(payload?.hint);
       }
       return event;
+
+    case "subagent.spawn_requested":
+    case "subagent.start":
+    case "subagent.progress":
+    case "subagent.complete":
+      return event;
+
+    case "review.summary":
+      event.text = (stringValue(payload?.text) ?? "").trim();
+      return event;
+
+    case "background.complete":
+      event.label = stringValue(payload?.label) ?? stringValue(payload?.name);
+      return event;
+
+    case "todo.updated": {
+      event.revision = nonNegativeInteger(payload?.revision) ?? nonNegativeInteger(params.revision);
+      const candidates = [
+        payload?.todos,
+        isRecord(payload?.args) ? payload.args.todos : undefined,
+        isRecord(payload?.parameters) ? payload.parameters.todos : undefined,
+        isRecord(payload?.result) ? payload.result.todos : undefined,
+        params.todos
+      ];
+      event.todos = candidates.find(Array.isArray) ?? [];
+      return event;
+    }
+
+    case "session.usage":
+      return event;
+
+    case "message.reaction": {
+      const rowId = payload?.row_id;
+      event.rowId = typeof rowId === "number" && Number.isSafeInteger(rowId) && rowId >= 0 ? rowId : null;
+      event.reactionRole = stringValue(payload?.role) ?? "";
+      event.reactions = Array.isArray(payload?.reactions)
+        ? payload.reactions.flatMap((item) => {
+            if (!isRecord(item)) return [];
+            const emoji = nonEmptyString(item.emoji);
+            if (!emoji) return [];
+            return [{ emoji, author: stringValue(item.author) ?? "" }];
+          })
+        : [];
+      return event.rowId === null ? null : event;
+    }
+
+    case "plugin.card": {
+      const pluginId = nonEmptyString(payload?.plugin_id)?.trim();
+      const cardId = nonEmptyString(payload?.card_id)?.trim();
+      const text = stringValue(payload?.text);
+      if (!pluginId || !cardId || !text?.trim()) return null;
+      event.pluginId = pluginId;
+      event.cardId = cardId;
+      event.text = text;
+      const directive = isRecord(payload?.directive) ? payload.directive : null;
+      event.directiveName = nonEmptyString(directive?.name);
+      event.directiveAttrs = {};
+      if (isRecord(directive?.attrs)) {
+        for (const [key, value] of Object.entries(directive.attrs)) {
+          if (typeof value === "string") event.directiveAttrs[key] = value;
+        }
+      }
+      return event;
+    }
 
     case "btw.complete":
       event.taskId = nonEmptyString(payload?.task_id);
