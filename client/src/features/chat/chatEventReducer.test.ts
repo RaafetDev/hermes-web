@@ -47,6 +47,17 @@ describe("chat auxiliary gateway event reducer", () => {
     });
   });
 
+  it("maps session.stats aliases into the same cumulative usage snapshot", () => {
+    const state = createInitialChatAuxiliaryState();
+    const next = reduceChatAuxiliaryEvent(state, {
+      type: "session.usage", sessionId: "runtime-1",
+      payload: { usage: { input_tokens: 18, output_tokens: 22, context_tokens: 900, context_length: 4096, tokens_per_s: 12.5 } }
+    }, "runtime-1");
+    expect(next.usage).toMatchObject({
+      input_tokens: 18, output_tokens: 22, context_used: 900, context_max: 4096, avg_tps: 12.5
+    });
+  });
+
   it("clears only terminal subagent indicators at the start of a new turn", () => {
     let state = createInitialChatAuxiliaryState();
     state = reduceChatAuxiliaryEvent(state, {
