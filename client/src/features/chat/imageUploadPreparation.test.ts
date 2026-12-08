@@ -71,18 +71,17 @@ describe("imageUploadPreparation", () => {
     const decode = vi.fn().mockResolvedValue(bitmap);
     vi.stubGlobal("createImageBitmap", decode);
     const drawImage = vi.fn();
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
-      drawImage
-    } as unknown as CanvasRenderingContext2D);
-    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function (
-      this: HTMLCanvasElement,
-      callback,
-      type
-    ) {
-      expect(this.width).toBe(2048);
-      expect(this.height).toBe(1024);
-      callback(new Blob([new Uint8Array(100_000)], { type: type || "image/jpeg" }));
-    });
+    const canvas = {
+      width: 0,
+      height: 0,
+      getContext: vi.fn(() => ({ drawImage })),
+      toBlob: vi.fn((callback: BlobCallback, type?: string) => {
+        expect(canvas.width).toBe(2048);
+        expect(canvas.height).toBe(1024);
+        callback(new Blob([new Uint8Array(100_000)], { type: type || "image/jpeg" }));
+      })
+    };
+    vi.stubGlobal("document", { createElement: vi.fn(() => canvas) });
 
     const original = new File([new Uint8Array(600_000)], "camera.jpeg", {
       type: "image/jpeg",
@@ -122,12 +121,15 @@ describe("imageUploadPreparation", () => {
       height: 2000,
       close: vi.fn()
     }));
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
-      drawImage: vi.fn()
-    } as unknown as CanvasRenderingContext2D);
-    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function (callback, type) {
-      callback(new Blob([new Uint8Array(600_000)], { type: type || "image/jpeg" }));
-    });
+    const canvas = {
+      width: 0,
+      height: 0,
+      getContext: vi.fn(() => ({ drawImage: vi.fn() })),
+      toBlob: vi.fn((callback: BlobCallback, type?: string) => {
+        callback(new Blob([new Uint8Array(600_000)], { type: type || "image/jpeg" }));
+      })
+    };
+    vi.stubGlobal("document", { createElement: vi.fn(() => canvas) });
     const file = new File([new Uint8Array(500_000)], "photo.jpg", { type: "image/jpeg" });
     await expect(prepareImageUpload(file)).resolves.toBe(file);
   });
