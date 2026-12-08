@@ -229,6 +229,7 @@ async function probeServer(): Promise<void> {
   skillsService.value = null;
   modelService.value = null;
   filesService.value = null;
+  projectsService.value = null;
   kanbanService.value = null;
   messagingService.value = null;
   accountConnectorsService.value = null;
@@ -460,6 +461,7 @@ onUnmounted(() => {
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'mcp' }" type="button" :disabled="!mcpService" @click="activeView = 'mcp'">MCP servers</button>
          <button class="nav-item" :class="{ 'nav-item-active': activeView === 'toolsets' }" type="button" :disabled="!toolsetsService" @click="activeView = 'toolsets'">Toolsets</button>
          <button class="nav-item" :class="{ 'nav-item-active': activeView === 'files' }" type="button" :disabled="!filesService" @click="activeView = 'files'">Files</button>
+         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'projects' }" type="button" :disabled="!projectsService || gatewayStatus !== 'ready'" @click="activeView = 'projects'">Projects</button>
          <button class="nav-item" :class="{ 'nav-item-active': activeView === 'kanban' }" type="button" :disabled="!kanbanService" @click="activeView = 'kanban'">Kanban</button>
          <button class="nav-item" :class="{ 'nav-item-active': activeView === 'messaging' }" type="button" :disabled="!messagingService" @click="activeView = 'messaging'">Messaging channels</button>
          <button class="nav-item" :class="{ 'nav-item-active': activeView === 'accountConnectors' }" type="button" :disabled="!accountConnectorsService || gatewayStatus !== 'ready'" @click="activeView = 'accountConnectors'">Account connectors</button>
@@ -502,6 +504,7 @@ onUnmounted(() => {
          <ToolsetsView v-else-if="activeView === 'toolsets' && toolsetsService" :service="toolsetsService" />
          <PluginsView v-else-if="activeView === 'plugins' && pluginsService" :service="pluginsService" />
          <FilesView v-else-if="activeView === 'files' && filesService" :service="filesService" />
+         <ProjectsView v-else-if="activeView === 'projects' && projectsService" :service="projectsService" />
          <KanbanView v-else-if="activeView === 'kanban' && kanbanService" :service="kanbanService" />
          <MessagingChannelsView v-else-if="activeView === 'messaging' && messagingService" :service="messagingService" />
          <AccountConnectorsView v-else-if="activeView === 'accountConnectors' && accountConnectorsService" :service="accountConnectorsService" />
@@ -509,6 +512,7 @@ onUnmounted(() => {
          <section v-else-if="activeView === 'vault' && !vaultService" class="panel"><h2>Connect to Hermes Gateway first</h2><p class="muted">The credential vault requires an active Gateway WebSocket connection.</p></section>
          <section v-else-if="activeView === 'accountConnectors' && !accountConnectorsService" class="panel"><h2>Connect to Hermes Gateway first</h2><p class="muted">Account connectors require an active Gateway WebSocket connection.</p></section>
          <section v-else-if="activeView === 'messaging' && !messagingService" class="panel"><h2>Connect to Hermes first</h2><p class="muted">Authenticate with a dashboard to configure messaging channels.</p></section>
+         <section v-else-if="activeView === 'projects' && !projectsService" class="panel"><h2>Connect to Hermes Gateway first</h2><p class="muted">Projects require an active Gateway WebSocket connection.</p></section>
          <section v-else-if="activeView === 'kanban' && !kanbanService" class="panel"><h2>Connect to Hermes first</h2><p class="muted">Authenticate with a dashboard to manage Kanban boards and tasks.</p></section>
          <section v-else-if="activeView === 'files' && !filesService" class="panel"><h2>Connect to Hermes first</h2><p class="muted">Authenticate with a dashboard to browse managed files.</p></section>
          <section v-else-if="activeView === 'plugins' && !pluginsService" class="panel"><h2>Connect to Hermes first</h2><p class="muted">Authenticate with a dashboard to manage plugins.</p></section>
