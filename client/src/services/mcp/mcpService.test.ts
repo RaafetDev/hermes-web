@@ -66,7 +66,9 @@ describe("HermesMcpService", () => {
       .mockResolvedValueOnce(json({ flowId: "flow/1", serverName: "remote", status: "completed" }))
       .mockResolvedValueOnce(json({ ok: true, status: "cancelled" }));
     const service = new HermesMcpService({ endpoint, authentication: { mode: "cookie" }, fetcher });
-    await service.startOAuth("server/name");
+    const controller = new AbortController();
+    await service.startOAuth("server/name", controller.signal);
+    expect(fetcher.mock.calls[0]![1]?.signal).toBe(controller.signal);
     await service.getOAuthFlow("flow/1");
     await service.cancelOAuthFlow("flow/1");
     expect(fetcher.mock.calls.map(call => [new URL(String(call[0])).pathname, call[1]?.method])).toEqual([

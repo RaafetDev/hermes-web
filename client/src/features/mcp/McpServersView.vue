@@ -5,6 +5,7 @@ import { HermesMcpService } from "../../services/mcp/mcpService";
 import { formatMcpImportSummary, parseMcpImportJson } from "./mcpImport";
 import type { McpOAuthFlowResponse } from "@hermes-web/shared/types";
 import type { HermesGatewaySocket } from "../../services/gateway/gatewaySocket";
+import { McpOAuthCoordinator, type McpOAuthSession } from "./mcpOAuthCoordinator";
 import { decodeMcpRuntimeStatus, estimateMcpToolTokens, formatMcpTokenOverhead, resolveMcpHealth, type McpRuntimeStatus } from "./mcpRuntime";
 
 const props = defineProps<{ service: HermesMcpService; gateway?: HermesGatewaySocket | null; gatewayStatus?: string }>();
@@ -45,9 +46,12 @@ const envSaving = ref(false);
 const oauthFlow = ref<McpOAuthFlowResponse | null>(null);
 const oauthServer = ref<string | null>(null);
 const oauthBusy = ref(false);
-const oauthGeneration = ref(0);
 let oauthPopup: Window | null = null;
+let oauthSession: McpOAuthSession | null = null;
 let disposed = false;
+const oauthCoordinator = new McpOAuthCoordinator(cause => {
+  if (!disposed) error.value = cause instanceof Error ? cause.message : "Failed to cancel OAuth authorization.";
+});
 
 const filteredServers = computed(() => servers.value.filter(server => {
   const matchesQuery = !query.value.trim() || [server.name, server.command, server.transport, server.url]
@@ -132,14 +136,23 @@ async function loadCatalog(): Promise<void> {
 }
 watch(tab, value => { if (value === "catalog" && !catalog.value.length && !catalogLoading.value) void loadCatalog(); });
 watch(() => props.gatewayStatus, value => { if (value === "ready") void loadRuntimeStatus(); else runtimeStatus.value = null; });
+watch(() => props.service, (next, previous) => {
+  if (next === previous) return;
+  oauthSession = null;
+  oauthFlow.value = null;
+  oauthBusy.value = false;
+  oauthServer.value = null;
+  oauthPopup?.close();
+  oauthPopup = null;
+  void oauthCoordinator.cancel();
+});
 onMounted(() => { disposed = false; void loadServers(); });
 onUnmounted(() => {
   disposed = true;
-  oauthGeneration.value++;
-  const flowId = oauthFlow.value?.flowId;
+  oauthSession = null;
   oauthPopup?.close();
   oauthPopup = null;
-  if (flowId) void props.service.cancelOAuthFlow(flowId).catch(() => undefined);
+  void oauthCoordinator.cancel();
 });
 
 
@@ -210,72 +223,114 @@ function safeOAuthUrl(value?: string | null): string | null {
   } catch { return null; }
 }
 
+function finishOAuthSession(session: McpOAuthSession): void {
+  oauthCoordinator.markTerminal(session);
+  if (oauthSession === session) oauthSession = null;
+  oauthBusy.value = false;
+  oauthServer.value = null;
+}
+
 async function startOAuth(server: McpServer): Promise<void> {
   if (oauthBusy.value || isPluginOwned(server)) return;
-  const generation = ++oauthGeneration.value;
+  const service = props.service;
+  const { session, previousCleanup } = oauthCoordinator.begin(service, service);
+  oauthSession = session;
   oauthServer.value = server.name;
   oauthBusy.value = true;
   error.value = "";
-  // Open synchronously before awaiting the API, otherwise popup blockers may reject it.
+  // Reserve the browser window synchronously to avoid popup blockers.
   oauthPopup = window.open("about:blank", "_blank");
   if (oauthPopup) oauthPopup.opener = null;
   let flowId: string | null = null;
   try {
-    const flow = await props.service.startOAuth(server.name);
-    flowId = flow.flowId;
-    if (disposed || generation !== oauthGeneration.value) {
-      if (flowId) await props.service.cancelOAuthFlow(flowId).catch(() => undefined);
+    if (!await previousCleanup) {
+      oauthCoordinator.abandon(session);
+      if (oauthSession === session) {
+        oauthSession = null;
+        oauthBusy.value = false;
+        oauthServer.value = null;
+        error.value = "The previous OAuth flow could not be cancelled. Retry authorization after resolving it.";
+      }
+      oauthPopup?.close();
+      oauthPopup = null;
       return;
     }
+    if (disposed || !oauthCoordinator.owns(session, props.service)) {
+      // The flow ID promise is awaited by cancellation; resolve it when no POST was started.
+      session.resolveFlowId(null);
+      return;
+    }
+
+    let flow: McpOAuthFlowResponse;
+    const startTimeout = window.setTimeout(() => session.abortController.abort(), 30_000);
+    try {
+      flow = await service.startOAuth(server.name, session.abortController.signal);
+    } finally {
+      window.clearTimeout(startTimeout);
+    }
+    flowId = flow.flowId || null;
+    session.resolveFlowId(flowId);
+    if (disposed || !oauthCoordinator.owns(session, props.service)) return;
+
     const authUrl = safeOAuthUrl(flow.authorizationUrl);
     if (authUrl && oauthPopup && !oauthPopup.closed) oauthPopup.location.href = authUrl;
     else if (oauthPopup && !oauthPopup.closed) oauthPopup.close();
     oauthPopup = null;
     oauthFlow.value = flow;
+
     if (!flowId || !authUrl) throw new Error("The server did not return a valid OAuth authorization URL.");
     if (["approved", "completed"].includes(flow.status)) {
+      finishOAuthSession(session);
       oauthFlow.value = null;
       notice.value = "OAuth authorization successful.";
       await loadServers();
       return;
     }
     if (["error", "cancelled", "expired"].includes(flow.status)) {
+      finishOAuthSession(session);
       oauthFlow.value = null;
-      throw new Error(flow.error || "OAuth " + flow.status + ".");
+      error.value = flow.error || "OAuth " + flow.status + ".";
+      return;
     }
-    await pollOAuthFlow(flowId, generation);
+    await pollOAuthFlow(flowId, session);
   } catch (cause) {
-    if (flowId && !disposed && generation === oauthGeneration.value) {
-      await props.service.cancelOAuthFlow(flowId).catch(() => undefined);
-    }
-    if (!disposed && generation === oauthGeneration.value) {
+    session.resolveFlowId(flowId);
+    if (!disposed && oauthCoordinator.owns(session, props.service)) {
+      const released = await oauthCoordinator.cancel();
+      oauthSession = null;
+      oauthBusy.value = false;
+      oauthServer.value = null;
       oauthFlow.value = null;
-      error.value = cause instanceof Error ? cause.message : "OAuth authorization failed.";
+      const reason = cause instanceof DOMException && cause.name === "AbortError" ? "OAuth authorization start timed out or was cancelled." : cause instanceof Error ? cause.message : "OAuth authorization failed.";
+      error.value = released ? reason : reason + " The server-side flow could not be cancelled; cleanup will be retried.";
     }
   } finally {
-    if (!disposed && generation === oauthGeneration.value) {
+    if (!disposed && oauthSession === session && oauthCoordinator.owns(session, props.service)) {
       oauthBusy.value = false;
       oauthServer.value = null;
     }
   }
 }
 
-async function pollOAuthFlow(flowId: string, generation: number): Promise<void> {
+async function pollOAuthFlow(flowId: string, session: McpOAuthSession): Promise<void> {
   let failures = 0;
-  while (!disposed && generation === oauthGeneration.value) {
+  while (!disposed && oauthCoordinator.owns(session, props.service)) {
     await new Promise(resolve => window.setTimeout(resolve, 2000));
-    if (disposed || generation !== oauthGeneration.value) return;
+    if (disposed || !oauthCoordinator.owns(session, props.service)) return;
     try {
-      const flow = await props.service.getOAuthFlow(flowId);
+      const flow = await session.service.getOAuthFlow(flowId);
+      if (disposed || !oauthCoordinator.owns(session, props.service)) return;
       failures = 0;
       oauthFlow.value = flow;
       if (["approved", "completed"].includes(flow.status)) {
+        finishOAuthSession(session);
         oauthFlow.value = null;
         notice.value = "OAuth authorization successful.";
         await loadServers();
         return;
       }
       if (["error", "cancelled", "expired"].includes(flow.status)) {
+        finishOAuthSession(session);
         oauthFlow.value = null;
         error.value = flow.error || "OAuth " + flow.status + ".";
         return;
@@ -288,19 +343,15 @@ async function pollOAuthFlow(flowId: string, generation: number): Promise<void> 
 }
 
 async function dismissOAuth(): Promise<void> {
-  const flowId = oauthFlow.value?.flowId;
-  oauthGeneration.value++;
   oauthFlow.value = null;
   oauthBusy.value = false;
   oauthServer.value = null;
   oauthPopup?.close();
   oauthPopup = null;
-  if (flowId) {
-    try {
-      const result = await props.service.cancelOAuthFlow(flowId);
-      notice.value = result.ok ? "OAuth authorization cancelled." : "The gateway did not confirm OAuth cancellation.";
-    } catch (cause) { error.value = cause instanceof Error ? cause.message : "Failed to cancel OAuth authorization."; }
-  }
+  const released = await oauthCoordinator.cancel();
+  oauthSession = null;
+  if (released) notice.value = "OAuth authorization cancelled.";
+  else error.value = "OAuth cancellation could not be confirmed. The next authorization attempt will retry cleanup.";
 }
 
 async function addServer(): Promise<void> {
