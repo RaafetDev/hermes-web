@@ -119,6 +119,27 @@ describe("upstream gateway event parser", () => {
     });
   });
 
+  it("parses credential-vault request and expiry events without losing request identity", () => {
+    expect(parseGatewayEvent({
+      type: "vault.unlock.request", session_id: "runtime-vault",
+      payload: { request_id: "unlock-1", backend: "1password", display_name: "1Password", server_request_id: "rpc-1" }
+    })).toMatchObject({
+      type: "vault.unlock.request", sessionId: "runtime-vault", requestId: "unlock-1",
+      backend: "1password", displayName: "1Password", serverRequestId: "rpc-1"
+    });
+    expect(parseGatewayEvent({
+      type: "vault.save_login.request", session_id: "runtime-vault",
+      payload: { request_id: "save-1", origin: "https://example.test", site: "Example" }
+    })).toMatchObject({ requestId: "save-1", origin: "https://example.test", site: "Example" });
+    expect(parseGatewayEvent({
+      type: "vault.code.request", session_id: "runtime-vault",
+      payload: { request_id: "code-1", site: "Example", hint: "Enter the six-digit code" }
+    })).toMatchObject({ requestId: "code-1", site: "Example", hint: "Enter the six-digit code" });
+    expect(parseGatewayEvent({
+      type: "vault.code.expire", session_id: "runtime-vault", payload: { request_id: "code-1" }
+    })).toMatchObject({ type: "vault.code.expire", requestId: "code-1" });
+  });
+
   it("retains unknown event types and their payload for future feature reducers", () => {
     const raw = { type: "future.feature.event", session_id: "s1", payload: { value: 1 } };
     expect(parseGatewayEvent(raw)).toMatchObject({

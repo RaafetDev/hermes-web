@@ -28,6 +28,13 @@ export interface ParsedGatewayEvent {
   runtimeSessionId?: string | null;
   title?: string | null;
   taskId?: string | null;
+  requestId?: string | null;
+  serverRequestId?: string | null;
+  backend?: string | null;
+  displayName?: string | null;
+  origin?: string | null;
+  site?: string | null;
+  hint?: string | null;
   question?: string | null;
   reason?: string | null;
   roomIds?: string[] | null;
@@ -160,6 +167,26 @@ export function parseGatewayEvent(params: unknown): ParsedGatewayEvent | null {
       event.reason = reason ? reason : null;
       return event;
     }
+
+    case "vault.unlock.request":
+    case "vault.unlock.expire":
+    case "vault.save_login.request":
+    case "vault.save_login.expire":
+    case "vault.code.request":
+    case "vault.code.expire":
+      event.requestId = stringValue(payload?.request_id);
+      event.serverRequestId = nonEmptyString(payload?.server_request_id) ?? nonEmptyString(params.server_request_id);
+      if (type.startsWith("vault.unlock.")) {
+        event.backend = stringValue(payload?.backend);
+        event.displayName = stringValue(payload?.display_name);
+      } else if (type.startsWith("vault.save_login.")) {
+        event.origin = stringValue(payload?.origin);
+        event.site = stringValue(payload?.site);
+      } else if (type.startsWith("vault.code.")) {
+        event.site = stringValue(payload?.site);
+        event.hint = stringValue(payload?.hint);
+      }
+      return event;
 
     case "btw.complete":
       event.taskId = nonEmptyString(payload?.task_id);
