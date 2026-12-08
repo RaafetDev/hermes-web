@@ -3230,6 +3230,26 @@ onUnmounted(() => {
           <div class="chat-model-actions"><button class="control" type="button" @click="approvalAlwaysConfirmKey = null">Cancel</button><button class="primary-button" type="button" @click="confirmAlwaysApproval">Confirm always allow</button></div>
         </section>
       </div>
+      <section v-if="sudoPrompt" class="chat-vault-prompt" aria-label="Administrator password request">
+        <header><strong>Administrator password required</strong><span class="muted">System permission</span></header>
+        <p class="muted">Hermes needs a password to continue an operation that requires elevated system privileges. The password is sent to the connected gateway and is not saved by this web application.</p>
+        <form @submit.prevent="submitSudoPrompt">
+          <label for="sudo-password">Administrator password</label>
+          <input id="sudo-password" v-model="sudoPassword" class="field-input" type="password" autocomplete="current-password" :disabled="credentialPromptBusy" />
+          <div class="chat-vault-actions"><button class="control" type="button" :disabled="credentialPromptBusy" @click="dismissSudoPrompt">Dismiss</button><button class="primary-button" type="submit" :disabled="credentialPromptBusy || !sudoPassword">Continue</button></div>
+        </form>
+      </section>
+
+      <section v-if="secretPrompt" class="chat-vault-prompt" aria-label="Secret value request">
+        <header><strong>Secret required</strong><span class="muted">{{ secretPrompt.envVar || "Protected value" }}</span></header>
+        <p class="muted">{{ secretPrompt.prompt || "Hermes needs a protected value to continue. It will be sent only to the connected gateway and will not be saved by this web application." }}</p>
+        <form @submit.prevent="submitSecretPrompt">
+          <label for="secret-prompt-value">{{ secretPrompt.envVar || "Secret value" }}</label>
+          <input id="secret-prompt-value" v-model="secretValue" class="field-input" type="password" autocomplete="off" :disabled="credentialPromptBusy" />
+          <div class="chat-vault-actions"><button class="control" type="button" :disabled="credentialPromptBusy" @click="dismissSecretPrompt">Dismiss</button><button class="primary-button" type="submit" :disabled="credentialPromptBusy || !secretValue">Submit</button></div>
+        </form>
+      </section>
+
       <section v-if="vaultUnlockPrompt" class="chat-vault-prompt" aria-label="Credential vault unlock request">
         <header><strong>Unlock {{ vaultUnlockPrompt.displayName || vaultUnlockPrompt.backend || "password manager" }}</strong><span class="muted">Credential vault</span></header>
         <p class="muted">Hermes needs permission to unlock this password manager for the current task. Your password is sent to the connected gateway and is not saved in this web application.</p>
