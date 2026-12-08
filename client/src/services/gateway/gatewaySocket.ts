@@ -72,7 +72,7 @@ export class HermesGatewaySocket {
     this.replayTracker = new GatewayReplayTracker<ParsedGatewayEvent>(
       (params) => this.sendRpc<SessionEventsSinceResult>(
         mobileGatewayMethods.SESSION_EVENTS_SINCE,
-        params,
+        { ...params },
         10_000
       ),
       (raw) => parseGatewayEvent(raw) ?? {
