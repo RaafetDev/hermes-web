@@ -24,6 +24,8 @@ import WebhooksView from "./features/webhooks/WebhooksView.vue";
 import { HermesWebhookService } from "./services/webhooks/webhookService";
 import ProfilesView from "./features/profiles/ProfilesView.vue";
 import { HermesProfileService } from "./services/profiles/profileService";
+import BotsView from "./features/bots/BotsView.vue";
+import { HermesBotRosterService } from "./services/bots/botRosterService";
 import AnalyticsView from "./features/analytics/AnalyticsView.vue";
 import { HermesAnalyticsService } from "./services/analytics/analyticsService";
 import AchievementsView from "./features/achievements/AchievementsView.vue";
@@ -99,6 +101,7 @@ const sessionService = shallowRef<HermesSessionService | null>(null);
 const cronService = shallowRef<HermesCronService | null>(null);
 const webhookService = shallowRef<HermesWebhookService | null>(null);
 const profileService = shallowRef<HermesProfileService | null>(null);
+const botRosterService = shallowRef<HermesBotRosterService | null>(null);
 const analyticsService = shallowRef<HermesAnalyticsService | null>(null);
 const achievementsService = shallowRef<HermesAchievementsService | null>(null);
 const logsService = shallowRef<HermesLogsService | null>(null);
@@ -122,7 +125,7 @@ const accountConnectorsService = shallowRef<AccountConnectorsService | null>(nul
 const vaultService = shallowRef<HermesVaultService | null>(null);
 const hostedRoomsService = shallowRef<HermesHostedRoomsService | null>(null);
 const pairingRefreshKey = ref(0);
-const activeView = ref<"overview" | "sessions" | "chat" | "localModels" | "memory" | "skills" | "models" | "cron" | "webhooks" | "profiles" | "analytics" | "achievements" | "logs" | "pairing" | "keys" | "billing" | "providers" | "system" | "mcp" | "toolsets" | "plugins" | "files" | "kanban" | "messaging" | "accountConnectors" | "vault" | "projects" | "hostedRooms">("overview");
+const activeView = ref<"overview" | "sessions" | "chat" | "localModels" | "memory" | "skills" | "models" | "cron" | "webhooks" | "profiles" | "bots" | "analytics" | "achievements" | "logs" | "pairing" | "keys" | "billing" | "providers" | "system" | "mcp" | "toolsets" | "plugins" | "files" | "kanban" | "messaging" | "accountConnectors" | "vault" | "projects" | "hostedRooms">("overview");
 const gatewayStatus = ref<GatewayConnectionStatus>("disconnected");
 const gatewayEventCount = ref(0);
 const serverRequestCount = ref(0);
@@ -200,6 +203,7 @@ watch(serverUrl, () => {
   accountConnectorsService.value = null;
   vaultService.value = null;
   hostedRoomsService.value = null;
+  botRosterService.value = null;
   activeProfileId.value = "default";
   localStorage.setItem("hermes-active-profile", "default");
   activeView.value = "overview";
@@ -239,6 +243,7 @@ async function probeServer(): Promise<void> {
   accountConnectorsService.value = null;
   vaultService.value = null;
   hostedRoomsService.value = null;
+  botRosterService.value = null;
   activeView.value = "overview";
   authMessage.value = "";
   authError.value = "";
@@ -344,6 +349,7 @@ function createAuthenticatedServices(endpoint: ServerEndpoint, credential: Authe
   accountConnectorsService.value = new AccountConnectorsService({ gateway: () => gatewaySocket, profile: activeProfileId.value });
   vaultService.value = new HermesVaultService(() => gatewaySocket);
   hostedRoomsService.value = new HermesHostedRoomsService(() => gatewaySocket);
+  botRosterService.value = new HermesBotRosterService(() => gatewaySocket);
 }
 
 async function switchActiveProfile(name: string): Promise<void> {
@@ -484,6 +490,7 @@ onUnmounted(() => {
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'cron' }" type="button" :disabled="!cronService" @click="activeView = 'cron'">Cron jobs</button>
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'webhooks' }" type="button" :disabled="!webhookService" @click="activeView = 'webhooks'">Webhooks</button>
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'profiles' }" type="button" :disabled="!profileService" @click="activeView = 'profiles'">Profiles</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'bots' }" type="button" :disabled="!profileService || !botRosterService || gatewayStatus !== 'ready'" @click="activeView = 'bots'">Bots</button>
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'analytics' }" type="button" :disabled="!analyticsService" @click="activeView = 'analytics'">Analytics</button>
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'achievements' }" type="button" :disabled="!achievementsService" @click="activeView = 'achievements'">Achievements</button>
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'logs' }" type="button" :disabled="!logsService" @click="activeView = 'logs'">Logs</button>
@@ -500,7 +507,7 @@ onUnmounted(() => {
 
     <main class="main-area">
       <header class="topbar">
-        <div class="topbar-title">{{ activeView === "overview" ? "Overview" : activeView === "sessions" ? "Session history" : activeView === "chat" ? "Chat" : activeView === "localModels" ? "Local models" : activeView === "memory" ? "Memory" : activeView === "skills" ? "Skills" : activeView === "models" ? "Models" : activeView === "cron" ? "Cron jobs" : activeView === "webhooks" ? "Webhooks" : activeView === "profiles" ? "Profiles" : activeView === "analytics" ? "Analytics" : activeView === "achievements" ? "Achievements" : activeView === "logs" ? "Logs" : activeView === "pairing" ? "Pairing" : activeView === "keys" ? "Environment keys" : activeView === "billing" ? "Billing & plan" : activeView === "system" ? "System" : activeView === "mcp" ? "MCP servers" : activeView === "toolsets" ? "Toolsets" : activeView === "plugins" ? "Plugins" : activeView === "files" ? "Files" : activeView === "kanban" ? "Kanban" : activeView === "messaging" ? "Messaging channels" : activeView === "accountConnectors" ? "Account connectors" : activeView === "vault" ? "Credential vault" : activeView === "projects" ? "Projects" : activeView === "hostedRooms" ? "Hosted rooms" : "Providers" }}</div>
+        <div class="topbar-title">{{ activeView === "overview" ? "Overview" : activeView === "sessions" ? "Session history" : activeView === "chat" ? "Chat" : activeView === "localModels" ? "Local models" : activeView === "memory" ? "Memory" : activeView === "skills" ? "Skills" : activeView === "models" ? "Models" : activeView === "cron" ? "Cron jobs" : activeView === "webhooks" ? "Webhooks" : activeView === "profiles" ? "Profiles" : activeView === "bots" ? "Bots" : activeView === "analytics" ? "Analytics" : activeView === "achievements" ? "Achievements" : activeView === "logs" ? "Logs" : activeView === "pairing" ? "Pairing" : activeView === "keys" ? "Environment keys" : activeView === "billing" ? "Billing & plan" : activeView === "system" ? "System" : activeView === "mcp" ? "MCP servers" : activeView === "toolsets" ? "Toolsets" : activeView === "plugins" ? "Plugins" : activeView === "files" ? "Files" : activeView === "kanban" ? "Kanban" : activeView === "messaging" ? "Messaging channels" : activeView === "accountConnectors" ? "Account connectors" : activeView === "vault" ? "Credential vault" : activeView === "projects" ? "Projects" : activeView === "hostedRooms" ? "Hosted rooms" : "Providers" }}</div>
         <div class="control-row">
           <span v-if="profileService" class="muted">Profile: {{ activeProfileId }}</span>
           <span class="muted"><span class="status-dot" :class="{ 'status-success': gatewayStatus === 'ready' }"></span>{{ connectionLabel }}</span>
@@ -543,6 +550,8 @@ onUnmounted(() => {
         <CronJobsView v-else-if="activeView === 'cron' && cronService" :service="cronService" />
         <WebhooksView v-else-if="activeView === 'webhooks' && webhookService" :service="webhookService" :profile="activeProfileId" />
         <ProfilesView v-else-if="activeView === 'profiles' && profileService" :service="profileService" :active-profile="activeProfileId" :switching-profile="switchingProfileId" @select-profile="switchActiveProfile" />
+        <BotsView v-else-if="activeView === 'bots' && profileService && botRosterService" :service="profileService" :gateway="botRosterService" :active-profile="activeProfileId" :switching-profile="switchingProfileId" @select-profile="switchActiveProfile" />
+        <section v-else-if="activeView === 'bots' && (!profileService || !botRosterService)" class="panel"><h2>Connect to Hermes Gateway first</h2><p class="muted">Bot identity changes require an authenticated dashboard and Gateway WebSocket connection.</p></section>
         <AnalyticsView v-else-if="activeView === 'analytics' && analyticsService" :service="analyticsService" />
         <AchievementsView v-else-if="activeView === 'achievements' && achievementsService" :service="achievementsService" />
         <LogsView v-else-if="activeView === 'logs' && logsService" :service="logsService" />
