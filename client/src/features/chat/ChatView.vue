@@ -708,6 +708,7 @@ async function resumeSession(): Promise<void> {
   error.value = "";
   notice.value = "";
   dismissBtw();
+  clearVaultPrompts();
   runtimeSessionId.value = "";
   serverRunning.value = false;
   transcript.value = [];
