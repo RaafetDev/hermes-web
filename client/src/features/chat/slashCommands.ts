@@ -54,7 +54,6 @@ export function classifySlashCommand(input: string): SlashCommand {
     case "/reasoning":
     case "/update":
     case "/btw":
-    case "/undo":
     case "/compress":
     case "/compact":
       // These Android commands have dedicated RPC/REST handlers. Never send them
