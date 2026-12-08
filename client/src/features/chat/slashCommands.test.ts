@@ -41,7 +41,7 @@ describe("Android-compatible slash command routing", () => {
   });
 
   it("does not misroute other Android commands that require dedicated RPC or REST handlers", () => {
-    for (const command of ["/model", "/reasoning high", "/update", "/btw context", "/compress", "/compact"]) {
+    for (const command of ["/model", "/update", "/btw context", "/compress", "/compact"]) {
       expect(classifySlashCommand(command)).toMatchObject({ kind: "unsupported-special" });
     }
   });

@@ -1036,19 +1036,20 @@ async function handleReasoningSlashCommand(argument: string): Promise<void> {
   const isEffort = REASONING_EFFORT_LEVELS.has(normalizedValue);
   if (isEffort && parsed.scopeName !== "global" && props.modelService) {
     // Android rejects only explicit capability negatives; unavailable capability data stays permissive.
+    let reasoningSupported: boolean | null | undefined;
+    let canDisableReasoning: boolean | null | undefined;
     try {
       const info = await props.modelService.getModelInfo();
-      if (info.capabilities?.reasoning === false) {
-        throw new Error("Reasoning is not supported for the current model.");
-      }
-      if (normalizedValue === "none" && info.capabilities?.can_disable_reasoning === false) {
-        throw new Error("Reasoning cannot be disabled for this model (always on).");
-      }
-    } catch (cause) {
-      if (cause instanceof Error &&
-          (cause.message === "Reasoning is not supported for the current model." ||
-           cause.message === "Reasoning cannot be disabled for this model (always on).")) throw cause;
+      reasoningSupported = info.capabilities?.reasoning;
+      canDisableReasoning = info.capabilities?.can_disable_reasoning;
+    } catch {
       // A transient capability lookup failure is equivalent to unknown capabilities.
+    }
+    if (reasoningSupported === false) {
+      throw new Error("Reasoning is not supported for the current model.");
+    }
+    if (normalizedValue === "none" && canDisableReasoning === false) {
+      throw new Error("Reasoning cannot be disabled for this model (always on).");
     }
   }
 
