@@ -2229,7 +2229,8 @@ function clearVaultPrompts(): void {
 function promptMatches(prompt: VaultPrompt | null, event: ParsedGatewayEvent): boolean {
   if (!prompt) return false;
   if (event.serverRequestId && prompt.serverRequestId) return event.serverRequestId === prompt.serverRequestId;
-  return !event.requestId || prompt.requestId === event.requestId;
+  if (event.requestId) return prompt.requestId === event.requestId;
+  return false;
 }
 
 async function respondToVaultPrompt(
