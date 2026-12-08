@@ -149,6 +149,14 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `data/model/OAuthProvider.kt` | `shared/src/types/oauthProviders.ts` | IMPLEMENTED; normalization tests | Includes lenient number/string timestamp decoding and defaults for missing status fields |
 | OAuth endpoints in `data/remote/HermesApiService.kt` | `client/src/services/providers/providersService.ts` | IMPLEMENTED; REST contract tests | GET catalog; DELETE disconnect; POST start/submit; GET poll; DELETE session cancel; all routes profile-scoped by exact REST allowlist |
 
+## Transcript attachment hydration and rendering
+
+| Web target | Android source | Ported behavior | Verification |
+|---|---|---|---|
+| `client/src/services/sessions/messageAttachments.ts` | `ui/chat/UserImageAttachments.kt`, `HostMediaExtractor.kt`, `HostMediaAttachments.kt`, `MediaTypes.kt` | Extract whole-line user `@image:` paths and strict persisted image suffixes; parse assistant `MEDIA:` paths with source-matched quote/path rules and content offsets; strip producer-owned user context/ref lines; classify image/audio/video/file and build in-flow segments | `messageAttachments.test.ts` covers duplicate and malformed references, quoted paths, offsets, MIME precedence, gateway context stripping and segment ordering |
+| `client/src/services/sessions/sessionService.ts` | `data/remote/GatewayFileClient.kt` | Build authenticated `/api/files/download` URLs for images/documents and seekable `/api/files/stream` URLs for audio/video; token query only in token mode; profile query only for streamed workspace media | `chatAttachmentUpload.test.ts` covers token/cookie behavior, path encoding, stream selection, profile scoping and invalid paths |
+| `client/src/features/chat/ChatView.vue` | `ui/chat/ChatServerMessageMapper.kt`, `InlineAttachment.kt`, `UserImageAttachments.kt`, `HostMediaAttachments.kt` | Hydrate REST transcript and live assistant rows; render inline images, audio/video controls and file links at source-derived text offsets without mutating REST rows | CI typecheck/build/unit tests; real Dashboard media authentication and browser playback still require integration verification |
+
 ## Attachment transport mapping
 
 | `client/src/features/chat/ChatView.vue` | `ui/chat/ChatScreen.kt`, `ui/chat/ChatViewModel.kt`, `data/ws/contract/SessionMisc.kt`, `data/ws/contract/SessionPrompt.kt`, `data/ws/contract/SessionControl.kt`, `data/ws/EventParser.kt`, `data/ws/StreamSegmentGate.kt` | Create/resume sessions (`omit_messages=true` when REST transcript hydration follows), submit text prompts, queue a prompt with `queued=true`, interrupt active turns and display basic live message/tool events | CI typecheck/build; live dashboard integration not yet verified; event reducer, replay, durable send receipts and attachment flows remain incomplete |
