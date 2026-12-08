@@ -32,3 +32,10 @@ export interface ProjectFolderParams { id:string; path:string; }
 - The web Bots view reuses the profile REST API for profile listing/create/delete and uses the Gateway `profiles.configure` RPC for the `hermes-bots` UI metadata and optional Soul write.
 - Avatar shape/color, title and description are editable. Group create/disband updates each selected bot's `hermes-bots` metadata and the default profile's `hermes-bots-groups` snapshot, including deletion tombstones. The web view derives groups from both sources and filters tombstoned/deleted rooms.
 - Local hidden-bot state uses browser localStorage, while Android stores it through its local AuthManager. This state is device-local on both platforms, but the storage mechanism differs.
+
+
+## Chat slash commands
+
+- `/undo` is routed to the dedicated `command.dispatch` RPC with `name=undo`, the original argument tail, and the active runtime session ID. It is not sent through `slash.exec` or submitted as prompt text.
+- Multi-turn undo asks for explicit browser confirmation before the server mutation. After the response, the client refreshes the authoritative transcript and session list.
+- Dedicated `/fork`, `/model`, `/reasoning`, `/update`, `/btw`, and `/compress` handlers remain unported and are still blocked from generic slash dispatch.
