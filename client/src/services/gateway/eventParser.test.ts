@@ -146,6 +146,18 @@ describe("upstream gateway event parser", () => {
     expect(parseGatewayEvent({ type: "approval.request", payload: { kind: "unknown" } })).toBeNull();
   });
 
+  it("parses server request cancellation identity and method", () => {
+    expect(parseGatewayEvent({
+      type: "server.request.cancelled",
+      payload: { id: "request-1", method: "approval", session_id: "runtime-1" }
+    })).toMatchObject({
+      type: "server.request.cancelled",
+      serverRequestId: "request-1",
+      serverRequestMethod: "approval",
+      sessionId: "runtime-1"
+    });
+  });
+
   it("parses credential-vault request and expiry events without losing request identity", () => {
     expect(parseGatewayEvent({
       type: "vault.unlock.request", session_id: "runtime-vault",
