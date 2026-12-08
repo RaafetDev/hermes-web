@@ -210,33 +210,25 @@ export class MemoryChatProjectionPersistence implements ChatProjectionPersistenc
 }
 
 export class ChatLocalProjectionStore {
-  private readonly cache = new Map<string, ChatLocalProjection[]>();
-
   constructor(private readonly persistence: ChatProjectionPersistence, readonly durable: boolean) {}
 
   async load(sessionId: string): Promise<ChatLocalProjection[]> {
     validateSessionId(sessionId);
-    const cached = this.cache.get(sessionId);
-    if (cached) return clone(cached);
-    const rows = normalizeRows(await this.persistence.load(sessionId), sessionId);
-    this.cache.set(sessionId, rows);
-    return clone(rows);
+    return normalizeRows(await this.persistence.load(sessionId), sessionId);
   }
 
   async upsert(row: ChatLocalProjection): Promise<void> {
     validateSessionId(row.sessionId);
     const normalized = normalizeProjection(row, row.sessionId);
     if (!normalized) throw new TypeError("Invalid local chat projection");
-    const rows = await this.load(row.sessionId);
+    const rows = normalizeRows(await this.persistence.load(row.sessionId), row.sessionId);
     const next = normalizeRows([...rows.filter((item) => item.id !== normalized.id), normalized], row.sessionId);
     await this.persistence.save(row.sessionId, next);
-    this.cache.set(row.sessionId, next);
   }
 
   async removeSession(sessionId: string): Promise<void> {
     validateSessionId(sessionId);
     await this.persistence.remove(sessionId);
-    this.cache.delete(sessionId);
   }
 
   async prune(activeSessionIds: ReadonlySet<string>): Promise<void> {
@@ -246,7 +238,6 @@ export class ChatLocalProjectionStore {
   }
 
   close(): void {
-    this.cache.clear();
     if (this.persistence instanceof IndexedDbChatProjectionPersistence) this.persistence.close();
   }
 }
