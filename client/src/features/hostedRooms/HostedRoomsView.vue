@@ -68,6 +68,10 @@ function schedulePoll(): void {
 
 async function openRoom(roomId: string): Promise<void> {
   const current = generation;
+  if (selectedRoomId.value !== roomId && (pendingSend.value || pendingContextSave.value)) {
+    error.value = "Resolve or explicitly retry the pending room operation before switching rooms.";
+    return;
+  }
   selectedRoomId.value = roomId;
   lastReadFailed = false;
   clearPoll();
@@ -308,6 +312,9 @@ async function load(): Promise<void> {
 
 watch(() => [props.service, props.profile] as const, () => {
   generation++;
+  pendingSend.value = null;
+  pendingContextSave.value = null;
+  contextDirty.value = false;
   subscribeToGatewayEvents();
   clearPoll();
   lastReadFailed = false;
@@ -385,9 +392,47 @@ onUnmounted(() => {
               <strong>{{ memberName(member) }}</strong><span class="muted">{{ member.profile || member.member_id || "" }}</span>
             </div>
           </section>
-          <section v-if="snapshot.context" class="detail-section">
-            <h4>Room context</h4><p>{{ snapshot.context.purpose }}</p><p class="muted">{{ snapshot.context.notes }}</p>
-            <span class="muted">Routing: {{ snapshot.context.routing }}</span>
+          
+          <section v-if="snapshot.context && capabilities?.context_supported" class="detail-section">
+            <h4>Room context</h4>
+            <form class="context-form" @submit.prevent="saveContext()">
+              <label>Purpose<input v-model="contextPurpose" type="text" maxlength="500" @input="contextDirty = true" /></label>
+              <label>Notes<textarea v-model="contextNotes" rows="3" maxlength="10000" @input="contextDirty = true" /></label>
+              <label>Routing
+                <select v-model="contextRouting" @change="contextDirty = true">
+                  <option value="inherit">Keep current routing</option>
+                  <option value="everyone">Everyone</option>
+                  <option value="lead">Lead member</option>
+                </select>
+              </label>
+              <label v-if="contextRouting === 'lead'">Lead member
+                <select v-model="contextLeadMemberId" @change="contextDirty = true">
+                  <option value="">Choose member</option>
+                  <option v-for="member in snapshot.room.members" :key="member.member_id || member.profile" :value="member.member_id || ''">{{ memberName(member) }}</option>
+                </select>
+              </label>
+              <div class="detail-actions">
+                <button class="control" type="submit" :disabled="contextSaving || !!pendingContextSave || !contextDirty">{{ contextSaving ? "Saving…" : "Save context" }}</button>
+                <button v-if="pendingContextSave" class="control" type="button" :disabled="contextSaving" @click="saveContext(true)">Retry uncertain save</button>
+              </div>
+              <p v-if="pendingContextSave" class="muted">The previous save is unconfirmed. Retry uses the same event ID and payload.</p>
+            </form>
+          </section>
+          <section class="detail-section">
+            <h4>Send a message</h4>
+            <form class="send-form" @submit.prevent="sendMessage()">
+              <textarea v-model="messageDraft" rows="3" maxlength="20000" placeholder="Message the hosted room…" :disabled="sending || !!pendingSend || !snapshot.driver_status?.running" />
+              <button class="control" type="submit" :disabled="sending || !!pendingSend || !messageDraft.trim() || !snapshot.driver_status?.running">Send message</button>
+            </form>
+            <div v-if="pendingSend" class="pending-send" role="status">
+              <strong>Message delivery is unconfirmed</strong>
+              <p>{{ pendingSend.text }}</p>
+              <p class="muted">The message is not resent automatically. Retry keeps the same idempotency key.</p>
+              <div class="detail-actions">
+                <button class="control" type="button" :disabled="sending" @click="sendMessage(true)">Retry send</button>
+                <button class="danger-button" type="button" :disabled="sending" @click="pendingSend = null">Discard local pending copy</button>
+              </div>
+            </div>
           </section>
           <section class="detail-section">
             <h4>Event history <span class="muted">({{ events.length }})</span></h4>
