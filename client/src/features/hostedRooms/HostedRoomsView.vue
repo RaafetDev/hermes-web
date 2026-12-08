@@ -418,7 +418,7 @@ onUnmounted(() => {
               <label v-if="contextRouting === 'lead'">Lead member
                 <select v-model="contextLeadMemberId" @change="contextDirty = true">
                   <option value="">Choose member</option>
-                  <option v-for="member in snapshot.room.members" :key="member.member_id || member.profile" :value="member.member_id || ''">{{ memberName(member) }}</option>
+                  <option v-for="member in snapshot.room.members" :key="member.member_id || member.profile || member.handle || member.display_name || 'unknown'" :value="member.member_id || ''">{{ memberName(member) }}</option>
                 </select>
               </label>
               <div class="detail-actions">
