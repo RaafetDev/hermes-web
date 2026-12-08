@@ -341,5 +341,5 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 
 | Web target | Android source | Ported behavior | Verification |
 |---|---|---|---|
-| `client/src/services/bots/botRosterService.ts` | `ProfilesConfigureParams.kt`, `WsMethods.kt`, `BotsViewModel.kt` | Writes `profiles.configure` with `name`, `ui_meta.hermes-bots` title/description/avatar and optional `soul` | `botRosterService.test.ts` asserts exact RPC method and params |
-| `client/src/features/bots/BotsView.vue` | `BotsScreen.kt`, `BotsViewModel.kt`, `EditBotBottomSheet.kt` | Bot list, search, active state, local hidden profiles, profile switching, create/edit/delete, avatar shape/color, read-only group overview | CI typecheck/build/tests; group create/disband and snapshot sync remain pending |
+| `client/src/services/bots/botRosterService.ts` | `ProfilesConfigureParams.kt`, `WsMethods.kt`, `BotsViewModel.kt` | Writes `profiles.configure` for `hermes-bots` identity metadata, selected bot group membership and the default profile `hermes-bots-groups` snapshot/tombstones | `botRosterService.test.ts` asserts exact RPC method and params |
+| `client/src/features/bots/BotsView.vue` | `BotsScreen.kt`, `BotsViewModel.kt`, `EditBotBottomSheet.kt` | Bot list, search, active state, local hidden profiles, profile switching, create/edit/delete, avatar shape/color, group creation/disband, membership overview and snapshot tombstone filtering | CI typecheck/build/tests including group membership/snapshot/tombstone contract coverage; full group chat messaging remains pending |
