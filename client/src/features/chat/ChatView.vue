@@ -2465,14 +2465,19 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
         .filter((row) => row.role === "assistant")
         .map((row) => row.content)
         .join("");
+      const currentReasoning = event.reasoning?.trim()
+        ? event.reasoning
+        : reasoningText.value || liveRows.value.at(-1)?.reasoning || "";
 
       if (failure) {
-        const partialText = event.payload?.partial === true ? fullText : streamingText.value;
+        const partialText = event.payload?.partial === true
+          ? (fullText.trim() ? fullText : streamingText.value)
+          : streamingText.value;
         const visiblePartial = sealedPrefix && partialText.startsWith(sealedPrefix)
           ? partialText.slice(sealedPrefix.length)
           : partialText;
-        if (visiblePartial.trim()) {
-          addAssistantSegment(visiblePartial, event.reasoning ?? reasoningText.value);
+        if (visiblePartial.trim() || currentReasoning.trim()) {
+          addAssistantSegment(visiblePartial, currentReasoning);
           const partialRow = liveRows.value.at(-1);
           if (partialRow?.role === "assistant") partialRow.status = "Failed partial";
         }
@@ -2494,13 +2499,13 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       }
 
       if (isGatewayInterruptSentinel(fullText)) {
-        const repetitionLoop = fullText.trim() === REPETITION_LOOP_INTERRUPTED;
-        if (!repetitionLoop && streamingText.value.trim()) {
+        const repetitionLoop = !event.paused && fullText.trim() === REPETITION_LOOP_INTERRUPTED;
+        if (!repetitionLoop && (streamingText.value.trim() || currentReasoning.trim())) {
           const visiblePartial = sealedPrefix && streamingText.value.startsWith(sealedPrefix)
             ? streamingText.value.slice(sealedPrefix.length)
             : streamingText.value;
-          if (visiblePartial.trim()) {
-            addAssistantSegment(visiblePartial, event.reasoning ?? reasoningText.value);
+          if (visiblePartial.trim() || currentReasoning.trim()) {
+            addAssistantSegment(visiblePartial, currentReasoning);
             const partialRow = liveRows.value.at(-1);
             if (partialRow?.role === "assistant") partialRow.status = "Interrupted partial";
           }
@@ -2527,7 +2532,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       const finalText = sealedPrefix && fullText.startsWith(sealedPrefix)
         ? fullText.slice(sealedPrefix.length)
         : fullText;
-      if (finalText.trim()) addAssistantSegment(finalText, event.reasoning ?? reasoningText.value);
+      if (finalText.trim()) addAssistantSegment(finalText, currentReasoning);
       if (event.turnId) streamGate.markTurnCompleted(runtimeSessionId.value, event.turnId);
       streamingText.value = "";
       reasoningText.value = "";
