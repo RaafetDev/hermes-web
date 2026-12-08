@@ -1,4 +1,4 @@
-import { GatewayRpcError, type HermesGatewaySocket } from "../gateway/gatewaySocket";
+import { GatewayRpcError } from "../gateway/gatewaySocket";
 import { mobileGatewayMethods } from "../gateway/methods";
 import type { MobileGatewayMethod } from "../gateway/methods";
 import type { AccountConnectorAccount, AccountConnectorCatalogEntry, AccountConnectorItem, AccountConnectorListResponse, AccountConnectorTool, ConnectorPolicy, ConnectionOperationSnapshot } from "@hermes-web/shared/types";
@@ -70,11 +70,8 @@ export class AccountConnectorsService {
     if (!operation.account_owned) throw new Error("Gateway returned an operation that is not owned by this account.");
     return operation;
   }
-  async wakeOperation(opId: string): Promise<ConnectionOperationSnapshot> {
-    const raw = await this.rpc<unknown>(mobileGatewayMethods.CONNECTORS_OPERATION_WAKE, { owner: { type: "account" }, op_id: opId });
-    const operation = parseConnectionOperation(raw);
-    if (!operation.account_owned) throw new Error("Gateway returned an operation that is not owned by this account.");
-    return operation;
+  async wakeOperation(opId: string): Promise<void> {
+    await this.rpc<unknown>(mobileGatewayMethods.CONNECTORS_OPERATION_WAKE, { owner: { type: "account" }, op_id: opId });
   }
   async respond(opId: string, target: string, approved: boolean, env: Record<string, string>, allowedEnv: string[]): Promise<void> {
     const safeEnv = approved ? Object.fromEntries(Object.entries(env).filter(([key]) => allowedEnv.includes(key))) : {};
