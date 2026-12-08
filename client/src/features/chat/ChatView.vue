@@ -2645,7 +2645,7 @@ onUnmounted(() => {
           </template>
           <details v-if="row.source.reasoning">
             <summary>Reasoning</summary>
-            <p>{{ row.reasoning }}</p>
+            <p>{{ row.source.reasoning }}</p>
           </details>
         </article>
 
