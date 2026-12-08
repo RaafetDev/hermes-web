@@ -29,7 +29,8 @@ export interface PromptSubmitResult {
 export interface GatewayRpcSender {
   sendRpc<T = unknown>(
     method: MobileGatewayMethod,
-    params: Record<string, unknown>
+    params: Record<string, unknown>,
+    timeoutMs?: number
   ): Promise<T>;
 }
 
@@ -144,6 +145,22 @@ export async function switchSessionModel(
   }
   if (typeof result.key === "string" && result.key !== "model") {
     throw new Error("Gateway returned a config.set response for a different key.");
+  }
+  return result;
+}
+
+/** Run context compression against the active runtime session (Android timeout: 5 minutes). */
+export async function compressSessionContext(
+  gateway: GatewayRpcSender,
+  runtimeSessionId: string,
+  focusTopic = ""
+): Promise<Record<string, unknown>> {
+  if (!runtimeSessionId.trim()) throw new TypeError("A runtime session ID is required");
+  const params: Record<string, unknown> = { session_id: runtimeSessionId };
+  if (focusTopic.trim()) params.focus_topic = focusTopic.trim();
+  const result = await gateway.sendRpc<Record<string, unknown>>(mobileGatewayMethods.SESSION_COMPRESS, params, 300_000);
+  if (typeof result !== "object" || result === null || Array.isArray(result)) {
+    throw new Error("Invalid session.compress response.");
   }
   return result;
 }

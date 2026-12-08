@@ -12,6 +12,7 @@ export type SlashCommand =
   | { kind: "model"; argument: string }
   | { kind: "btw"; argument: string }
   | { kind: "update" }
+  | { kind: "compress"; focusTopic: string }
   | { kind: "unsupported-special"; name: string }
   | { kind: "dispatch"; command: string; name: string; argument: string };
 
@@ -66,9 +67,7 @@ export function classifySlashCommand(input: string): SlashCommand {
       return { kind: "update" };
     case "/compress":
     case "/compact":
-      // These Android commands have dedicated RPC/REST handlers. Never send them
-      // through generic slash dispatch until their dedicated web handlers are ported.
-      return { kind: "unsupported-special", name };
+      return { kind: "compress", focusTopic: argument };
     default:
       return {
         kind: "dispatch",

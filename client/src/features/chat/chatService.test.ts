@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { mobileGatewayMethods, type MobileGatewayMethod } from "../../services/gateway/methods";
-import { createSessionBranch, createSubmissionId, dispatchSlashCommand, interruptSession, submitPrompt, submitSideQuestion, switchSessionModel, type GatewayRpcSender } from "./chatService";
+import { compressSessionContext, createSessionBranch, createSubmissionId, dispatchSlashCommand, interruptSession, submitPrompt, submitSideQuestion, switchSessionModel, type GatewayRpcSender } from "./chatService";
 
 function gatewayReturning<T>(result: T) {
   const sendRpc = vi.fn(async () => result);
@@ -240,5 +240,27 @@ describe("submitSideQuestion", () => {
     await expect(submitSideQuestion(gateway, "runtime-1", "  ")).rejects.toThrow("side question");
     expect(sendRpc).not.toHaveBeenCalled();
     await expect(submitSideQuestion(gateway, "runtime-1", "question")).rejects.toThrow("task ID");
+  });
+});
+
+
+describe("compressSessionContext", () => {
+  it("uses session.compress with the runtime ID, optional focus topic and five-minute timeout", async () => {
+    const response = { status: "compressed", target_session_id: "session-tip", summary: { headline: "Context compressed" } };
+    const { gateway, sendRpc } = gatewayReturning(response);
+    await expect(compressSessionContext(gateway, "runtime-compress-1", "focus on API decisions")).resolves.toBe(response);
+    expect(sendRpc).toHaveBeenCalledOnce();
+    expect(sendRpc).toHaveBeenCalledWith(mobileGatewayMethods.SESSION_COMPRESS, {
+      session_id: "runtime-compress-1", focus_topic: "focus on API decisions"
+    }, 300_000);
+  });
+
+  it("omits blank focus topics and rejects missing sessions or malformed responses", async () => {
+    const { gateway, sendRpc } = gatewayReturning({ status: "noop" });
+    await expect(compressSessionContext(gateway, "runtime-compress-2", "  ")).resolves.toMatchObject({ status: "noop" });
+    expect(sendRpc).toHaveBeenCalledWith(mobileGatewayMethods.SESSION_COMPRESS, { session_id: "runtime-compress-2" }, 300_000);
+    await expect(compressSessionContext(gateway, "", "focus")).rejects.toThrow("runtime session ID");
+    const invalid: GatewayRpcSender = { async sendRpc<T>() { return null as T; } };
+    await expect(compressSessionContext(invalid, "runtime-1")).rejects.toThrow("Invalid session.compress response");
   });
 });

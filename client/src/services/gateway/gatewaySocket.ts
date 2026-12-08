@@ -133,7 +133,14 @@ export class HermesGatewaySocket {
     });
   }
 
-  sendRpc<T = unknown>(method: MobileGatewayMethod, params: Record<string, unknown> = {}): Promise<T> {
+  sendRpc<T = unknown>(
+    method: MobileGatewayMethod,
+    params: Record<string, unknown> = {},
+    timeoutMs = HermesGatewaySocket.REQUEST_TIMEOUT_MS
+  ): Promise<T> {
+    if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+      return Promise.reject(new TypeError("Gateway RPC timeout must be a positive finite number"));
+    }
     const socket = this.socket;
     if (!socket || socket.readyState !== WebSocket.OPEN) {
       return Promise.reject(new Error("Gateway socket is not open"));
@@ -151,7 +158,7 @@ export class HermesGatewaySocket {
       const timeout = setTimeout(() => {
         this.pending.delete(id);
         reject(new Error(`Gateway request timed out: ${method}`));
-      }, HermesGatewaySocket.REQUEST_TIMEOUT_MS);
+      }, timeoutMs);
 
       this.pending.set(id, {
         method,

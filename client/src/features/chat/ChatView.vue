@@ -15,7 +15,7 @@ import { StreamSegmentGate } from "../../services/gateway/streamSegmentGate";
 import type { HermesSessionService, StagedChatAttachment } from "../../services/sessions/sessionService";
 import type { HermesModelService } from "../../services/models/modelService";
 import type { HermesSystemService } from "../../services/system/systemService";
-import { createSessionBranch, createSubmissionId, dispatchSlashCommand, interruptSession, submitPrompt, submitSideQuestion, switchSessionModel, type PromptImageRef } from "./chatService";
+import { compressSessionContext, createSessionBranch, createSubmissionId, dispatchSlashCommand, interruptSession, submitPrompt, submitSideQuestion, switchSessionModel, type PromptImageRef } from "./chatService";
 import { StreamingBuffer } from "./streamingBuffer";
 import { applyToolOutputRisk } from "./toolRisk";
 import { classifySlashCommand, parseReasoningSlashArgs } from "./slashCommands";
@@ -68,6 +68,9 @@ const updateBusy = ref(false);
 const updateActionName = ref<string | null>(null);
 const updateActionLog = ref<ActionStatusResponse | null>(null);
 const updateActionError = ref("");
+const compressing = ref(false);
+const compressionStatus = ref("");
+let compressRequestGeneration = 0;
 let updateGeneration = 0;
 let chatDisposed = false;
 const btwOpen = ref(false);
@@ -598,6 +601,7 @@ async function refreshTranscript(clearLive = false): Promise<void> {
 
 
 async function forkCurrentSession(name: string): Promise<void> {
+  compressRequestGeneration += 1;
   const parentRuntimeId = runtimeSessionId.value;
   if (!parentRuntimeId) throw new Error("Create or resume a conversation before forking it.");
   if (props.gateway.status !== "ready") throw new Error("Wait until the gateway reports ready before forking.");
@@ -631,6 +635,7 @@ async function forkCurrentSession(name: string): Promise<void> {
 }
 
 async function createNewSession(): Promise<void> {
+  compressRequestGeneration += 1;
   if (!await initializeOutbox()) return;
   if (props.gateway.status !== "ready") {
     error.value = "Wait until the gateway reports ready before creating a session.";
@@ -678,6 +683,7 @@ async function createNewSession(): Promise<void> {
 }
 
 async function resumeSession(): Promise<void> {
+  compressRequestGeneration += 1;
   if (!await initializeOutbox()) return;
   const sessionId = selectedSessionId.value;
   if (!sessionId) return;
@@ -1201,6 +1207,119 @@ async function applyChatUpdate(): Promise<void> {
   }
 }
 
+
+async function compressSession(focusTopic: string): Promise<void> {
+  const storedSessionId = selectedSessionId.value;
+  let activeRuntimeId = runtimeSessionId.value;
+  if (!storedSessionId || !activeRuntimeId) {
+    addAssistantSegment("No active session to compress. Create or resume a chat first.");
+    return;
+  }
+  if (compressing.value) return;
+  const generation = ++compressRequestGeneration;
+  const isCurrent = () =>
+    generation === compressRequestGeneration &&
+    selectedSessionId.value === storedSessionId &&
+    runtimeSessionId.value === activeRuntimeId;
+  compressing.value = true;
+  compressionStatus.value = "Compressing context…";
+  error.value = "";
+  try {
+    const response = await compressSessionContext(props.gateway, activeRuntimeId, focusTopic);
+    if (!isCurrent()) return;
+    const status = typeof response.status === "string" ? response.status : null;
+    const validStatuses = new Set(["ok", "compressed", "preview", "noop"]);
+    if (status !== null && !validStatuses.has(status)) {
+      throw new Error("The gateway returned an unrecognized session.compress status.");
+    }
+    if (
+      status === null &&
+      response.messages == null &&
+      response.summary == null &&
+      response.message == null &&
+      response.compressed == null &&
+      response.target_session_id == null
+    ) {
+      throw new Error("The gateway returned an unrecognized compression response; transcript was not changed.");
+    }
+
+    const summary = typeof response.summary === "object" && response.summary !== null
+      ? response.summary as Record<string, unknown>
+      : {};
+    const responseLines = Array.isArray(response.lines)
+      ? response.lines.filter((line): line is string => typeof line === "string" && line.trim().length > 0)
+      : [];
+    const summaryLines = [summary.headline, summary.token_line, summary.note]
+      .filter((line): line is string => typeof line === "string" && line.trim().length > 0);
+    const fallbackMessage = typeof response.message === "string" && response.message.trim()
+      ? response.message.trim()
+      : "Context compressed.";
+    const feedback = responseLines.join("\n") || summaryLines.join("\n") || fallbackMessage;
+
+    if (status === "preview" || status === "noop") {
+      notice.value = feedback;
+      compressionStatus.value = "";
+      return;
+    }
+
+    const isMessageArray = (value: unknown): value is SessionMessage[] =>
+      Array.isArray(value) && value.every(message => typeof message === "object" && message !== null && !Array.isArray(message));
+    let authoritativeMessages: SessionMessage[] | null = isMessageArray(response.messages) ? response.messages : null;
+    const targetSessionId = typeof response.target_session_id === "string"
+      ? response.target_session_id.trim()
+      : "";
+    if (targetSessionId) {
+      const resumed = await props.gateway.sendRpc<unknown>(mobileGatewayMethods.SESSION_RESUME, {
+        session_id: targetSessionId,
+        source: DESKTOP_SESSION_SOURCE
+      });
+      if (!isCurrent()) return;
+      if (typeof resumed !== "object" || resumed === null || Array.isArray(resumed)) {
+        throw new Error("Compression committed, but the gateway returned an invalid session resume response.");
+      }
+      const resumedRecord = resumed as Record<string, unknown>;
+      const resumedRuntimeId = typeof resumedRecord.session_id === "string" ? resumedRecord.session_id.trim() : "";
+      if (!resumedRuntimeId) {
+        throw new Error("Compression committed, but the gateway did not return a runtime session ID.");
+      }
+      activeRuntimeId = resumedRuntimeId;
+      runtimeSessionId.value = resumedRuntimeId;
+      serverRunning.value = resumedRecord.running === true;
+      stopRequested.value = false;
+      if (isMessageArray(resumedRecord.messages)) authoritativeMessages = resumedRecord.messages;
+    }
+
+    if (!isCurrent()) return;
+    const hasIncompleteIds = authoritativeMessages?.some(message => message.id == null) ?? false;
+    if (authoritativeMessages && !hasIncompleteIds) {
+      transcriptRequestGeneration += 1;
+      transcriptLoading.value = false;
+      transcript.value = authoritativeMessages;
+      liveRows.value = [];
+      clearLiveTurn();
+      await reconcilePendingSends(authoritativeMessages, storedSessionId);
+    } else {
+      compressionStatus.value = "Refreshing the authoritative transcript…";
+      await refreshTranscript(true);
+      if (error.value) throw new Error(error.value);
+    }
+    if (!isCurrent()) return;
+    await loadSessions();
+    if (!isCurrent()) return;
+    notice.value = hasIncompleteIds
+      ? feedback + "\nHistory refresh was required because the compression response contained messages without row IDs."
+      : feedback;
+    compressionStatus.value = "";
+  } catch (cause) {
+    if (isCurrent()) {
+      error.value = cause instanceof Error ? cause.message : "Context compression failed.";
+      compressionStatus.value = "";
+    }
+  } finally {
+    if (generation === compressRequestGeneration) compressing.value = false;
+  }
+}
+
 function slashString(value: unknown): string | null {
   return typeof value === "string" ? value : null;
 }
@@ -1399,6 +1518,11 @@ async function handleComposerSubmit(mode: BusySendMode): Promise<void> {
       case "update":
         draft.value = "";
         openUpdateConfirm();
+        return;
+
+      case "compress":
+        draft.value = "";
+        await compressSession(route.focusTopic);
         return;
 
       case "fork":
@@ -1639,6 +1763,7 @@ onUnmounted(() => {
   transcriptRequestGeneration += 1;
   chatDisposed = true;
   updateGeneration += 1;
+  compressRequestGeneration += 1;
   modelPickerRequestGeneration += 1;
   btwRequestGeneration += 1;
   tokenBuffer.clear();
@@ -1698,6 +1823,12 @@ onUnmounted(() => {
         </div>
       </section>
     </div>
+
+
+    <section v-if="compressing || compressionStatus" class="panel chat-compress-progress" role="status">
+      <span class="chat-btw-spinner" aria-hidden="true"></span>
+      <span>{{ compressionStatus || "Updating conversation history…" }}</span>
+    </section>
 
     <section v-if="updateBusy || updateActionName || updateActionError" class="panel chat-update-progress" aria-live="polite">
       <header>
@@ -1999,6 +2130,7 @@ onUnmounted(() => {
 .chat-model-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .chat-btw-dialog { width: min(620px, 100%); }
 .chat-update-progress { display: grid; gap: 8px; }
+.chat-compress-progress { display: flex; align-items: center; gap: 10px; color: var(--md-sys-color-on-surface-variant); font-size: 12px; }
 .chat-update-progress header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .chat-update-progress p { margin: 0; }
 .chat-update-progress pre { max-height: 260px; overflow: auto; margin: 0; padding: 10px; border-radius: var(--hermes-shape-medium); background: var(--md-sys-color-surface-container-low); white-space: pre-wrap; overflow-wrap: anywhere; font: 11px/1.5 var(--hermes-font-mono); }
