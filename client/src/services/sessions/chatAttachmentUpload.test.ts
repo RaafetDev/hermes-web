@@ -74,4 +74,42 @@ describe("chat attachment transport", () => {
       path: "/workspace/.hermes-mobile-uploads/u", recursive: true
     });
   });
+  it("builds token-authenticated image/document download URLs with encoded gateway paths", () => {
+    const service = new HermesSessionService({
+      endpoint: ServerEndpoint.parseForBuild("https://dashboard.example/base/"),
+      authentication: { mode: "token", accessToken: "secret-token" },
+      profile: "work"
+    });
+    const raw = service.buildChatAttachmentUrl("/workspace/My image.png", "image/png");
+    expect(raw).not.toBeNull();
+    const url = new URL(raw!);
+    expect(url.pathname).toBe("/base/api/files/download");
+    expect(url.searchParams.get("path")).toBe("/workspace/My image.png");
+    expect(url.searchParams.get("token")).toBe("secret-token");
+    expect(url.searchParams.has("profile")).toBe(false);
+  });
+
+  it("uses the seekable stream route and profile for audio/video without leaking cookie-mode tokens", () => {
+    const service = new HermesSessionService({
+      endpoint: ServerEndpoint.parseForBuild("https://dashboard.example/"),
+      authentication: { mode: "cookie" },
+      profile: "ssh-work"
+    });
+    const raw = service.buildChatAttachmentUrl("~/Videos/clip.mp4", "video/mp4");
+    expect(raw).not.toBeNull();
+    const url = new URL(raw!);
+    expect(url.pathname).toBe("/api/files/stream");
+    expect(url.searchParams.get("path")).toBe("~/Videos/clip.mp4");
+    expect(url.searchParams.get("profile")).toBe("ssh-work");
+    expect(url.searchParams.has("token")).toBe(false);
+  });
+
+  it("rejects non-absolute gateway media paths instead of constructing a misleading URL", () => {
+    const service = new HermesSessionService({
+      endpoint: ServerEndpoint.parseForBuild("https://dashboard.example/"),
+      authentication: { mode: "token", accessToken: "secret-token" }
+    });
+    expect(service.buildChatAttachmentUrl("relative/file.pdf", "application/pdf")).toBeNull();
+  });
+
 });

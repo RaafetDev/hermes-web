@@ -49,7 +49,7 @@ This document records capabilities declared or used by the upstream Android appl
 - Small attachments (up to the pinned Android 10 MiB inline limit) use the corresponding gateway JSON-RPC attach methods. Larger files use the managed-files multipart upload route; larger images use the chat image-upload route.
 - Browser `File` bytes are not persisted by this implementation. If a send is interrupted or the page reloads, the outbox keeps metadata only, marks the receipt as requiring attachment recovery, and disables retry until the user reattaches the original files. This is deliberate: the browser must not silently submit a text-only retry or pretend it can reopen a prior local file.
 - Android streams large image Base64 data through Okio. The current browser image staging path builds a data URL in memory; large non-image files use browser-managed multipart FormData.
-- Photo optimization, original-quality selection, saved-transcript attachment hydration/rendering and voice input are not yet ported.
+- `ChatServerMessageMapper.kt`, `UserImageAttachments.kt`, `HostMediaExtractor.kt`, `HostMediaAttachments.kt`, `MediaTypes.kt`, `GatewayFileClient.kt` and their tests define REST user-image and assistant `MEDIA:` hydration, media classification, offsets, and authenticated download/stream URLs. Web counterparts are `client/src/services/sessions/messageAttachments.ts`, `sessionService.ts` and `client/src/features/chat/ChatView.vue`; parser, URL-routing and display regression tests cover the port. Durable browser file-byte recovery and image optimization/original-quality selection remain pending.
 
 
 ## Local models
