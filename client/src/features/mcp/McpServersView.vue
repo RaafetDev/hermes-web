@@ -116,14 +116,9 @@ async function loadServers(): Promise<void> {
   loading.value = true;
   error.value = "";
   try {
-    const [serverResult] = await Promise.allSettled([
-      props.service.getServers(),
-      loadRuntimeStatus()
-    ]);
-    if (serverResult.status === "rejected") throw serverResult.reason;
-    servers.value = serverResult.value;
+    void loadRuntimeStatus();
+    servers.value = await props.service.getServers();
     testResults.value = {};
-    // loadRuntimeStatus owns its independent failure handling.
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : "Failed to load MCP servers.";
   } finally { loading.value = false; }
