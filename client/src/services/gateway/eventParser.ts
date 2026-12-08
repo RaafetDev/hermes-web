@@ -27,6 +27,8 @@ export interface ParsedGatewayEvent {
   storedSessionId?: string | null;
   runtimeSessionId?: string | null;
   title?: string | null;
+  taskId?: string | null;
+  question?: string | null;
   reason?: string | null;
   roomIds?: string[] | null;
   broadcastId?: string | null;
@@ -158,6 +160,12 @@ export function parseGatewayEvent(params: unknown): ParsedGatewayEvent | null {
       event.reason = reason ? reason : null;
       return event;
     }
+
+    case "btw.complete":
+      event.taskId = nonEmptyString(payload?.task_id);
+      event.question = stringValue(payload?.question) ?? "";
+      event.text = (stringValue(payload?.text) ?? "").trim();
+      return event;
 
     case "groups.changed":
       event.roomIds = Array.isArray(payload?.room_ids)

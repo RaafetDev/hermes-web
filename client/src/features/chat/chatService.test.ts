@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { mobileGatewayMethods, type MobileGatewayMethod } from "../../services/gateway/methods";
-import { createSessionBranch, createSubmissionId, dispatchSlashCommand, interruptSession, submitPrompt, switchSessionModel, type GatewayRpcSender } from "./chatService";
+import { createSessionBranch, createSubmissionId, dispatchSlashCommand, interruptSession, submitPrompt, submitSideQuestion, switchSessionModel, type GatewayRpcSender } from "./chatService";
 
 function gatewayReturning<T>(result: T) {
   const sendRpc = vi.fn(async () => result);
@@ -219,5 +219,26 @@ describe("switchSessionModel", () => {
     expect(sendRpc).not.toHaveBeenCalled();
     const invalid: GatewayRpcSender = { async sendRpc<T>() { return { key: "reasoning" } as T; } };
     await expect(switchSessionModel(invalid, "runtime-1", "gpt-4o")).rejects.toThrow("different key");
+  });
+});
+
+
+describe("submitSideQuestion", () => {
+  it("uses prompt.btw with trimmed text and runtime session without prompt.submit", async () => {
+    const response = { task_id: "btw-task-1" };
+    const { gateway, sendRpc } = gatewayReturning(response);
+    await expect(submitSideQuestion(gateway, "runtime-side-1", "  explain this detail  ")).resolves.toBe(response);
+    expect(sendRpc).toHaveBeenCalledOnce();
+    expect(sendRpc).toHaveBeenCalledWith(mobileGatewayMethods.PROMPT_BTW, {
+      session_id: "runtime-side-1", text: "explain this detail"
+    });
+  });
+
+  it("rejects missing session, blank question and malformed task IDs", async () => {
+    const { gateway, sendRpc } = gatewayReturning({ task_id: 12 });
+    await expect(submitSideQuestion(gateway, "", "question")).rejects.toThrow("runtime session ID");
+    await expect(submitSideQuestion(gateway, "runtime-1", "  ")).rejects.toThrow("side question");
+    expect(sendRpc).not.toHaveBeenCalled();
+    await expect(submitSideQuestion(gateway, "runtime-1", "question")).rejects.toThrow("task ID");
   });
 });

@@ -148,6 +148,32 @@ export async function switchSessionModel(
   return result;
 }
 
+/** Dispatch a context-aware side question without submitting it to the session transcript. */
+export interface SideQuestionResult {
+  task_id?: string | null;
+}
+
+export async function submitSideQuestion(
+  gateway: GatewayRpcSender,
+  runtimeSessionId: string,
+  question: string
+): Promise<SideQuestionResult> {
+  if (!runtimeSessionId.trim()) throw new TypeError("A runtime session ID is required");
+  const text = question.trim();
+  if (!text) throw new TypeError("A side question is required");
+  const result = await gateway.sendRpc<SideQuestionResult>(mobileGatewayMethods.PROMPT_BTW, {
+    session_id: runtimeSessionId,
+    text
+  });
+  if (typeof result !== "object" || result === null || Array.isArray(result)) {
+    throw new Error("Invalid prompt.btw response.");
+  }
+  if (result.task_id != null && typeof result.task_id !== "string") {
+    throw new Error("Invalid prompt.btw task ID.");
+  }
+  return result;
+}
+
 export interface SessionBranchResult {
   session_id: string;
   stored_session_id?: string;

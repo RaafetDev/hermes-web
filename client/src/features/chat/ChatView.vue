@@ -14,7 +14,7 @@ import type { ParsedGatewayEvent } from "../../services/gateway/eventParser";
 import { StreamSegmentGate } from "../../services/gateway/streamSegmentGate";
 import type { HermesSessionService, StagedChatAttachment } from "../../services/sessions/sessionService";
 import type { HermesModelService } from "../../services/models/modelService";
-import { createSessionBranch, createSubmissionId, dispatchSlashCommand, interruptSession, submitPrompt, switchSessionModel, type PromptImageRef } from "./chatService";
+import { createSessionBranch, createSubmissionId, dispatchSlashCommand, interruptSession, submitPrompt, submitSideQuestion, switchSessionModel, type PromptImageRef } from "./chatService";
 import { StreamingBuffer } from "./streamingBuffer";
 import { applyToolOutputRisk } from "./toolRisk";
 import { classifySlashCommand, parseReasoningSlashArgs } from "./slashCommands";
@@ -61,6 +61,13 @@ const modelPickerProvider = ref("");
 const modelPickerQuery = ref("");
 const modelPickerCurrent = ref<string | null>(null);
 const pendingExpensiveModel = ref<{ spec: string; message: string } | null>(null);
+const btwOpen = ref(false);
+const btwQuestion = ref("");
+const btwAnswer = ref("");
+const btwTaskId = ref<string | null>(null);
+const btwLoading = ref(false);
+const btwError = ref("");
+let btwRequestGeneration = 0;
 let modelPickerRequestGeneration = 0;
 const error = ref("");
 const notice = ref("");
@@ -593,6 +600,7 @@ async function forkCurrentSession(name: string): Promise<void> {
   try {
     const result = await createSessionBranch(props.gateway, parentRuntimeId, name);
     const storedId = result.stored_session_id || result.session_id;
+    dismissBtw();
     runtimeSessionId.value = result.session_id;
     selectedSessionId.value = storedId;
     serverRunning.value = false;
@@ -625,6 +633,7 @@ async function createNewSession(): Promise<void> {
   resuming.value = true;
   error.value = "";
   notice.value = "";
+  dismissBtw();
   runtimeSessionId.value = "";
   serverRunning.value = false;
   stopRequested.value = false;
@@ -673,6 +682,7 @@ async function resumeSession(): Promise<void> {
   resuming.value = true;
   error.value = "";
   notice.value = "";
+  dismissBtw();
   runtimeSessionId.value = "";
   serverRunning.value = false;
   transcript.value = [];
@@ -1069,6 +1079,52 @@ async function resetChatModel(): Promise<void> {
   }
 }
 
+
+async function submitBtwQuestion(question: string): Promise<void> {
+  const trimmed = question.trim();
+  if (!trimmed) {
+    addAssistantSegment("Usage: /btw <question> — Ask a side question about this session without mutating its history.");
+    return;
+  }
+  const sessionId = runtimeSessionId.value;
+  if (!sessionId) {
+    addAssistantSegment("No active session for side questions. Start or resume a chat first.");
+    return;
+  }
+  const generation = ++btwRequestGeneration;
+  btwQuestion.value = trimmed;
+  btwAnswer.value = "";
+  btwTaskId.value = null;
+  btwError.value = "";
+  btwLoading.value = true;
+  btwOpen.value = true;
+  try {
+    const result = await submitSideQuestion(props.gateway, sessionId, trimmed);
+    if (generation !== btwRequestGeneration || runtimeSessionId.value !== sessionId || !btwOpen.value) return;
+    btwTaskId.value = typeof result.task_id === "string" && result.task_id.trim() ? result.task_id : null;
+  } catch (cause) {
+    if (generation !== btwRequestGeneration || !btwOpen.value) return;
+    btwLoading.value = false;
+    btwError.value = cause instanceof Error ? cause.message : "Failed to dispatch side question.";
+  }
+}
+
+function dismissBtw(): void {
+  btwRequestGeneration += 1;
+  btwOpen.value = false;
+  btwLoading.value = false;
+}
+
+async function copyBtwAnswer(): Promise<void> {
+  if (!btwAnswer.value) return;
+  try {
+    await navigator.clipboard.writeText(btwAnswer.value);
+    notice.value = "Side-question answer copied.";
+  } catch {
+    btwError.value = "Clipboard access is unavailable in this browser.";
+  }
+}
+
 function slashString(value: unknown): string | null {
   return typeof value === "string" ? value : null;
 }
@@ -1259,6 +1315,11 @@ async function handleComposerSubmit(mode: BusySendMode): Promise<void> {
         }
         return;
 
+      case "btw":
+        draft.value = "";
+        await submitBtwQuestion(route.argument);
+        return;
+
       case "fork":
         draft.value = "";
         await forkCurrentSession(route.name);
@@ -1307,6 +1368,17 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
   if (!runtimeSessionId.value || event.sessionId !== runtimeSessionId.value) return;
 
   switch (event.type) {
+    case "btw.complete": {
+      if (!btwOpen.value) return;
+      if (btwTaskId.value && event.taskId && btwTaskId.value !== event.taskId) return;
+      if (event.taskId) btwTaskId.value = event.taskId;
+      if (event.question?.trim()) btwQuestion.value = event.question;
+      btwAnswer.value = event.text ?? "";
+      btwLoading.value = false;
+      btwError.value = "";
+      break;
+    }
+
     case "message.start": {
       const admission = streamGate.evaluate(event);
       if (admission.kind !== "accept") return;
@@ -1485,6 +1557,7 @@ onMounted(() => {
 onUnmounted(() => {
   transcriptRequestGeneration += 1;
   modelPickerRequestGeneration += 1;
+  btwRequestGeneration += 1;
   tokenBuffer.clear();
   thinkingBuffer.clear();
   reasoningBuffer.clear();
@@ -1528,6 +1601,32 @@ onUnmounted(() => {
       </button>
     </section>
 
+
+
+    <div v-if="btwOpen" class="chat-modal-backdrop" role="presentation" @click.self="dismissBtw">
+      <section class="chat-model-dialog chat-btw-dialog panel" role="dialog" aria-modal="true" aria-labelledby="chat-btw-title">
+        <header class="chat-model-dialog-header">
+          <div>
+            <h2 id="chat-btw-title">Side question</h2>
+            <p class="muted">Answered from a conversation snapshot. This does not add messages to the chat transcript.</p>
+          </div>
+          <button class="control" type="button" @click="dismissBtw">Close</button>
+        </header>
+        <div class="chat-btw-question">
+          <strong>Question</strong>
+          <p>{{ btwQuestion }}</p>
+        </div>
+        <div v-if="btwLoading" class="chat-btw-loading" role="status">
+          <span class="chat-btw-spinner" aria-hidden="true"></span>
+          <span>Answering from conversation snapshot…</span>
+        </div>
+        <p v-if="btwError" class="chat-error" role="alert">{{ btwError }}</p>
+        <div v-if="btwAnswer" class="chat-btw-answer">
+          <header><strong>Answer</strong><button class="control" type="button" @click="copyBtwAnswer">Copy</button></header>
+          <p>{{ btwAnswer }}</p>
+        </div>
+      </section>
+    </div>
 
     <div v-if="modelPickerOpen" class="chat-modal-backdrop" role="presentation" @click.self="closeModelPicker">
       <section class="chat-model-dialog panel" role="dialog" aria-modal="true" aria-labelledby="chat-model-title">
@@ -1792,6 +1891,14 @@ onUnmounted(() => {
 .chat-model-option:disabled { opacity: .55; cursor: wait; }
 .chat-model-option small { color: var(--md-sys-color-primary); }
 .chat-model-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.chat-btw-dialog { width: min(620px, 100%); }
+.chat-btw-question, .chat-btw-answer { padding: 12px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--hermes-shape-medium); background: var(--md-sys-color-surface-container-low); }
+.chat-btw-question strong, .chat-btw-answer strong { color: var(--md-sys-color-primary); font-size: 12px; }
+.chat-btw-question p, .chat-btw-answer p { margin: 7px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.55; }
+.chat-btw-answer header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.chat-btw-loading { display: flex; align-items: center; gap: 10px; color: var(--md-sys-color-on-surface-variant); font-size: 12px; }
+.chat-btw-spinner { width: 18px; height: 18px; border: 2px solid var(--md-sys-color-outline-variant); border-top-color: var(--md-sys-color-primary); border-radius: 50%; animation: chat-btw-spin .8s linear infinite; }
+@keyframes chat-btw-spin { to { transform: rotate(360deg); } }
 .chat-heading, .chat-toolbar, .chat-composer-footer { display: flex; align-items: center; gap: 10px; }
 .chat-heading { justify-content: space-between; }
 .chat-heading h1, .chat-heading p { margin: 0; }
