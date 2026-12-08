@@ -1,4 +1,5 @@
 import { HermesHttpClient, type HermesHttpClientOptions, type RestAuthentication } from "../http/httpClient";
+import type { ServerEndpoint } from "../network/serverEndpoint";
 import { classifyChatAttachment, normalizeGatewayMediaPath } from "../../features/chat/messageAttachments";
 import type {
   EmptySessionsCountResponse,
