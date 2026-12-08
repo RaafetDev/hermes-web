@@ -383,3 +383,15 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | `data/remote/KanbanApiService.kt` | Board list/detail/create/update/archive and task create/update/delete routes | `client/src/services/kanban/kanbanService.ts` | IMPLEMENTED; methods, query/body shapes and active profile scope are contract-tested |
 | `data/model/KanbanBoardModels.kt`, `KanbanTaskModels.kt` | Board/column/task and create/update response DTOs | `shared/src/types/kanban.ts` | IMPLEMENTED for fields consumed by the initial web board view |
 | `ui/kanban/KanbanTaskScreen.kt`, `KanbanTaskViewModel.kt`, `data/ws/KanbanEventsClient.kt` | Detailed task tabs, comments, runs, attachments and replayable live event stream | Not yet ported | ANALYZED; implementation remains pending |
+
+
+## Messaging channels source review and web port
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `ui/channels/ChannelsScreen.kt`, `ChannelsViewModel.kt` | Load/filter platforms and catalog, enable/disable, configure, test, disconnect, install and gateway restart state | `client/src/features/integrations/MessagingChannelsView.vue` | PARTIAL; platform settings/catalog workflows ported; Telegram QR onboarding and gateway event-driven refresh remain |
+| `ui/channels/components/PlatformCard.kt`, `RelayChip.kt` | Per-platform state, relay ownership semantics, controls, ingress URL and errors | `client/src/features/integrations/MessagingChannelsView.vue`, `messagingModel.ts` | PARTIAL; relay-exclusive/managed/shared states and credential controls ported; exact card and QR presentation pending |
+| `ui/channels/MessagingLiveApply.kt` | Prefer live verdict over legacy hot_served and compute optimistic/restart state | `client/src/features/integrations/messagingModel.ts` | IMPLEMENTED; live verdict precedence, optimistic state and restart set are unit-tested |
+| `data/model/MessagingPlatform.kt` | Platform, env-field, catalog, live apply and test DTOs | `shared/src/types/messaging.ts` | IMPLEMENTED for the fields consumed by the web channel manager |
+| `data/remote/HermesApiService.kt` messaging methods | GET platform catalog, PUT platform config, POST test/catalog install and gateway restart | `client/src/services/messaging/messagingService.ts` | IMPLEMENTED; paths, methods, request payloads and profile scope are contract-tested |
+| `ui/channels/components/TelegramOnboardingDialog.kt`, Telegram onboarding API methods | QR/pairing setup lifecycle, polling, allow-list management and apply/cancel | Not yet ported | ANALYZED; pending a dedicated browser QR/onboarding workflow |

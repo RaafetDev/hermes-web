@@ -289,3 +289,13 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `shared/src/types/kanban.ts` | `KanbanBoardModels.kt`, `KanbanTaskModels.kt` | Typed board, column, task and mutation request/response shapes for the basic board surface | TypeScript typecheck |
 | `client/src/features/kanban/kanbanModel.ts` | `KanbanStatusConstraints.kt`, `KanbanViewModel.kt` | Runtime-owned target exclusions and exact per-status transition action matrix, plus case-insensitive task search | Unit tests cover locked targets, allowed transitions and search |
 | `client/src/features/kanban/KanbanView.vue` | `KanbanScreen.kt`, `KanbanViewModel.kt` | Board selection/create/rename/archive, column rendering, search, task create, allowed status transitions and delete confirmation | CI typecheck/build/tests; task detail, comments, live WS sync, ordering and import/export remain |
+
+
+## Messaging channel configuration
+
+| Web target | Android source | Ported behavior | Verification |
+|---|---|---|---|
+| `client/src/services/messaging/messagingService.ts` | `HermesApiService.kt` messaging routes | GET `/api/messaging/platforms`, PUT platform config, POST platform test/catalog install, POST `/api/gateway/restart`, profile-aware disconnect with `clear_env` | `messagingService.test.ts` verifies exact routes, verbs, JSON bodies, deduplicated credential keys and profile query |
+| `shared/src/types/messaging.ts` | `MessagingPlatform.kt` | Platform/env/catalog/live-apply/test DTOs including relay flags, password metadata and expiry | TypeScript typecheck |
+| `client/src/features/integrations/messagingModel.ts` | `ChannelsScreen.kt`, `MessagingLiveApply.kt`, `RelayChip.kt` | Slack credential validation, live verdict precedence, optimistic platform state, restart-pending calculation and relay ownership classification | Unit tests cover Slack token/member IDs and live/restart state behavior |
+| `client/src/features/integrations/MessagingChannelsView.vue` | `ChannelsScreen.kt`, `PlatformCard.kt`, `ChannelsViewModel.kt` | Platform search/filter, toggles, field-driven configuration, test, disconnect/clear credentials, catalog install and restart banner | CI typecheck/build/tests; Telegram QR onboarding and gateway `platforms.changed` refresh remain |
