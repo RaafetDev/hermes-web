@@ -2503,7 +2503,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
         notice.value = event.paused
           ? "The gateway paused this turn; continuation is pending."
           : "The assistant turn was interrupted.";
-        void refreshTranscript(false);
+        void refreshTranscript(true);
         void loadSessions();
         void drainPendingQueue();
         break;
