@@ -176,7 +176,8 @@ watch(() => runtimeSessionId.value, () => {
   currentTurnNoticeTexts.clear();
   currentTurnLiveRowStart = 0;
   liveRows.value = [];
-  const sessionId = runtimeSessionId.value;
+  const runtimeId = runtimeSessionId.value;
+  const sessionId = runtimeId ? selectedSessionId.value || runtimeId : "";
   if (sessionId) void restoreLocalProjections(sessionId);
 });
 
@@ -2258,7 +2259,8 @@ async function restoreLocalProjections(sessionId: string): Promise<void> {
   const generation = ++projectionLoadGeneration;
   try {
     const rows = await localProjectionStore.load(sessionId);
-    if (generation !== projectionLoadGeneration || runtimeSessionId.value !== sessionId) return;
+    if (generation !== projectionLoadGeneration || !runtimeSessionId.value ||
+      (selectedSessionId.value || runtimeSessionId.value) !== sessionId) return;
     for (const row of rows) {
       if (liveRows.value.some((live) => live.id === row.id)) continue;
       const restoredRow = {
@@ -2279,7 +2281,8 @@ async function restoreLocalProjections(sessionId: string): Promise<void> {
       else liveRows.value.push(restoredRow);
     }
   } catch {
-    if (generation === projectionLoadGeneration && runtimeSessionId.value === sessionId) {
+    if (generation === projectionLoadGeneration && runtimeSessionId.value &&
+      (selectedSessionId.value || runtimeSessionId.value) === sessionId) {
       notice.value = "Local chat notices could not be restored from this browser.";
     }
   }
@@ -2299,7 +2302,7 @@ function appendGatewayNotice(
   const normalized = text?.trim();
   if (!normalized || currentTurnNoticeTexts.has(normalized)) return;
   currentTurnNoticeTexts.add(normalized);
-  const sessionId = runtimeSessionId.value;
+  const sessionId = selectedSessionId.value || runtimeSessionId.value;
   const id = persist && sessionId && typeof eventSeq === "number"
     ? "gateway-notice-" + eventSeq
     : nextLiveId();
@@ -2328,7 +2331,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       const text = event.text?.trim();
       if (text) {
         currentTurnNoticeTexts.add(text);
-        const sessionId = runtimeSessionId.value;
+        const sessionId = selectedSessionId.value || runtimeSessionId.value;
         const id = typeof event.seq === "number" ? "review-summary-" + event.seq : nextLiveId();
         const createdAt = Date.now();
         if (!liveRows.value.some((row) => row.id === id)) {
@@ -2373,7 +2376,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       const card = { pluginId, cardId, directiveName: event.directiveName ?? null, directiveAttrs: event.directiveAttrs ?? {} };
       const pluginCardSummary = [card.directiveName, ...Object.entries(card.directiveAttrs).map(([key, value]) => key + "=" + value)].filter(Boolean).join(" · ");
       const existing = liveRows.value.findIndex((row) => row.role === "system" && row.pluginCard?.pluginId === pluginId && row.pluginCard.cardId === cardId);
-      const sessionId = runtimeSessionId.value;
+      const sessionId = selectedSessionId.value || runtimeSessionId.value;
       const id = existing >= 0 ? liveRows.value[existing]!.id : "plugin-card-" + pluginId + "-" + cardId;
       const createdAt = existing >= 0 ? liveRows.value[existing]!.createdAt ?? Date.now() : Date.now();
       const nextRow = {
@@ -2711,7 +2714,9 @@ function formatTimestamp(value: unknown): string {
 onMounted(() => {
   previousGatewayEventHandler = props.gateway.onEvent;
   props.gateway.onEvent = gatewayEventListener;
-  if (runtimeSessionId.value) void restoreLocalProjections(runtimeSessionId.value);
+  const runtimeId = runtimeSessionId.value;
+  const projectionSessionId = runtimeId ? selectedSessionId.value || runtimeId : "";
+  if (projectionSessionId) void restoreLocalProjections(projectionSessionId);
   void initializeOutbox();
   void loadSessions();
 });
