@@ -44,3 +44,4 @@ export * from "./vault.js";
 export * from "./projects.js";
 
 export * from "./hostedRooms.js";
+export * from "./audio.js";

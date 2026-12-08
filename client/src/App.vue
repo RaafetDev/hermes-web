@@ -68,6 +68,7 @@ import AccountConnectorsView from "./features/integrations/AccountConnectorsView
 import { AccountConnectorsService } from "./services/connectors/accountConnectorsService";
 import VaultView from "./features/vault/VaultView.vue";
 import { HermesVaultService } from "./services/vault/vaultService";
+import { HermesAudioService } from "./services/audio/audioService";
 import HostedRoomsView from "./features/hostedRooms/HostedRoomsView.vue";
 import { HermesHostedRoomsService } from "./services/hostedRooms/hostedRoomsService";
 
@@ -123,6 +124,7 @@ const kanbanService = shallowRef<HermesKanbanService | null>(null);
 const messagingService = shallowRef<HermesMessagingService | null>(null);
 const accountConnectorsService = shallowRef<AccountConnectorsService | null>(null);
 const vaultService = shallowRef<HermesVaultService | null>(null);
+const audioService = shallowRef<HermesAudioService | null>(null);
 const hostedRoomsService = shallowRef<HermesHostedRoomsService | null>(null);
 const pairingRefreshKey = ref(0);
 const activeView = ref<"overview" | "sessions" | "chat" | "localModels" | "memory" | "skills" | "models" | "cron" | "webhooks" | "profiles" | "bots" | "analytics" | "achievements" | "logs" | "pairing" | "keys" | "billing" | "providers" | "system" | "mcp" | "toolsets" | "plugins" | "files" | "kanban" | "messaging" | "accountConnectors" | "vault" | "projects" | "hostedRooms">("overview");
@@ -182,6 +184,7 @@ watch(serverUrl, () => {
   gatewayCredential.value = null;
   outboxScope.value = "";
   sessionService.value = null;
+  audioService.value = null;
   cronService.value = null;
   webhookService.value = null;
   profileService.value = null;
@@ -222,6 +225,7 @@ async function probeServer(): Promise<void> {
   authInfo.value = null;
   gatewayCredential.value = null;
   sessionService.value = null;
+  audioService.value = null;
   cronService.value = null;
   webhookService.value = null;
   profileService.value = null;
@@ -324,6 +328,7 @@ function createAuthenticatedServices(endpoint: ServerEndpoint, credential: Authe
     ? { mode: "token" as const, accessToken: credential.credential }
     : { mode: "cookie" as const };
   sessionService.value = new HermesSessionService({ endpoint, authentication, profile: activeProfileId.value });
+  audioService.value = new HermesAudioService({ endpoint, authentication, profile: activeProfileId.value });
   cronService.value = new HermesCronService({ endpoint, authentication, profile: activeProfileId.value });
   webhookService.value = new HermesWebhookService({ endpoint, authentication, profile: activeProfileId.value });
   profileService.value = new HermesProfileService({ endpoint, authentication });
@@ -392,6 +397,7 @@ async function validateCredentials(): Promise<void> {
   if (!authInfo.value || !authMode.value) return;
   closeGatewaySocket();
   sessionService.value = null;
+  audioService.value = null;
   cronService.value = null;
   webhookService.value = null;
   profileService.value = null;
@@ -438,6 +444,7 @@ async function validateCredentials(): Promise<void> {
     }
   } catch (error) {
     sessionService.value = null;
+    audioService.value = null;
     cronService.value = null;
     webhookService.value = null;
     profileService.value = null;
@@ -537,7 +544,7 @@ onUnmounted(() => {
         <section v-else-if="activeView === 'mcp' && !mcpService" class="panel"><h2>Connect to Hermes first</h2><p class="muted">Authenticate with a dashboard to manage MCP servers.</p></section>
         <SystemView v-else-if="activeView === 'system' && systemService" :service="systemService" />
         <section v-else-if="activeView === 'system' && !systemService" class="panel"><h2>Connect to Hermes first</h2><p class="muted">Authenticate with a dashboard to inspect host and gateway operations.</p></section>
-        <ChatView v-else-if="activeView === 'chat' && sessionService && gatewaySocket" :service="sessionService" :gateway="gatewaySocket" :scope="outboxScope" :model-service="modelService ?? undefined" :system-service="systemService ?? undefined" />
+        <ChatView v-else-if="activeView === 'chat' && sessionService && gatewaySocket" :service="sessionService" :gateway="gatewaySocket" :scope="outboxScope" :model-service="modelService ?? undefined" :system-service="systemService ?? undefined" :audio-service="audioService ?? undefined" />
         <LocalModelsView v-else-if="activeView === 'localModels' && localModelsService" :service="localModelsService" />
         <MemoryView v-else-if="activeView === 'memory' && memoryService" :service="memoryService" />
         <SkillsView v-else-if="activeView === 'skills' && skillsService" :service="skillsService" />

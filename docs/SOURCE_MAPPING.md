@@ -388,3 +388,11 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `ChatCredentialPromptsDelegate.kt`, `VaultPromptCards.kt` | `ChatView.vue` | Inline unlock, save-login consent, and MFA code cards; dismiss/skip submits empty values; request expiry clears only the matching prompt; session switch clears all prompt state |
 | `EventParser.kt`, `WsEvent.kt`, `WsMethods.kt` | `eventParser.ts`, `gateway/methods.ts` | Parses request IDs and backend/site/hint metadata; sends legacy `vault.unlock.respond`, `vault.save_login.respond`, and `vault.code.respond` RPC payloads, with optional same-ID response when the event payload includes a server request ID |
 | `ChatCredentialPromptsDelegateTest.kt`, `VaultPromptCardsTest.kt` | `eventParser.test.ts` | Parser contract coverage added; manual gateway integration and UI interaction regression remain required |
+
+
+## Chat voice-note capture and transcription
+
+| Android source | Web implementation | Ported behavior and platform differences |
+|---|---|---|
+| `VoiceNoteRecorder.kt`, `ChatMediaLaunchers.kt`, `VoiceNoteRecordingPanel.kt` | `ChatView.vue` | Browser MediaRecorder capture; chooses a supported WebM/Opus, Ogg/Opus or MP4 MIME type; minimum 500 ms, maximum 120 seconds; explicit stop, auto-stop and disposal cancellation. No Android hold-to-record gesture or microphone level meter. |
+| `VoiceNoteRepository.kt`, `AudioTranscription.kt`, `HermesApiService.kt` | `HermesAudioService`, `shared/src/types/audio.ts` | POST `api/audio/transcribe` with `data_url` and `mime_type`, profile query scope and configured REST auth; 25 MiB payload guard; no automatic replay of transcription POST; result inserted into editable composer draft. |

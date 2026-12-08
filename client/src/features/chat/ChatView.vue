@@ -15,6 +15,7 @@ import { StreamSegmentGate } from "../../services/gateway/streamSegmentGate";
 import type { HermesSessionService, StagedChatAttachment } from "../../services/sessions/sessionService";
 import type { HermesModelService } from "../../services/models/modelService";
 import type { HermesSystemService } from "../../services/system/systemService";
+import type { HermesAudioService } from "../../services/audio/audioService";
 import { compressSessionContext, createSessionBranch, createSubmissionId, dispatchSlashCommand, interruptSession, submitPrompt, submitSideQuestion, switchSessionModel, type PromptImageRef } from "./chatService";
 import { StreamingBuffer } from "./streamingBuffer";
 import { applyToolOutputRisk } from "./toolRisk";
@@ -36,6 +37,7 @@ const props = defineProps<{
   scope: string;
   modelService?: HermesModelService;
   systemService?: HermesSystemService;
+  audioService?: HermesAudioService;
 }>();
 
 const DESKTOP_SESSION_SOURCE = "desktop";
@@ -88,6 +90,18 @@ const vaultSaveIdentifier = ref("");
 const vaultSavePassword = ref("");
 const vaultCodeValue = ref("");
 const vaultPromptBusy = ref(false);
+const voiceRecording = ref(false);
+const voiceTranscribing = ref(false);
+const voiceElapsedSeconds = ref(0);
+const voiceError = ref("");
+const voiceNotice = ref("");
+let voiceRecorder: MediaRecorder | null = null;
+let voiceStream: MediaStream | null = null;
+let voiceChunks: BlobPart[] = [];
+let voiceStartedAt = 0;
+let voiceMaxDurationTimer: ReturnType<typeof setTimeout> | null = null;
+let voiceElapsedTimer: ReturnType<typeof setInterval> | null = null;
+let discardVoiceRecording = false;
 let btwRequestGeneration = 0;
 let modelPickerRequestGeneration = 0;
 const error = ref("");
@@ -1581,6 +1595,142 @@ async function send(): Promise<void> {
 }
 
 
+const MAX_VOICE_NOTE_DURATION_MS = 120_000;
+const MIN_VOICE_NOTE_DURATION_MS = 500;
+const MAX_VOICE_NOTE_BYTES = 25 * 1024 * 1024;
+
+function stopVoiceTimers(): void {
+  if (voiceMaxDurationTimer) clearTimeout(voiceMaxDurationTimer);
+  if (voiceElapsedTimer) clearInterval(voiceElapsedTimer);
+  voiceMaxDurationTimer = null;
+  voiceElapsedTimer = null;
+}
+
+function releaseVoiceStream(): void {
+  voiceStream?.getTracks().forEach(track => track.stop());
+  voiceStream = null;
+}
+
+function readAudioDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(reader.error ?? new Error("Could not read the voice recording."));
+    reader.onload = () => {
+      if (typeof reader.result !== "string" || !reader.result.startsWith("data:")) {
+        reject(new Error("The browser returned an invalid audio recording."));
+        return;
+      }
+      resolve(reader.result);
+    };
+    reader.readAsDataURL(blob);
+  });
+}
+
+function stopVoiceRecording(discard = false): void {
+  if (!voiceRecorder) return;
+  discardVoiceRecording = discard;
+  stopVoiceTimers();
+  if (voiceRecorder.state !== "inactive") {
+    try { voiceRecorder.stop(); }
+    catch {
+      voiceRecorder = null;
+      voiceRecording.value = false;
+      voiceChunks = [];
+      releaseVoiceStream();
+    }
+  }
+}
+
+async function startVoiceRecording(): Promise<void> {
+  const audioService = props.audioService;
+  if (!audioService || voiceRecording.value || voiceTranscribing.value) return;
+  voiceError.value = "";
+  voiceNotice.value = "";
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+    voiceError.value = "This browser does not support microphone recording. Use a current browser with MediaRecorder and microphone access.";
+    return;
+  }
+  try {
+    voiceStream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } });
+    if (chatDisposed) { releaseVoiceStream(); return; }
+    const mimeCandidates = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"];
+    const mimeType = mimeCandidates.find(candidate => MediaRecorder.isTypeSupported(candidate));
+    voiceRecorder = new MediaRecorder(voiceStream, mimeType ? { mimeType } : undefined);
+    voiceChunks = [];
+    discardVoiceRecording = false;
+    voiceStartedAt = Date.now();
+    voiceElapsedSeconds.value = 0;
+    voiceRecorder.ondataavailable = event => {
+      if (event.data.size > 0) voiceChunks.push(event.data);
+    };
+    voiceRecorder.onerror = () => {
+      voiceError.value = "The microphone recording failed.";
+      stopVoiceRecording(true);
+    };
+    voiceRecorder.onstop = async () => {
+      const recorder = voiceRecorder;
+      const chunks = voiceChunks;
+      const duration = Date.now() - voiceStartedAt;
+      const discard = discardVoiceRecording || chatDisposed;
+      voiceRecorder = null;
+      voiceChunks = [];
+      voiceRecording.value = false;
+      releaseVoiceStream();
+      stopVoiceTimers();
+      if (discard) return;
+      if (duration < MIN_VOICE_NOTE_DURATION_MS) {
+        voiceNotice.value = "Recording was too short and has been discarded.";
+        return;
+      }
+      const blob = new Blob(chunks, { type: recorder?.mimeType || "audio/webm" });
+      if (!blob.size) {
+        voiceError.value = "The browser produced an empty audio recording.";
+        return;
+      }
+      if (blob.size > MAX_VOICE_NOTE_BYTES) {
+        voiceError.value = "The recording exceeds the 25 MiB transcription limit.";
+        return;
+      }
+      if (!audioService) {
+        voiceError.value = "Audio transcription is unavailable until the dashboard connection is restored.";
+        return;
+      }
+      voiceTranscribing.value = true;
+      voiceError.value = "";
+      voiceNotice.value = "Transcribing voice note with the active Hermes profile…";
+      try {
+        const dataUrl = await readAudioDataUrl(blob);
+        const result = await audioService.transcribeAudio(dataUrl, blob.type || "audio/webm");
+        if (result.ok !== true) throw new Error("Hermes could not transcribe this recording.");
+        const text = result.transcript?.trim() ?? "";
+        if (!text) {
+          voiceNotice.value = "No speech was detected in the recording.";
+        } else {
+          draft.value = draft.value.trim() ? draft.value.trim() + "\n" + text : text;
+          voiceNotice.value = result.provider ? "Voice note transcribed by " + result.provider + ". Review the text before sending." : "Voice note transcribed. Review the text before sending.";
+        }
+      } catch (cause) {
+        voiceError.value = cause instanceof Error ? cause.message : "Voice transcription failed.";
+        voiceNotice.value = "";
+      } finally {
+        voiceTranscribing.value = false;
+      }
+    };
+    voiceRecorder.start(250);
+    voiceRecording.value = true;
+    voiceElapsedTimer = setInterval(() => {
+      voiceElapsedSeconds.value = Math.floor((Date.now() - voiceStartedAt) / 1000);
+    }, 250);
+    voiceMaxDurationTimer = setTimeout(() => stopVoiceRecording(), MAX_VOICE_NOTE_DURATION_MS);
+    voiceNotice.value = "Recording… select Stop & transcribe when finished.";
+  } catch (cause) {
+    releaseVoiceStream();
+    voiceRecorder = null;
+    voiceRecording.value = false;
+    voiceError.value = cause instanceof Error ? cause.message : "Microphone permission was denied or the device is unavailable.";
+  }
+}
+
 function clearVaultPrompts(): void {
   vaultUnlockPrompt.value = null;
   vaultSaveLoginPrompt.value = null;
@@ -1913,6 +2063,8 @@ onUnmounted(() => {
   tokenBuffer.clear();
   thinkingBuffer.clear();
   reasoningBuffer.clear();
+  stopVoiceRecording(true);
+  releaseVoiceStream();
   if (props.gateway.onEvent === gatewayEventListener) {
     props.gateway.onEvent = previousGatewayEventHandler;
   }
@@ -2247,6 +2399,8 @@ onUnmounted(() => {
       </div>
     </section>
 
+    <p v-if="voiceError" class="chat-error" role="alert">{{ voiceError }}</p>
+    <p v-if="voiceNotice" class="chat-notice" role="status">{{ voiceNotice }}<span v-if="voiceRecording"> · {{ Math.floor(voiceElapsedSeconds / 60) }}:{{ String(voiceElapsedSeconds % 60).padStart(2, "0") }}</span></p>
     <form class="panel chat-composer" @submit.prevent="send">
       <label for="chat-prompt">Message</label>
       <textarea
@@ -2276,6 +2430,11 @@ onUnmounted(() => {
         <span class="muted">
           {{ serverRunning ? "Assistant turn is active; wait for completion" : runtimeSessionId ? "Connected to runtime session" : "Resume a session to enable chat" }}
         </span>
+        <button class="control" type="button" :disabled="sending || voiceRecording || voiceTranscribing || !audioService || gateway.status !== 'ready' || !runtimeSessionId" @click="startVoiceRecording">
+          {{ voiceTranscribing ? "Transcribing…" : "Record voice note" }}
+        </button>
+        <button v-if="voiceRecording" class="control" type="button" @click="stopVoiceRecording(true)">Cancel recording</button>
+        <button v-if="voiceRecording" class="primary-button" type="button" @click="stopVoiceRecording()">Stop & transcribe</button>
         <button class="control" type="button" :disabled="sending || gateway.status !== 'ready' || !runtimeSessionId" @click="fileInput?.click()">
           Attach files
         </button>
