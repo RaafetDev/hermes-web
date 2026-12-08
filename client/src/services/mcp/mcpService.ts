@@ -12,9 +12,12 @@ export interface HermesMcpServiceOptions {
 /** REST operations verified against Android's MCP servers screen. */
 export class HermesMcpService {
   private readonly client: HermesHttpClient;
+  private readonly profile: string | null;
+  private envMutationTail: Promise<void> = Promise.resolve();
 
   constructor(options: HermesMcpServiceOptions) {
     this.client = new HermesHttpClient(options);
+    this.profile = options.profile ?? null;
   }
 
   async getServers(): Promise<McpServer[]> {
@@ -45,6 +48,41 @@ export class HermesMcpService {
     return this.client.request("api/mcp/servers", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
     });
+  }
+
+
+  /** Preserve every saved MCP server field while changing only one environment value. */
+  updateServerEnv(serverName: string, key: string, value: string | null): Promise<void> {
+    const operation = this.envMutationTail.then(async () => {
+      const config = await this.client.request<Record<string, unknown>>("api/config?include_defaults=false");
+      const rawServers = config.mcp_servers;
+      if (!rawServers || typeof rawServers !== "object" || Array.isArray(rawServers)) throw new Error("Saved MCP configuration is unavailable.");
+      const servers = rawServers as Record<string, unknown>;
+      const rawServer = servers[serverName];
+      if (!rawServer || typeof rawServer !== "object" || Array.isArray(rawServer)) throw new Error("This server is not editable in the saved configuration.");
+      const server = rawServer as Record<string, unknown>;
+      const rawEnv = server.env;
+      if (rawEnv != null && (typeof rawEnv !== "object" || Array.isArray(rawEnv))) throw new Error("Saved MCP environment is invalid.");
+      const env = { ...((rawEnv ?? {}) as Record<string, unknown>) };
+      if (value === null) delete env[key]; else env[key] = value;
+      const replacement = { ...servers, [serverName]: { ...server, env } };
+      await this.client.request("api/mcp/servers", {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ servers: replacement, profile: this.profile })
+      });
+    });
+    this.envMutationTail = operation.then(() => undefined, () => undefined);
+    return operation;
+  }
+
+  startOAuth(name: string): Promise<McpOAuthFlowResponse> {
+    return this.client.request("api/mcp/servers/" + encodeURIComponent(name) + "/auth", { method: "POST" });
+  }
+  getOAuthFlow(flowId: string): Promise<McpOAuthFlowResponse> {
+    return this.client.request("api/mcp/oauth/flows/" + encodeURIComponent(flowId));
+  }
+  cancelOAuthFlow(flowId: string): Promise<McpOAuthCancelResponse> {
+    return this.client.request("api/mcp/oauth/flows/" + encodeURIComponent(flowId), { method: "DELETE" });
   }
 
   async getCatalog(): Promise<McpCatalogEntry[]> {

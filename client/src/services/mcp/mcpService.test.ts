@@ -41,6 +41,41 @@ describe("HermesMcpService", () => {
     });
   });
 
+
+  it("preserves saved MCP server fields while adding and removing environment values", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ other: { retained: true }, mcp_servers: { remote: { command: "node", args: ["server.js"], headers: { Authorization: "secret" }, env: { OLD: "1", KEEP: "2" } } } }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(json({ mcp_servers: { remote: { command: "node", env: { NEW: "value" } } } }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const service = new HermesMcpService({ endpoint, authentication: { mode: "cookie" }, profile: "work", fetcher });
+    await service.updateServerEnv("remote", "NEW", "value");
+    await service.updateServerEnv("remote", "OLD", null);
+    expect(new URL(String(fetcher.mock.calls[0]![0])).pathname).toBe("/proxy/api/config");
+    expect(new URL(String(fetcher.mock.calls[0]![0])).searchParams.get("profile")).toBe("work");
+    const firstBody = JSON.parse(String(fetcher.mock.calls[1]![1]?.body));
+    expect(firstBody.profile).toBe("work");
+    expect(firstBody.servers.remote).toMatchObject({ command: "node", args: ["server.js"], headers: { Authorization: "secret" }, env: { OLD: "1", KEEP: "2", NEW: "value" } });
+    const secondBody = JSON.parse(String(fetcher.mock.calls[3]![1]?.body));
+    expect(secondBody.servers.remote.env).toEqual({ NEW: "value" });
+  });
+
+  it("starts, polls and cancels an MCP OAuth flow", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ flowId: "flow/1", serverName: "remote", status: "authorization_required", authorizationUrl: "https://auth.example/start" }))
+      .mockResolvedValueOnce(json({ flowId: "flow/1", serverName: "remote", status: "completed" }))
+      .mockResolvedValueOnce(json({ ok: true, status: "cancelled" }));
+    const service = new HermesMcpService({ endpoint, authentication: { mode: "cookie" }, fetcher });
+    await service.startOAuth("server/name");
+    await service.getOAuthFlow("flow/1");
+    await service.cancelOAuthFlow("flow/1");
+    expect(fetcher.mock.calls.map(call => [new URL(String(call[0])).pathname, call[1]?.method])).toEqual([
+      ["/proxy/api/mcp/servers/server%2Fname/auth", "POST"],
+      ["/proxy/api/mcp/oauth/flows/flow%2F1", undefined],
+      ["/proxy/api/mcp/oauth/flows/flow%2F1", "DELETE"]
+    ]);
+  });
+
   it("installs catalog entries with optional environment values", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(json({ ok: true }));
     const service = new HermesMcpService({ endpoint, authentication: { mode: "cookie" }, fetcher });
