@@ -141,3 +141,8 @@ code, pre { font-family: var(--hermes-font-mono); }
 .chat-message-reactions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .chat-message-reactions span { padding: 3px 8px; border-radius: 999px; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
 .chat-message-reactions small { opacity: .8; }
+
+.chat-reply-failure { margin: 12px 0; padding: 16px; border: 1px solid var(--md-sys-color-error); border-radius: var(--hermes-shape-large); background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
+.chat-reply-failure header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.chat-reply-failure pre { margin: 12px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; color: inherit; }
+.chat-compression-status { margin: 10px 0; padding: 10px 14px; border-radius: var(--hermes-shape-medium); background: var(--md-sys-color-tertiary-container); color: var(--md-sys-color-on-tertiary-container); }
