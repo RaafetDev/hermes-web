@@ -11,6 +11,7 @@ export type SlashCommand =
   | { kind: "reasoning"; argument: string }
   | { kind: "model"; argument: string }
   | { kind: "btw"; argument: string }
+  | { kind: "update" }
   | { kind: "unsupported-special"; name: string }
   | { kind: "dispatch"; command: string; name: string; argument: string };
 
@@ -62,6 +63,7 @@ export function classifySlashCommand(input: string): SlashCommand {
     case "/btw":
       return { kind: "btw", argument };
     case "/update":
+      return { kind: "update" };
     case "/compress":
     case "/compact":
       // These Android commands have dedicated RPC/REST handlers. Never send them
