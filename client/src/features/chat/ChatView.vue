@@ -164,6 +164,8 @@ const localProjectionStore = createBrowserChatLocalProjectionStore();
 const outboxDurable = typeof indexedDB !== "undefined";
 let outboxInitPromise: Promise<boolean> | null = null;
 let previousGatewayEventHandler: ((event: ParsedGatewayEvent) => void) | undefined;
+type GatewayServerRequest = Parameters<NonNullable<HermesGatewaySocket["onServerRequest"]>>[0];
+let previousGatewayServerRequestHandler: ((request: GatewayServerRequest) => void) | undefined;
 
 watch(() => runtimeSessionId.value, () => {
   projectionLoadGeneration += 1;
@@ -184,6 +186,11 @@ watch(() => runtimeSessionId.value, () => {
 const gatewayEventListener = (event: ParsedGatewayEvent) => {
   previousGatewayEventHandler?.(event);
   handleGatewayEvent(event);
+};
+
+const gatewayServerRequestListener = (request: GatewayServerRequest) => {
+  previousGatewayServerRequestHandler?.(request);
+  handleServerRequest(request);
 };
 
 function findLastToolRowIndex(matches: (row: typeof liveRows.value[number]) => boolean): number {
@@ -2085,6 +2092,62 @@ function approvalPromptFromEvent(event: ParsedGatewayEvent): ApprovalPrompt | nu
   };
 }
 
+function rejectServerRequest(requestId: string, code: number, message: string): void {
+  props.gateway.rejectServerRequest(requestId, { code, message });
+}
+
+function handleServerRequest(request: GatewayServerRequest): void {
+  const sessionId = typeof request.params.session_id === "string"
+    ? request.params.session_id
+    : runtimeSessionId.value;
+  if (!sessionId || !runtimeSessionId.value || sessionId !== runtimeSessionId.value) {
+    rejectServerRequest(request.id, 4404, "This request does not belong to the active chat session.");
+    return;
+  }
+
+  const payload = { ...request.params, server_request_id: request.id };
+  if (request.method === "approval" || request.method === "approval.request") {
+    const event = parseGatewayEvent({
+      type: "approval.request", session_id: sessionId, server_request_id: request.id, payload
+    });
+    if (!event) {
+      rejectServerRequest(request.id, -32602, "Malformed approval request.");
+      return;
+    }
+    surfaceApprovalEvent(event);
+    return;
+  }
+
+  const vaultEventType: Record<string, string> = {
+    "vault.unlock_prompt": "vault.unlock.request",
+    "vault.save_login": "vault.save_login.request",
+    "vault.code": "vault.code.request"
+  };
+  const eventType = vaultEventType[request.method];
+  if (eventType) {
+    const event = parseGatewayEvent({
+      type: eventType, session_id: sessionId, server_request_id: request.id, payload
+    });
+    if (!event) {
+      rejectServerRequest(request.id, -32602, "Malformed credential-vault request.");
+      return;
+    }
+    handleGatewayEvent(event);
+    return;
+  }
+
+  if (["preview.read", "preview.act", "terminal.read", "window.read", "tour"].includes(request.method) &&
+    props.gateway.capabilities.declinesNotShown) {
+    rejectServerRequest(
+      request.id,
+      4404,
+      "This chat is not shown in a Hermes Desktop window, so this request is unavailable. Open the chat in Desktop and retry."
+    );
+    return;
+  }
+  rejectServerRequest(request.id, -32601, "No handler for server request: " + request.method);
+}
+
 function surfaceApprovalEvent(event: ParsedGatewayEvent): void {
   const prompt = approvalPromptFromEvent(event);
   if (!prompt) return;
@@ -2714,6 +2777,8 @@ function formatTimestamp(value: unknown): string {
 onMounted(() => {
   previousGatewayEventHandler = props.gateway.onEvent;
   props.gateway.onEvent = gatewayEventListener;
+  previousGatewayServerRequestHandler = props.gateway.onServerRequest;
+  props.gateway.onServerRequest = gatewayServerRequestListener;
   const runtimeId = runtimeSessionId.value;
   const projectionSessionId = runtimeId ? selectedSessionId.value || runtimeId : "";
   if (projectionSessionId) void restoreLocalProjections(projectionSessionId);
@@ -2738,6 +2803,9 @@ onUnmounted(() => {
   releaseVoiceStream();
   if (props.gateway.onEvent === gatewayEventListener) {
     props.gateway.onEvent = previousGatewayEventHandler;
+  }
+  if (props.gateway.onServerRequest === gatewayServerRequestListener) {
+    props.gateway.onServerRequest = previousGatewayServerRequestHandler;
   }
 });
 </script>
