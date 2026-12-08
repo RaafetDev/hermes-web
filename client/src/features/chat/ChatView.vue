@@ -2192,7 +2192,8 @@ async function dismissVaultCode(): Promise<void> {
 }
 
 function handleGatewayEvent(event: ParsedGatewayEvent): void {
-  if (!runtimeSessionId.value || event.sessionId !== runtimeSessionId.value) return;
+  const isGlobalEvent = event.type === "background.complete";
+  if (!runtimeSessionId.value || (!isGlobalEvent && event.sessionId !== runtimeSessionId.value)) return;
 
   auxiliary.value = reduceChatAuxiliaryEvent(auxiliary.value, event, runtimeSessionId.value);
 
