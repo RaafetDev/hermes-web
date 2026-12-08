@@ -50,6 +50,8 @@ describe("account connector parsing and policy", () => {
   it("rejects malformed list and unsafe connect URLs", () => {
     expect(() => parseConnectorList({ connectors: [{ connector: "not valid" }] })).toThrow("no valid");
     expect(safeConnectorUrl("http://example.com")).toBeNull();
+    expect(safeConnectorUrl("https://user:pass@example.com/auth")).toBeNull();
+    expect(safeConnectorUrl("https:\\\\example.com/auth")).toBeNull();
     expect(safeConnectorUrl("https://example.com/auth")).toBe("https://example.com/auth");
   });
   it("parses operation snapshot with secret defaults stripped", () => {

@@ -18,8 +18,14 @@ function strings(value: unknown): string[] {
 }
 export function connectorSlugIsValid(value: string): boolean { return SLUG.test(value); }
 export function safeConnectorUrl(value?: string | null): string | null {
-  try { const url = new URL(value ?? ""); return url.protocol === "https:" ? url.href : null; }
-  catch { return null; }
+  if (!value || /[\\\\\\s\\u0000-\\u001f\\u007f]/.test(value)) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || !url.hostname || url.username || url.password) return null;
+    if (!/^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$/.test(url.hostname)) return null;
+    if (url.port && (Number(url.port) < 1 || Number(url.port) > 65535)) return null;
+    return url.href;
+  } catch { return null; }
 }
 export function connectorStatus(connected: boolean | null, rawStatus?: string | null): AccountConnectorItem["status"] {
   const raw = rawStatus?.trim().toLowerCase();
