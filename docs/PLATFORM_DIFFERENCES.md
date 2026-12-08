@@ -1,101 +1,18 @@
-# Android-to-web platform differences
-
-This document records capabilities declared or used by the upstream Android application and the corresponding web-platform constraints. A web substitute is not considered equivalent unless its behavior is tested.
-
-| Android capability | Upstream evidence | Web mapping | Parity |
-|---|---|---|---|
-| Native foreground services and persistent background connection | `AndroidManifest.xml`, `notification/BackgroundConnectionController.kt`, `notification/ForegroundServiceLifecycle.kt` | Active-tab socket plus optional Web Push/service worker and a server-side push sender | PARTIAL / BLOCKED pending design |
-| Actionable Android notifications | `notification/ChatNotificationService.kt`, notification receivers | Browser notifications and notification actions where supported; support varies by browser/OS | PARTIAL |
-| Native OAuth callback listener | `ui/authlogin/GatewayAuth.kt`, `data/remote/NativeLogin.kt` | Upstream native PKCE flow requires a one-shot loopback HTTP listener at `127.0.0.1:<ephemeral-port>`; ordinary browser JavaScript cannot bind this listener | BLOCKED for standard browser build |
-| Voice interaction service | `assistant/AssistantService.kt`, `AssistantSessionService.kt`, manifest | Web Speech API and media capture during an active browser session | NOT EQUIVALENT |
-| Android share intents | `share/ShareTargetActivity.kt`, manifest | Web Share API and file input/drop upload | PARTIAL |
-| Launcher shortcuts | `shortcuts/*`, manifest shortcut metadata | PWA shortcuts on supported installed browsers | PARTIAL |
-| Quick Settings tile | `tile/NewChatTileService.kt`, manifest | No standard browser equivalent | UNAVAILABLE |
-| Biometric app lock | `applock/*`, manifest `USE_BIOMETRIC` | WebAuthn/platform authenticator may gate a web session, but is not equivalent to Android BiometricPrompt or secure-window behavior | NOT EQUIVALENT |
-| Encrypted preferences and SQLCipher Room database | `data/local/*`, app dependencies | IndexedDB/Storage APIs do not provide the same encryption boundary; use server-side secrets and carefully designed WebCrypto where appropriate | NOT EQUIVALENT |
-| Custom CA trust and client certificates | `data/remote/ServerTrust.kt`, `ClientCertificates.kt`, manifest network security config | Browser trust is controlled by browser/OS; arbitrary per-app CA stores and client certificate selection are not generally exposed to JavaScript | BLOCKED / server bridge investigation |
-| SSH tunnels | `data/tunnel/*` | Browsers cannot open raw SSH sockets; a separately secured server-side tunnel could be considered | NOT DIRECTLY AVAILABLE |
-| Local-network access | `AndroidManifest.xml` local-network permission and `data/remote/LocalNetwork.kt` | Browser private-network restrictions, secure-context rules and permission prompts vary; no silent LAN discovery assumption | PARTIAL |
-| Android Dynamic Color | `theme/Theme.kt` | Browser cannot extract Android wallpaper palette; keep explicit presets and system light/dark preference | UNAVAILABLE as exact parity |
-| App self-update / APK installation | manifest `REQUEST_INSTALL_PACKAGES`, update packages | Web deployments update through the hosting environment; no APK install flow | NOT APPLICABLE |
-
-## Security decisions
-
-- Never move Android-stored passwords, tokens, client private keys or vault secrets into browser localStorage as a shortcut.
-- Any Node-side bridge must authenticate the browser session, enforce CSRF/origin protections, validate destinations against SSRF, and redact credentials from logs.
-- Do not silently replace certificate validation with insecure TLS or disable certificate checks.
-- A server-side SSH tunnel or certificate bridge is a separate privileged service and must be opt-in, threat-modelled and documented.
-- Browser notification, voice and PWA support must be feature-detected and must degrade honestly.
-
-## Status semantics
-
-- **PARTIAL:** a browser feature may cover part of the user-facing workflow, with platform-dependent behavior.
-- **NOT EQUIVALENT:** a browser API exists but does not preserve the Android security/lifecycle contract.
-- **UNAVAILABLE:** no standard browser capability offers the Android feature.
-- **BLOCKED:** a secure implementation requires further architecture and threat-model work.
+export interface ProjectFolder { path:string; label?:string|null; is_primary?:boolean|number|null; }
+export interface ProjectInfo { id:string; name:string; slug?:string|null; color?:string|null; icon?:string|null; description?:string|null; primary_path?:string|null; archived?:boolean|number|null; folders:ProjectFolder[]; }
+export interface ProjectsListResponse { projects:ProjectInfo[]; activeId?:string|null; }
+export interface DiscoveredRepo { root:string; label?:string; sessions?:number; }
+export interface DiscoveredReposResponse { repos:DiscoveredRepo[]; }
+export interface ProjectsCreateParams { name:string; folders?:string[]|null; description?:string|null; color?:string|null; }
+export interface ProjectsUpdateParams { id:string; name?:string|null; description?:string|null; color?:string|null; }
+export interface ProjectsArchiveParams { id:string; restore?:boolean|null; }
+export interface ProjectIdParams { id:string; }
+export interface ProjectsAddFolderParams { id:string; path:string; is_primary?:boolean|null; }
+export interface ProjectFolderParams { id:string; path:string; }
 
 
-## Chat attachment storage and transport
+## Projects and workspaces
 
-- Android represents pending attachments with content URIs and can reopen those sources while preparing a send. The web port uses browser `File` objects from the file picker.
-- Small attachments (up to the pinned Android 10 MiB inline limit) use the corresponding gateway JSON-RPC attach methods. Larger files use the managed-files multipart upload route; larger images use the chat image-upload route.
-- Browser `File` bytes are not persisted by this implementation. If a send is interrupted or the page reloads, the outbox keeps metadata only, marks the receipt as requiring attachment recovery, and disables retry until the user reattaches the original files. This is deliberate: the browser must not silently submit a text-only retry or pretend it can reopen a prior local file.
-- Android streams large image Base64 data through Okio. The current browser image staging path builds a data URL in memory; large non-image files use browser-managed multipart FormData.
-- Photo optimization, original-quality selection, saved-transcript attachment hydration/rendering and voice input are not yet ported.
-
-
-## Local models
-
-- The Android screen calls the managed local-model REST API directly; the browser port uses the same five source-confirmed routes and payload fields.
-- A status endpoint HTTP 404 is treated as the upstream feature-unavailable condition, not as an empty installation. Hardware and job reads may fail independently without discarding the last successful snapshot.
-- Polling runs every 3 seconds while the browser page is visible. Download pause/resume actions are only shown when the server-provided `canPause` / `canResume` flags permit them.
-- The current port reports runtime and model state but does not add installation, activation, or engine-control actions that are not exposed by the inspected Android screen.
-
-
-## Memory management
-
-- The web port uses the dashboard's existing memory and learning-graph REST endpoints; it does not attempt to read Android-local files or duplicate the Android local database.
-- Provider setup is a synchronous server request. The browser displays the returned per-step command/output records and does not run dependency installation locally.
-- Secret fields are write-only in the browser: stored values are never populated into inputs, and an empty secret field is sent as an empty string so the backend can preserve the stored secret according to its contract.
-- The Android `ProfileScopeInterceptor` scopes the `/api/memory` prefix and the exact `/api/learning/graph` route. The web client applies the same allowlist, so memory reads, provider configuration/setup and resets all carry the active profile.
-
-
-## Installed skills
-
-- Installed skill operations use the dashboard's profile-scoped REST endpoints; the browser does not read local Android skill files directly.
-- The installed skill editor operates on the server-provided content and requires an explicit save. Unsaved edits prompt before discard.
-- Hub search, source browsing, security scanning and install are not exposed in this stage. In particular, the install-time security scan workflow is intentionally not bypassed by a direct install action.
-
-
-## Model management
-
-- Android prefers the `model.options` WebSocket RPC and falls back to REST. This browser stage uses the source-defined REST fallback only; the shared WS-first catalog store and in-flight request deduplication are still pending.
-- Main model selection honors the server's `confirm_required` response and sends a second explicit `confirm_expensive_model: true` request only after user confirmation.
-- Auxiliary model assignments use the source's `scope=auxiliary` contract, including the `task=__reset__` reset operation.
-- The current MOA panel is read-only. Preset editing, pinned-model persistence and full capability-aware picker parity remain incomplete.
-
-
-## Skills Hub
-
-- The browser port uses the same Hub search/sources/preview/scan/install/uninstall/update routes as the Android API client.
-- The preview and scan dialogs are web overlays rather than Compose dialogs. Preview/scan requests are fenced against changing the selected skill, but full Android DataScope/cache fencing is still pending.
-- The Android card exposes install independently of the optional preview scan. The browser preserves that interaction and does not pretend that opening the scan dialog is a server-side installation prerequisite; the backend remains authoritative during install.
-
-
-## Toolsets and provider credentials
-
-- Toolset enablement and provider selection use the dashboard REST contracts with the active profile query applied by the shared HTTP client.
-- Provider secrets are never read as part of the configuration response. The browser requests reveal explicitly, hides revealed values on toolset navigation, and offers clear/save actions through the server's environment-key endpoints.
-- Provider post-setup runs as a server action; the browser polls its action status and displays the returned log lines. This is not a local browser process.
-
-## Plugin management
-
-- Installed/catalog and plugin lifecycle operations use the dashboard REST routes; the profile query is applied only to routes confirmed by the upstream `ProfileScopeInterceptor`.
-- Plugin removal, settings persistence, update-all and auto-update use the gateway `plugins.manage` RPC. The active profile is attached by the shared gateway profile decorator.
-- Plugin settings marked as secrets are written through the environment API and are not placed in the ordinary plugin settings RPC payload. Capability-expanding updates stop for explicit user review before the consent flag is sent.
-
-## Managed Files browser behavior
-
-- The browser uses the standard authenticated REST client for managed-file endpoints; `/api/files` is not in the upstream profile-scoped REST allowlist. The view resets its directory state when the authenticated service changes, preventing paths from the previous connection/profile context from being reused.
-- Upload uses the upstream multipart `upload-stream` contract (`path`, `overwrite`, `file`) and enforces the Android source ceiling of 100 MiB. Fetch does not expose upload progress percentage.
-- File downloads use `/api/files/read` and decode the returned base64 data URL into a browser Blob, matching the Android FilesViewModel read/open path. This is not constant-memory streaming; a future browser streaming download requires the gateway managed-file token/session semantics to be ported rather than guessing at a token.
+- Project mutations and discovery use profile-scoped gateway RPC methods. The shared gateway decorator attaches the active profile to the `projects.*` allowlisted methods.
+- The browser currently accepts a folder path as text instead of porting Android's remote folder picker. Repository suggestions come from `projects.discover_repos`; this is not a filesystem scan.
+- The Projects view refreshes after mutations and guards list loads and mutations against a service/profile switch. Android's debounced `change` event refresh remains pending.
