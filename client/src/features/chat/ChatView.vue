@@ -202,8 +202,13 @@ const renderedTranscript = computed(() => transcript.value.map((original, index)
   };
 }));
 const renderedLiveRows = computed(() => liveRows.value
-  .filter(source => !(source.role === "system" && isGatewayInterruptSentinel(source.content) &&
-    transcript.value.some(message => isGatewayInterruptSentinel(sessionMessageVisibleText(message)))))
+  .filter(source => {
+    if (source.role === "system" && isGatewayInterruptSentinel(source.content) &&
+      transcript.value.some(message => isGatewayInterruptSentinel(sessionMessageVisibleText(message)))) return false;
+    if (source.role === "assistant" && (source.status === "Interrupted partial" || source.status === "Failed partial") &&
+      transcript.value.some(message => message.role === "assistant" && sessionMessageVisibleText(message) === source.content)) return false;
+    return true;
+  })
   .map(source => ({
     source,
     ...hydrateChatMessageAttachments(
@@ -800,7 +805,7 @@ async function refreshTranscript(clearLive = false): Promise<void> {
       // The REST transcript is authoritative after a terminal gateway event.
       if (clearLive) {
         // System notices and plugin cards are reducer-owned state, not disposable stream fragments.
-        liveRows.value = liveRows.value.filter(row => row.role === "system");
+        liveRows.value = liveRows.value.filter(row => row.role === "system" || row.status === "Interrupted partial");
         clearLiveTurn();
       }
     }
@@ -2327,6 +2332,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       const admission = streamGate.evaluate(event);
       if (admission.kind !== "accept") return;
       currentTurnNoticeTexts.clear();
+      liveRows.value = liveRows.value.filter(row => row.status !== "Failed partial");
       replyFailure.value = null;
       // Upstream seals a non-empty orphan segment before a new turn starts.
       if (streamingText.value || reasoningText.value) sealCurrentSegment();
@@ -2464,7 +2470,11 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
         const visiblePartial = sealedPrefix && partialText.startsWith(sealedPrefix)
           ? partialText.slice(sealedPrefix.length)
           : partialText;
-        if (visiblePartial.trim()) addAssistantSegment(visiblePartial, event.reasoning ?? reasoningText.value);
+        if (visiblePartial.trim()) {
+          addAssistantSegment(visiblePartial, event.reasoning ?? reasoningText.value);
+          const partialRow = liveRows.value.at(-1);
+          if (partialRow?.role === "assistant") partialRow.status = "Failed partial";
+        }
         replyFailure.value = failure;
         if (event.turnId) streamGate.markTurnCompleted(runtimeSessionId.value, event.turnId);
         streamingText.value = "";
@@ -2488,7 +2498,11 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
           const visiblePartial = sealedPrefix && streamingText.value.startsWith(sealedPrefix)
             ? streamingText.value.slice(sealedPrefix.length)
             : streamingText.value;
-          if (visiblePartial.trim()) addAssistantSegment(visiblePartial, event.reasoning ?? reasoningText.value);
+          if (visiblePartial.trim()) {
+            addAssistantSegment(visiblePartial, event.reasoning ?? reasoningText.value);
+            const partialRow = liveRows.value.at(-1);
+            if (partialRow?.role === "assistant") partialRow.status = "Interrupted partial";
+          }
         }
         appendGatewayNotice(event.paused ? CONTINUING_NOTICE : fullText);
         if (event.turnId) streamGate.markTurnCompleted(runtimeSessionId.value, event.turnId);
@@ -2503,7 +2517,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
         notice.value = event.paused
           ? "The gateway paused this turn; continuation is pending."
           : "The assistant turn was interrupted.";
-        void refreshTranscript(true);
+        void refreshTranscript(false);
         void loadSessions();
         void drainPendingQueue();
         break;
@@ -2530,6 +2544,17 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
     }
 
     case "message.done":
+      if (replyFailure.value) {
+        tokenBuffer.clear();
+        reasoningBuffer.clear();
+        thinkingBuffer.clear();
+        streamingText.value = "";
+        reasoningText.value = "";
+        thinkingText.value = "";
+        serverRunning.value = false;
+        stopRequested.value = false;
+        break;
+      }
       if (streamingText.value || reasoningText.value) sealCurrentSegment();
       serverRunning.value = false;
       stopRequested.value = false;
