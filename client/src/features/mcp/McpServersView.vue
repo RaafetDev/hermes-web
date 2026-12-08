@@ -116,7 +116,7 @@ async function loadServers(): Promise<void> {
   loading.value = true;
   error.value = "";
   try {
-    const [serverResult, runtimeResult] = await Promise.allSettled([
+    const [serverResult] = await Promise.allSettled([
       props.service.getServers(),
       loadRuntimeStatus()
     ]);
