@@ -601,6 +601,7 @@ async function refreshTranscript(clearLive = false): Promise<void> {
 
 
 async function forkCurrentSession(name: string): Promise<void> {
+  compressRequestGeneration += 1;
   const parentRuntimeId = runtimeSessionId.value;
   if (!parentRuntimeId) throw new Error("Create or resume a conversation before forking it.");
   if (props.gateway.status !== "ready") throw new Error("Wait until the gateway reports ready before forking.");
@@ -634,6 +635,7 @@ async function forkCurrentSession(name: string): Promise<void> {
 }
 
 async function createNewSession(): Promise<void> {
+  compressRequestGeneration += 1;
   if (!await initializeOutbox()) return;
   if (props.gateway.status !== "ready") {
     error.value = "Wait until the gateway reports ready before creating a session.";
@@ -681,6 +683,7 @@ async function createNewSession(): Promise<void> {
 }
 
 async function resumeSession(): Promise<void> {
+  compressRequestGeneration += 1;
   if (!await initializeOutbox()) return;
   const sessionId = selectedSessionId.value;
   if (!sessionId) return;
@@ -1259,31 +1262,38 @@ async function compressSession(focusTopic: string): Promise<void> {
       return;
     }
 
-    let authoritativeMessages: SessionMessage[] | null =
-      Array.isArray(response.messages) ? response.messages as SessionMessage[] : null;
+    const isMessageArray = (value: unknown): value is SessionMessage[] =>
+      Array.isArray(value) && value.every(message => typeof message === "object" && message !== null && !Array.isArray(message));
+    let authoritativeMessages: SessionMessage[] | null = isMessageArray(response.messages) ? response.messages : null;
     const targetSessionId = typeof response.target_session_id === "string"
       ? response.target_session_id.trim()
       : "";
     if (targetSessionId) {
-      const resumed = await props.gateway.sendRpc<Record<string, unknown>>(mobileGatewayMethods.SESSION_RESUME, {
+      const resumed = await props.gateway.sendRpc<unknown>(mobileGatewayMethods.SESSION_RESUME, {
         session_id: targetSessionId,
         source: DESKTOP_SESSION_SOURCE
       });
       if (!isCurrent()) return;
-      const resumedRuntimeId = typeof resumed.session_id === "string" ? resumed.session_id.trim() : "";
+      if (typeof resumed !== "object" || resumed === null || Array.isArray(resumed)) {
+        throw new Error("Compression committed, but the gateway returned an invalid session resume response.");
+      }
+      const resumedRecord = resumed as Record<string, unknown>;
+      const resumedRuntimeId = typeof resumedRecord.session_id === "string" ? resumedRecord.session_id.trim() : "";
       if (!resumedRuntimeId) {
         throw new Error("Compression committed, but the gateway did not return a runtime session ID.");
       }
       activeRuntimeId = resumedRuntimeId;
       runtimeSessionId.value = resumedRuntimeId;
-      serverRunning.value = resumed.running === true;
+      serverRunning.value = resumedRecord.running === true;
       stopRequested.value = false;
-      if (Array.isArray(resumed.messages)) authoritativeMessages = resumed.messages as SessionMessage[];
+      if (isMessageArray(resumedRecord.messages)) authoritativeMessages = resumedRecord.messages;
     }
 
     if (!isCurrent()) return;
     const hasIncompleteIds = authoritativeMessages?.some(message => message.id == null) ?? false;
     if (authoritativeMessages && !hasIncompleteIds) {
+      transcriptRequestGeneration += 1;
+      transcriptLoading.value = false;
       transcript.value = authoritativeMessages;
       liveRows.value = [];
       clearLiveTurn();
