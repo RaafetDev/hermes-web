@@ -32,4 +32,5 @@ export * from "./toolsets.js";
 export * from "./plugins.js";
 
 export * from "./files.js";
-\nexport * from "./kanban.js";\n
+
+export * from "./kanban.js";
