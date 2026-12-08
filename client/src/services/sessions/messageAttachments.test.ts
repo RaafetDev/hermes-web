@@ -89,6 +89,10 @@ describe("source-derived transcript attachment hydration", () => {
       kind: "file",
       mimeType: "application/pdf"
     });
+    expect(classifyChatAttachment("/tmp/photo.jpg", "application/pdf")).toEqual({
+      kind: "file",
+      mimeType: "application/pdf"
+    });
   });
 
   it("hydrates user images and assistant host media into in-flow render segments", () => {
