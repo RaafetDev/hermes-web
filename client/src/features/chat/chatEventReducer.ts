@@ -136,7 +136,7 @@ export function reduceChatAuxiliaryEvent(
   if (event.sessionId && event.sessionId !== currentSessionId) return state;
 
   if (event.type === "message.start") {
-    const terminalStatuses = new Set(["completed", "done", "failed", "interrupted", "cancelled", "stopped", "canceled"]);
+    const terminalStatuses = new Set(["completed", "done", "failed", "interrupted"]);
     if (state.subagents.every((item) => item.type === "subagent.complete" || terminalStatuses.has(item.status))) {
       return { ...state, subagents: [] };
     }
