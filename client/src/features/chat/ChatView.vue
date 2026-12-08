@@ -135,7 +135,7 @@ const liveRows = ref<Array<{
   reasoning?: string;
   toolName?: string;
   toolId?: string;
-  status?: "running" | "completed";
+  status?: string;
   risk?: string;
   findings?: string[];
   redacted?: boolean;
@@ -2851,7 +2851,7 @@ onUnmounted(() => {
           v-for="row in renderedLiveRows"
           :key="row.source.id"
           class="chat-message"
-           :class="row.source.role === 'tool' ? 'chat-message-tool' : row.source.role === 'system' ? 'chat-message-system' : 'chat-message-assistant'"
+          :class="row.source.role === 'tool' ? 'chat-message-tool' : row.source.role === 'system' ? 'chat-message-system' : 'chat-message-assistant'"
         >
           <header>
             <strong>{{ row.source.role === "tool" ? row.source.toolName : row.source.role === "system" ? (row.source.pluginCard ? "Plugin · " + row.source.pluginCard.pluginId : "Hermes notice") : "Assistant" }}</strong>
