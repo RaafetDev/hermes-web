@@ -10,7 +10,7 @@ import {
 } from "@hermes-web/shared";
 import { mobileGatewayMethods } from "../../services/gateway/methods";
 import type { HermesGatewaySocket } from "../../services/gateway/gatewaySocket";
-import type { ParsedGatewayEvent } from "../../services/gateway/eventParser";
+import { parseGatewayEvent, type ParsedGatewayEvent } from "../../services/gateway/eventParser";
 import { StreamSegmentGate } from "../../services/gateway/streamSegmentGate";
 import type { HermesSessionService, StagedChatAttachment } from "../../services/sessions/sessionService";
 import type { HermesModelService } from "../../services/models/modelService";
@@ -82,6 +82,12 @@ const btwAnswer = ref("");
 const btwTaskId = ref<string | null>(null);
 const btwLoading = ref(false);
 const btwError = ref("");
+type ApprovalPrompt = { key: string; sessionId: string | null; requestId: string | null; serverRequestId: string | null; command: string | null; description: string | null; choices: string[]; kind: string; path: string | null; access: string | null; host: string | null; label: string | null; risk: string | null };
+let nextApprovalPromptKey = 0;
+const approvalPrompts = ref<ApprovalPrompt[]>([]);
+const approvalBusyKey = ref<string | null>(null);
+const approvalDenyReason = ref("");
+const approvalAlwaysConfirmKey = ref<string | null>(null);
 type VaultPrompt = { requestId: string | null; sessionId: string | null; serverRequestId: string | null; backend?: string | null; displayName?: string | null; origin?: string | null; site?: string | null; hint?: string | null };
 const vaultUnlockPrompt = ref<VaultPrompt | null>(null);
 const vaultSaveLoginPrompt = ref<VaultPrompt | null>(null);
@@ -678,6 +684,7 @@ async function createNewSession(): Promise<void> {
   notice.value = "";
   dismissBtw();
   clearVaultPrompts();
+  clearApprovalPrompts();
   stopDictation(true);
   runtimeSessionId.value = "";
   serverRunning.value = false;
@@ -760,6 +767,7 @@ async function resumeSession(): Promise<void> {
       ? "Session resumed. The gateway reports an active turn."
       : "Session resumed. You can send a prompt.";
     await refreshTranscript();
+    void replayPendingApprovals(runtimeId);
   } catch (cause) {
     runtimeSessionId.value = "";
     error.value = cause instanceof Error ? cause.message : "Could not resume this session.";
@@ -1807,6 +1815,95 @@ async function startVoiceRecording(): Promise<void> {
   }
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function clearApprovalPrompts(): void {
+  approvalPrompts.value = [];
+  approvalBusyKey.value = null;
+  approvalDenyReason.value = "";
+  approvalAlwaysConfirmKey.value = null;
+}
+
+function approvalPromptFromEvent(event: ParsedGatewayEvent): ApprovalPrompt | null {
+  if (event.type !== "approval.request" || !event.choices?.length) return null;
+  return {
+    key: event.serverRequestId ?? event.requestId ?? "approval-local-" + (++nextApprovalPromptKey),
+    sessionId: event.sessionId, requestId: event.requestId ?? null, serverRequestId: event.serverRequestId ?? null,
+    command: event.command ?? null, description: event.description ?? null, choices: event.choices,
+    kind: event.approvalKind ?? "command", path: event.path ?? null, access: event.access ?? null,
+    host: event.host ?? null, label: event.label ?? null, risk: event.approvalRisk ?? null
+  };
+}
+
+function surfaceApprovalEvent(event: ParsedGatewayEvent): void {
+  const prompt = approvalPromptFromEvent(event);
+  if (!prompt) return;
+  const duplicate = approvalPrompts.value.some(item =>
+    (prompt.serverRequestId && item.serverRequestId === prompt.serverRequestId) ||
+    (prompt.requestId && item.requestId === prompt.requestId)
+  );
+  if (duplicate) return;
+  approvalPrompts.value = [...approvalPrompts.value, prompt];
+  if (!prompt.serverRequestId && prompt.requestId && prompt.sessionId) {
+    void props.gateway.sendRpc(mobileGatewayMethods.APPROVAL_RECEIVED, {
+      session_id: prompt.sessionId, request_id: prompt.requestId
+    }).catch(() => undefined);
+  }
+}
+
+async function replayPendingApprovals(sessionId: string): Promise<void> {
+  if (!sessionId || props.gateway.status !== "ready") return;
+  try {
+    const result = await props.gateway.sendRpc<unknown>(mobileGatewayMethods.APPROVAL_PENDING, { session_id: sessionId });
+    if (!isRecord(result) || !Array.isArray(result.approvals)) return;
+    for (const entry of result.approvals) {
+      if (!isRecord(entry)) continue;
+      const event = parseGatewayEvent({ type: "approval.request", session_id: sessionId, payload: entry });
+      if (event) { surfaceApprovalEvent(event); break; }
+    }
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not replay pending approvals.";
+  }
+}
+
+function requestAlwaysApproval(prompt: ApprovalPrompt): void {
+  approvalAlwaysConfirmKey.value = prompt.key;
+}
+
+async function respondToApproval(prompt: ApprovalPrompt, choice: string, reason = ""): Promise<void> {
+  const sessionId = prompt.sessionId || runtimeSessionId.value;
+  if (!sessionId || approvalBusyKey.value) return;
+  const denyReason = choice === "deny" && prompt.kind !== "command" ? reason.trim() : "";
+  approvalBusyKey.value = prompt.key;
+  approvalPrompts.value = approvalPrompts.value.filter(item => item.key !== prompt.key);
+  approvalAlwaysConfirmKey.value = null;
+  approvalDenyReason.value = "";
+  const params: Record<string, unknown> = { session_id: sessionId, choice, all: false };
+  if (prompt.requestId) params.request_id = prompt.requestId;
+  if (denyReason) params.reason = denyReason;
+  try {
+    if (prompt.serverRequestId) {
+      props.gateway.respondToServerRequest(prompt.serverRequestId, { choice, all: false, ...(denyReason ? { reason: denyReason } : {}) });
+    } else {
+      await props.gateway.sendRpc(mobileGatewayMethods.APPROVAL_RESPOND, params);
+    }
+    notice.value = "Approval response submitted.";
+    if (!prompt.serverRequestId) await replayPendingApprovals(sessionId);
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not submit approval response.";
+    if (runtimeSessionId.value === sessionId) approvalPrompts.value = [...approvalPrompts.value, prompt];
+  } finally {
+    approvalBusyKey.value = null;
+  }
+}
+
+async function confirmAlwaysApproval(): Promise<void> {
+  const prompt = approvalPrompts.value.find(item => item.key === approvalAlwaysConfirmKey.value);
+  if (prompt) await respondToApproval(prompt, "always");
+}
+
 function clearVaultPrompts(): void {
   vaultUnlockPrompt.value = null;
   vaultSaveLoginPrompt.value = null;
@@ -1909,6 +2006,9 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
   if (!runtimeSessionId.value || event.sessionId !== runtimeSessionId.value) return;
 
   switch (event.type) {
+    case "approval.request":
+      surfaceApprovalEvent(event);
+      break;
     case "vault.unlock.request":
       vaultUnlockPrompt.value = {
         requestId: event.requestId ?? null, sessionId: event.sessionId,
@@ -2376,6 +2476,27 @@ onUnmounted(() => {
     </section>
 
 
+      <section v-for="prompt in approvalPrompts" :key="prompt.key" class="chat-approval-prompt" aria-label="Approval required">
+        <header><strong>{{ prompt.kind === 'access' ? 'Folder access approval' : prompt.kind === 'network' ? 'Network access approval' : 'Approval required' }}</strong><span class="muted">Hermes security request</span></header>
+        <p>{{ prompt.description || prompt.command || prompt.path || prompt.host || 'The agent requested permission to continue.' }}</p>
+        <p v-if="prompt.kind === 'access'" class="muted">{{ prompt.path }} · {{ prompt.access === 'read' ? 'Read access' : 'Read/write access' }}</p>
+        <p v-if="prompt.kind === 'network'" class="muted">{{ prompt.label || prompt.host }}</p>
+        <p v-if="prompt.risk" class="muted">{{ prompt.risk }}</p>
+        <label v-if="prompt.kind !== 'command' && prompt.choices.includes('deny')" class="chat-approval-reason"><span>Reason for denial (optional)</span><input v-model="approvalDenyReason" class="field-input" placeholder="Explain why this request is denied" /></label>
+        <div class="chat-vault-actions">
+          <button v-if="prompt.choices.includes('deny')" class="control" type="button" :disabled="!!approvalBusyKey" @click="respondToApproval(prompt, 'deny', approvalDenyReason)">Deny</button>
+          <button v-if="prompt.choices.includes('always')" class="control" type="button" :disabled="!!approvalBusyKey" @click="requestAlwaysApproval(prompt)">Always allow</button>
+          <button v-if="prompt.choices.includes('session')" class="control" type="button" :disabled="!!approvalBusyKey" @click="respondToApproval(prompt, 'session')">Allow this session</button>
+          <button v-if="prompt.choices.includes('once')" class="primary-button" type="button" :disabled="!!approvalBusyKey" @click="respondToApproval(prompt, 'once')">Allow once</button>
+        </div>
+      </section>
+      <div v-if="approvalAlwaysConfirmKey" class="chat-modal-backdrop" role="presentation">
+        <section class="panel chat-model-dialog" role="dialog" aria-modal="true" aria-label="Confirm permanent approval">
+          <h2>Always allow this request?</h2>
+          <p>This grants ongoing permission for the requested command, folder or site. Only continue if you trust the target.</p>
+          <div class="chat-model-actions"><button class="control" type="button" @click="approvalAlwaysConfirmKey = null">Cancel</button><button class="primary-button" type="button" @click="confirmAlwaysApproval">Confirm always allow</button></div>
+        </section>
+      </div>
       <section v-if="vaultUnlockPrompt" class="chat-vault-prompt" aria-label="Credential vault unlock request">
         <header><strong>Unlock {{ vaultUnlockPrompt.displayName || vaultUnlockPrompt.backend || "password manager" }}</strong><span class="muted">Credential vault</span></header>
         <p class="muted">Hermes needs permission to unlock this password manager for the current task. Your password is sent to the connected gateway and is not saved in this web application.</p>
@@ -2571,6 +2692,10 @@ onUnmounted(() => {
 .chat-error { color: var(--md-sys-color-error); font-size: 12px; }
 .chat-notice { color: var(--md-sys-color-on-surface-variant); font-size: 12px; }
 .chat-transcript { min-height: 300px; }
+.chat-approval-prompt { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--md-sys-color-outline-variant); border-inline-start: 3px solid var(--md-sys-color-tertiary); border-radius: var(--hermes-shape-large); background: var(--md-sys-color-surface-container-low); }
+.chat-approval-prompt header { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.chat-approval-prompt p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; line-height: 1.5; }
+.chat-approval-reason { display: grid; gap: 5px; font-size: 12px; }
 .chat-vault-prompt { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--md-sys-color-outline-variant); border-inline-start: 3px solid var(--md-sys-color-primary); border-radius: var(--hermes-shape-large); background: var(--md-sys-color-surface-container-low); }
 .chat-vault-prompt header, .chat-vault-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .chat-vault-prompt form { display: grid; gap: 8px; }

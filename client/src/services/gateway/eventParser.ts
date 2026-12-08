@@ -35,6 +35,19 @@ export interface ParsedGatewayEvent {
   origin?: string | null;
   site?: string | null;
   hint?: string | null;
+  command?: string | null;
+  description?: string | null;
+  patternKeys?: string[];
+  choices?: string[];
+  allowPermanent?: boolean | null;
+  allowSession?: boolean | null;
+  smartDenied?: boolean | null;
+  approvalKind?: string;
+  path?: string | null;
+  access?: string | null;
+  host?: string | null;
+  label?: string | null;
+  approvalRisk?: string | null;
   question?: string | null;
   reason?: string | null;
   roomIds?: string[] | null;
@@ -165,6 +178,37 @@ export function parseGatewayEvent(params: unknown): ParsedGatewayEvent | null {
       event.runtimeSessionId = runtimeId ? runtimeId : null;
       event.storedSessionId = storedId ? storedId : null;
       event.reason = reason ? reason : null;
+      return event;
+    }
+
+    case "approval.request": {
+      if (!payload) return null;
+      const rawKind = payload.kind;
+      const kind = rawKind == null ? "command" : stringValue(rawKind);
+      if (!kind || !["command", "access", "network"].includes(kind)) return null;
+      const path = nonEmptyString(payload.path);
+      const host = nonEmptyString(payload.host);
+      if ((kind === "access" && !path) || (kind === "network" && !host)) return null;
+      const smartDenied = typeof payload.smart_denied === "boolean" ? payload.smart_denied : null;
+      const allowPermanent = typeof payload.allow_permanent === "boolean" ? payload.allow_permanent : null;
+      const allowSession = typeof payload.allow_session === "boolean" ? payload.allow_session : null;
+      const rawChoices = Array.isArray(payload.choices) ? payload.choices.filter((item): item is string => typeof item === "string") : null;
+      const choices = rawChoices ?? (smartDenied === true ? ["once", "deny"] : ["once", ...(allowSession === false ? [] : ["session", ...(allowPermanent === false ? [] : ["always"])]), "deny"]);
+      event.requestId = nonEmptyString(payload.request_id) ?? nonEmptyString(payload.prompt_id);
+      event.serverRequestId = nonEmptyString(payload.server_request_id) ?? nonEmptyString(params.server_request_id);
+      event.command = stringValue(payload.command);
+      event.description = stringValue(payload.description);
+      event.patternKeys = Array.isArray(payload.pattern_keys) ? payload.pattern_keys.filter((item): item is string => typeof item === "string") : [];
+      event.choices = choices;
+      event.allowPermanent = allowPermanent;
+      event.allowSession = allowSession;
+      event.smartDenied = smartDenied;
+      event.approvalKind = kind;
+      event.path = path;
+      event.access = stringValue(payload.access);
+      event.host = host;
+      event.label = stringValue(payload.label);
+      event.approvalRisk = stringValue(payload.risk);
       return event;
     }
 

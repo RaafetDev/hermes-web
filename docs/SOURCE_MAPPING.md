@@ -409,3 +409,10 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 
 | `client/src/features/mcp/mcpRuntime.ts` | `data/ws/McpRuntimeStatusDecoder.kt`, `ui/mcp/McpHealthStatus`, `ui/mcp/McpTokenEstimator` | Decode `mcp.servers.status` rows, distinguish missing runtime evidence from an empty list, skip malformed rows, apply authoritative health precedence including `needs_auth`, and estimate token overhead as sum of `ceil(schema_chars / 4)` | `mcpRuntime.test.ts` covers malformed/missing payloads, duplicate names, auth/connected/connecting/disabled/failed/configured/lazy states and token formatting |
 | `client/src/features/mcp/McpServersView.vue`, `client/src/App.vue` | `McpServersViewModel.loadServers`, `McpServersStatusParams`, `ServerCard.kt` | Request `mcp.servers.status` over Gateway RPC; active profile is injected by the existing upstream method allowlist; refresh runtime evidence when the gateway becomes ready; render health and token-overhead badges | Gateway socket profile test plus MCP runtime decoder/health tests; event-driven refresh remains pending |
+
+## Chat command and sandbox approvals
+
+| Android source | Web implementation | Ported contract |
+|---|---|---|
+| `ChatApprovalsDelegate.kt`, `SandboxApprovalCard.kt`, `ApprovalKind.kt` | `ChatView.vue` | Inline command/folder/site approval cards; backend-provided once/session/always/deny choices; permanent allow requires a second confirmation; sandbox deny may include a reason; duplicate prompts are suppressed |
+| `Approvals.kt`, `EventParser.kt`, `WsMethods.kt` | `eventParser.ts`, `gateway/methods.ts`, `ChatView.vue` | Validates sandbox path/host before display; sends `approval.received` acknowledgement for legacy requests; replays `approval.pending` after session resume and after legacy response; sends `approval.respond` with session, choice, all=false and request ID, or a same-ID JSON-RPC result when supplied |
