@@ -87,3 +87,8 @@ export interface HostedLogPage {
   has_more: boolean;
   authority?: Record<string, unknown> | null;
 }
+
+export interface HostedContextReceipt {
+  context: HostedRoomContext;
+  event: HostedEvent;
+}

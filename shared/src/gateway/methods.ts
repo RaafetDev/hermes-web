@@ -102,6 +102,8 @@ export const mobileGatewayMethods = {
   GROUPS_STOP: "groups.stop",
   GROUPS_RETRY: "groups.retry",
   GROUPS_APPROVE: "groups.approve",
+
+  GROUPS_CONTEXT: "groups.context",
 } as const;
 
 export type MobileGatewayMethod = typeof mobileGatewayMethods[keyof typeof mobileGatewayMethods];
