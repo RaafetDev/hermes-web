@@ -97,7 +97,14 @@ const approvalPrompts = ref<ApprovalPrompt[]>([]);
 const approvalBusyKey = ref<string | null>(null);
 const approvalDenyReason = ref("");
 const approvalAlwaysConfirmKey = ref<string | null>(null);
-type VaultPrompt = { requestId: string | null; sessionId: string | null; serverRequestId: string | null; backend?: string | null; displayName?: string | null; origin?: string | null; site?: string | null; hint?: string | null };
+type PromptIdentity = { requestId: string | null; sessionId: string | null; serverRequestId: string | null };
+type VaultPrompt = PromptIdentity & { backend?: string | null; displayName?: string | null; origin?: string | null; site?: string | null; hint?: string | null };
+type CredentialPrompt = PromptIdentity & { envVar?: string | null; prompt?: string | null };
+const sudoPrompt = ref<CredentialPrompt | null>(null);
+const secretPrompt = ref<CredentialPrompt | null>(null);
+const sudoPassword = ref("");
+const secretValue = ref("");
+const credentialPromptBusy = ref(false);
 const vaultUnlockPrompt = ref<VaultPrompt | null>(null);
 const vaultSaveLoginPrompt = ref<VaultPrompt | null>(null);
 const vaultCodePrompt = ref<VaultPrompt | null>(null);
@@ -2118,12 +2125,14 @@ function handleServerRequest(request: GatewayServerRequest): void {
     return;
   }
 
-  const vaultEventType: Record<string, string> = {
+  const serverRequestEventType: Record<string, string> = {
+    sudo: "sudo.request",
+    secret: "secret.request",
     "vault.unlock_prompt": "vault.unlock.request",
     "vault.save_login": "vault.save_login.request",
     "vault.code": "vault.code.request"
   };
-  const eventType = vaultEventType[request.method];
+  const eventType = serverRequestEventType[request.method];
   if (eventType) {
     const event = parseGatewayEvent({
       type: eventType, session_id: sessionId, server_request_id: request.id, payload
@@ -2234,7 +2243,7 @@ function clearVaultPrompts(): void {
   vaultPromptBusy.value = false;
 }
 
-function promptMatches(prompt: VaultPrompt | null, event: ParsedGatewayEvent): boolean {
+function promptMatches(prompt: PromptIdentity | null, event: ParsedGatewayEvent): boolean {
   if (!prompt) return false;
   if (event.serverRequestId && prompt.serverRequestId) return event.serverRequestId === prompt.serverRequestId;
   if (event.requestId) return prompt.requestId === event.requestId;
@@ -2466,6 +2475,32 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       void refreshTranscript(true);
       break;
 
+    case "sudo.request":
+      sudoPrompt.value = {
+        requestId: event.requestId ?? null, sessionId: event.sessionId,
+        serverRequestId: event.serverRequestId ?? null
+      };
+      sudoPassword.value = "";
+      break;
+    case "sudo.expire":
+      if (promptMatches(sudoPrompt.value, event)) {
+        sudoPrompt.value = null;
+        sudoPassword.value = "";
+      }
+      break;
+    case "secret.request":
+      secretPrompt.value = {
+        requestId: event.requestId ?? null, sessionId: event.sessionId,
+        serverRequestId: event.serverRequestId ?? null, envVar: event.envVar, prompt: event.prompt
+      };
+      secretValue.value = "";
+      break;
+    case "secret.expire":
+      if (promptMatches(secretPrompt.value, event)) {
+        secretPrompt.value = null;
+        secretValue.value = "";
+      }
+      break;
     case "approval.request":
       surfaceApprovalEvent(event);
       break;
@@ -2496,6 +2531,18 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
         if (promptMatches(vaultCodePrompt.value, event)) {
           vaultCodePrompt.value = null;
           vaultCodeValue.value = "";
+        }
+      }
+      if (!method || method === "sudo") {
+        if (promptMatches(sudoPrompt.value, event)) {
+          sudoPrompt.value = null;
+          sudoPassword.value = "";
+        }
+      }
+      if (!method || method === "secret") {
+        if (promptMatches(secretPrompt.value, event)) {
+          secretPrompt.value = null;
+          secretValue.value = "";
         }
       }
       break;
