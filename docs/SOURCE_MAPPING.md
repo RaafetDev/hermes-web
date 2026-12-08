@@ -403,3 +403,9 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | Android source | Web implementation | Ported behavior and platform differences |
 |---|---|---|
 | `SpeechInputHelper.kt`, `ChatMediaLaunchers.kt` | `speechInput.ts`, `ChatView.vue` | Uses `SpeechRecognition` or `webkitSpeechRecognition` when exposed by the browser; selects the browser locale, collects final results and appends them to the editable draft; stop/cancel on session change and component disposal. Unsupported browsers receive an explicit message; browser speech recognition may use browser/vendor services and is not guaranteed to be on-device. |
+
+
+## MCP runtime health and tool schema overhead
+
+| `client/src/features/mcp/mcpRuntime.ts` | `data/ws/McpRuntimeStatusDecoder.kt`, `ui/mcp/McpHealthStatus`, `ui/mcp/McpTokenEstimator` | Decode `mcp.servers.status` rows, distinguish missing runtime evidence from an empty list, skip malformed rows, apply authoritative health precedence including `needs_auth`, and estimate token overhead as sum of `ceil(schema_chars / 4)` | `mcpRuntime.test.ts` covers malformed/missing payloads, duplicate names, auth/connected/connecting/disabled/failed/configured/lazy states and token formatting |
+| `client/src/features/mcp/McpServersView.vue`, `client/src/App.vue` | `McpServersViewModel.loadServers`, `McpServersStatusParams`, `ServerCard.kt` | Request `mcp.servers.status` over Gateway RPC; active profile is injected by the existing upstream method allowlist; refresh runtime evidence when the gateway becomes ready; render health and token-overhead badges | Gateway socket profile test plus MCP runtime decoder/health tests; event-driven refresh remains pending |
