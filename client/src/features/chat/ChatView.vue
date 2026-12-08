@@ -2575,17 +2575,17 @@ onUnmounted(() => {
             <p v-if="segment.kind === 'text'">{{ segment.text }}</p>
             <figure v-else-if="segment.attachment.kind === 'image'" class="chat-attachment-image">
               <a :href="segment.attachment.url" target="_blank" rel="noopener noreferrer">
-                <img :src="segment.attachment.url" :alt="segment.attachment.name" loading="lazy" />
+                <img :src="segment.attachment.url" :alt="segment.attachment.name" loading="lazy" crossorigin="use-credentials" />
               </a>
               <figcaption>{{ segment.attachment.name }}</figcaption>
             </figure>
             <div v-else-if="segment.attachment.kind === 'audio'" class="chat-attachment-media">
               <strong>{{ segment.attachment.name }}</strong>
-              <audio :src="segment.attachment.url" controls preload="metadata"></audio>
+              <audio :src="segment.attachment.url" controls preload="metadata" crossorigin="use-credentials"></audio>
             </div>
             <div v-else-if="segment.attachment.kind === 'video'" class="chat-attachment-media">
               <strong>{{ segment.attachment.name }}</strong>
-              <video :src="segment.attachment.url" controls preload="metadata"></video>
+              <video :src="segment.attachment.url" controls preload="metadata" crossorigin="use-credentials"></video>
             </div>
             <a v-else class="chat-attachment-file" :href="segment.attachment.url" target="_blank" rel="noopener noreferrer" :download="segment.attachment.name">
               <span aria-hidden="true">📎</span>
