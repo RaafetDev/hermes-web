@@ -91,7 +91,9 @@ async function openRoom(roomId: string): Promise<void> {
     ]);
     if (current !== generation || selectedRoomId.value !== roomId) return;
     snapshot.value = state;
+    syncContextDraft(state);
     events.value = [...log.events].sort((a, b) => a.seq - b.seq);
+    await reconcilePendingSend();
     lastReadFailed = false;
   } catch (cause) {
     if (current === generation) { lastReadFailed = true; error.value = cause instanceof Error ? cause.message : "Could not load hosted room."; }
@@ -119,7 +121,8 @@ async function refreshSelectedRoom(): Promise<void> {
     snapshot.value = state;
     const merged = new Map(events.value.map(event => [event.event_id, event]));
     for (const event of log.events) merged.set(event.event_id, event);
-    events.value = [...merged.values()].sort((a, b) => a.seq - b.seq);\n    await reconcilePendingSend();
+    events.value = [...merged.values()].sort((a, b) => a.seq - b.seq);
+    await reconcilePendingSend();
     lastReadFailed = false;
   } catch (cause) {
     if (current === generation) {
