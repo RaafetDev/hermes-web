@@ -57,7 +57,11 @@ export interface PersistedImageSuffix {
 
 /** Only accepts absolute or home-relative paths; browser-local relative paths are not gateway files. */
 export function normalizeGatewayMediaPath(raw: string): string | null {
-  const path = raw.trim().replace(/^["'`]|["'`]$/g, "").trim();
+  const trimmed = raw.trim();
+  const quote = trimmed[0];
+  const path = quote && ["\"", "'", "`"].includes(quote) && trimmed.endsWith(quote)
+    ? trimmed.slice(1, -1).trim()
+    : trimmed;
   if (path === "~" || path.startsWith("~/")) return path;
   if (path.startsWith("/") || /^[A-Za-z]:[/\\]/.test(path)) return path;
   return null;
@@ -222,11 +226,13 @@ export function hydrateChatMessageAttachments(
     if (attachments.length) text = hideUserImageRefs(content);
   } else if (normalizedRole === "assistant" && content.includes("MEDIA:")) {
     const mediaItems = extractHostMedia(content);
-    text = stripHostMediaDirectives(content);
-    attachments = mediaItems.flatMap(item => {
-      const attachment = makeAttachment(item.path, mediaUrl, null, item.offset);
-      return attachment ? [attachment] : [];
-    });
+    if (mediaItems.length) {
+      text = stripHostMediaDirectives(content);
+      attachments = mediaItems.flatMap(item => {
+        const attachment = makeAttachment(item.path, mediaUrl, null, item.offset);
+        return attachment ? [attachment] : [];
+      });
+    }
   }
   return { text, attachments, segments: createSegments(text, attachments) };
 }
