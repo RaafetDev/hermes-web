@@ -36,3 +36,5 @@ export * from "./files.js";
 export * from "./kanban.js";
 
 export * from "./messaging.js";
+
+export * from "./accountConnectors.js";
