@@ -2323,7 +2323,15 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       const text = event.text?.trim();
       if (text) {
         currentTurnNoticeTexts.add(text);
-        liveRows.value.push({ id: nextLiveId(), role: "system", content: text, status: "Review summary" });
+        const sessionId = runtimeSessionId.value;
+        const id = typeof event.seq === "number" ? "review-summary-" + event.seq : nextLiveId();
+        const createdAt = Date.now();
+        if (!liveRows.value.some((row) => row.id === id)) {
+          liveRows.value.push({ id, role: "system", content: text, status: "Review summary", createdAt });
+        }
+        if (sessionId) persistLocalProjection({
+          id, sessionId, kind: "review_summary", content: text, status: "Review summary", createdAt
+        });
       }
       break;
     }
@@ -2339,12 +2347,12 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       } else if (kind === "compacted") {
         gatewayCompressing.value = false;
         gatewayCompressionStatus.value = "";
-        appendGatewayNotice(text);
+        appendGatewayNotice(text, true, event.seq);
       } else if (kind === "ready") {
         gatewayCompressing.value = false;
         gatewayCompressionStatus.value = "";
       } else if (kind === "goal" || kind === "loop" || kind === "warn" || kind === "fallback") {
-        if (!isTitleGenerationFailure(text)) appendGatewayNotice(text);
+        if (!isTitleGenerationFailure(text)) appendGatewayNotice(text, true, event.seq);
       }
       break;
     }
@@ -2360,12 +2368,17 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       const card = { pluginId, cardId, directiveName: event.directiveName ?? null, directiveAttrs: event.directiveAttrs ?? {} };
       const pluginCardSummary = [card.directiveName, ...Object.entries(card.directiveAttrs).map(([key, value]) => key + "=" + value)].filter(Boolean).join(" · ");
       const existing = liveRows.value.findIndex((row) => row.role === "system" && row.pluginCard?.pluginId === pluginId && row.pluginCard.cardId === cardId);
+      const sessionId = runtimeSessionId.value;
+      const id = existing >= 0 ? liveRows.value[existing]!.id : "plugin-card-" + pluginId + "-" + cardId;
+      const createdAt = existing >= 0 ? liveRows.value[existing]!.createdAt ?? Date.now() : Date.now();
       const nextRow = {
-        id: existing >= 0 ? liveRows.value[existing]!.id : nextLiveId(),
-        role: "system" as const, content: event.text, status: "Plugin card", pluginCard: card, pluginCardSummary
+        id, role: "system" as const, content: event.text, status: "Plugin card", pluginCard: card, pluginCardSummary, createdAt
       };
       if (existing >= 0) liveRows.value[existing] = nextRow;
       else liveRows.value.push(nextRow);
+      if (sessionId) persistLocalProjection({
+        id, sessionId, kind: "plugin_card", content: event.text, status: "Plugin card", createdAt, pluginCard: card
+      });
       break;
     }
     case "transcript.resync_required":
@@ -2612,7 +2625,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
             if (partialRow?.role === "assistant") partialRow.status = "Interrupted partial";
           }
         }
-        appendGatewayNotice(event.paused ? CONTINUING_NOTICE : fullText);
+        appendGatewayNotice(event.paused ? CONTINUING_NOTICE : fullText, !event.paused, event.seq);
         if (event.turnId) streamGate.markTurnCompleted(runtimeSessionId.value, event.turnId);
         streamingText.value = "";
         reasoningText.value = "";
