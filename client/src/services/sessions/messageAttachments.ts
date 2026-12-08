@@ -88,11 +88,11 @@ export function extractUserImagePaths(content: string): string[] {
     const line = rawLine.trim();
     if (!line.startsWith("@image:")) continue;
     const path = normalizeGatewayMediaPath(line.slice("@image:".length));
-    if (path && seen.add(path)) paths.push(path);
+    if (path && !seen.has(path)) { seen.add(path); paths.push(path); }
   }
   for (const rawPath of suffix?.paths ?? []) {
     const path = normalizeGatewayMediaPath(rawPath);
-    if (path && seen.add(path)) paths.push(path);
+    if (path && !seen.has(path)) { seen.add(path); paths.push(path); }
   }
   return paths;
 }
@@ -150,11 +150,14 @@ export function extractHostMedia(content: string): HostMediaItem[] {
 
 export function classifyChatAttachment(path: string, suppliedMime?: string | null): { kind: ChatAttachmentKind; mimeType: string } {
   const mime = suppliedMime?.split(";")[0]?.trim().toLowerCase() ?? "";
-  if (mime.startsWith("image/")) return { kind: "image", mimeType: suppliedMime! };
-  if (mime.startsWith("audio/") || mime === "application/ogg" || mime === "application/x-flac") {
-    return { kind: "audio", mimeType: suppliedMime! };
+  if (mime && mime !== "application/octet-stream" && mime !== "*/*") {
+    if (mime.startsWith("image/")) return { kind: "image", mimeType: suppliedMime! };
+    if (mime.startsWith("audio/") || mime === "application/ogg" || mime === "application/x-flac") {
+      return { kind: "audio", mimeType: suppliedMime! };
+    }
+    if (mime.startsWith("video/")) return { kind: "video", mimeType: suppliedMime! };
+    return { kind: "file", mimeType: suppliedMime! };
   }
-  if (mime.startsWith("video/")) return { kind: "video", mimeType: suppliedMime! };
   const clean = path.split(/[?#]/, 1)[0] ?? path;
   const name = clean.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
   const extension = name.includes(".") ? name.split(".").at(-1)!.toLowerCase() : "";
