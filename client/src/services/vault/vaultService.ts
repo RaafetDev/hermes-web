@@ -1,4 +1,5 @@
 import { mobileGatewayMethods } from "../gateway/methods";
+import { GatewayRpcError } from "../gateway/gatewaySocket";
 import type { MobileGatewayMethod } from "../gateway/methods";
 import type { VaultItem, VaultSource, VaultSourceSetResponse, VaultUnlockResponse, VaultLockResponse } from "@hermes-web/shared/types";
 
@@ -14,8 +15,15 @@ export class HermesVaultService {
     if (!gateway) throw new Error("Gateway connection is not ready.");
     return gateway;
   }
+  private async rpc<T>(method: MobileGatewayMethod, params: Record<string, unknown> = {}): Promise<T> {
+    try { return await this.gateway.sendRpc<T>(method, params); }
+    catch (cause) {
+      if (cause instanceof GatewayRpcError && cause.code === -32601) throw new Error("This gateway does not support the credential vault.");
+      throw new Error("Credential vault request failed. Check the source state and try again.");
+    }
+  }
   async getSources(): Promise<VaultSource[]> {
-    const result = await this.gateway.sendRpc<unknown>(mobileGatewayMethods.VAULT_SOURCES, {});
+    const result = await this.rpc<unknown>(mobileGatewayMethods.VAULT_SOURCES);
     if (!isRecord(result)) throw new Error("Malformed vault sources response.");
     const rows = Array.isArray(result.sources) ? result.sources : [];
     return rows.filter(isRecord).map(row => ({
@@ -25,7 +33,7 @@ export class HermesVaultService {
     })).filter(source => source.name.length > 0);
   }
   async listItems(): Promise<VaultItem[]> {
-    const result = await this.gateway.sendRpc<unknown>(mobileGatewayMethods.VAULT_LIST, {});
+    const result = await this.rpc<unknown>(mobileGatewayMethods.VAULT_LIST);
     if (!isRecord(result)) throw new Error("Malformed vault items response.");
     const rows = Array.isArray(result.items) ? result.items : [];
     return rows.filter(isRecord).map(row => ({
@@ -37,15 +45,15 @@ export class HermesVaultService {
     })).filter(item => item.id.length > 0);
   }
   async setSourceEnabled(name: string, enabled: boolean): Promise<boolean> {
-    const result = await this.gateway.sendRpc<VaultSourceSetResponse>(mobileGatewayMethods.VAULT_SOURCE_SET, { name, enabled });
+    const result = await this.rpc<VaultSourceSetResponse>(mobileGatewayMethods.VAULT_SOURCE_SET, { name, enabled });
     return result.enabled === enabled;
   }
   async unlockSource(name: string, password: string): Promise<boolean> {
-    const result = await this.gateway.sendRpc<VaultUnlockResponse>(mobileGatewayMethods.VAULT_UNLOCK, { name, password });
+    const result = await this.rpc<VaultUnlockResponse>(mobileGatewayMethods.VAULT_UNLOCK, { name, password });
     return result.unlocked === true;
   }
   async lockSource(name?: string | null): Promise<boolean> {
-    const result = await this.gateway.sendRpc<VaultLockResponse>(mobileGatewayMethods.VAULT_LOCK, name ? { name } : {});
+    const result = await this.rpc<VaultLockResponse>(mobileGatewayMethods.VAULT_LOCK, name ? { name } : {});
     return result.locked === true;
   }
 }
