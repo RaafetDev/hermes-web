@@ -42,3 +42,5 @@ export * from "./accountConnectors.js";
 export * from "./vault.js";
 
 export * from "./projects.js";
+
+export * from "./hostedRooms.js";
