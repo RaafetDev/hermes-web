@@ -128,7 +128,7 @@ onUnmounted(() => { generation++; });
           <section class="detail-section">
             <h4>Members</h4>
             <div v-if="!snapshot.room.members.length" class="muted">No member roster available.</div>
-            <div v-for="member in snapshot.room.members" :key="member.member_id || member.profile || member.handle" class="member-row">
+            <div v-for="member in snapshot.room.members" :key="member.member_id || member.profile || member.handle || member.display_name || 'unknown'" class="member-row">
               <strong>{{ memberName(member) }}</strong><span class="muted">{{ member.profile || member.member_id || "" }}</span>
             </div>
           </section>
