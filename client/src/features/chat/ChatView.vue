@@ -2151,11 +2151,19 @@ function handleServerRequest(request: GatewayServerRequest): void {
 function surfaceApprovalEvent(event: ParsedGatewayEvent): void {
   const prompt = approvalPromptFromEvent(event);
   if (!prompt) return;
-  const duplicate = approvalPrompts.value.some(item =>
+  const duplicateIndex = approvalPrompts.value.findIndex(item =>
     (prompt.serverRequestId && item.serverRequestId === prompt.serverRequestId) ||
     (prompt.requestId && item.requestId === prompt.requestId)
   );
-  if (duplicate) return;
+  if (duplicateIndex >= 0) {
+    const existing = approvalPrompts.value[duplicateIndex]!;
+    if (prompt.serverRequestId && !existing.serverRequestId) {
+      approvalPrompts.value = approvalPrompts.value.map((item, index) =>
+        index === duplicateIndex ? { ...item, ...prompt, key: prompt.key } : item
+      );
+    }
+    return;
+  }
   approvalPrompts.value = [...approvalPrompts.value, prompt];
   if (!prompt.serverRequestId && prompt.requestId && prompt.sessionId) {
     void props.gateway.sendRpc(mobileGatewayMethods.APPROVAL_RECEIVED, {
