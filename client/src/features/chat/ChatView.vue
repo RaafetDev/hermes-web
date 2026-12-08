@@ -1642,7 +1642,8 @@ function stopVoiceRecording(discard = false): void {
 }
 
 async function startVoiceRecording(): Promise<void> {
-  if (!props.audioService || voiceRecording.value || voiceTranscribing.value) return;
+  const audioService = props.audioService;
+  if (!audioService || voiceRecording.value || voiceTranscribing.value) return;
   voiceError.value = "";
   voiceNotice.value = "";
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
@@ -1651,6 +1652,7 @@ async function startVoiceRecording(): Promise<void> {
   }
   try {
     voiceStream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } });
+    if (chatDisposed) { releaseVoiceStream(); return; }
     const mimeCandidates = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"];
     const mimeType = mimeCandidates.find(candidate => MediaRecorder.isTypeSupported(candidate));
     voiceRecorder = new MediaRecorder(voiceStream, mimeType ? { mimeType } : undefined);
@@ -1689,7 +1691,7 @@ async function startVoiceRecording(): Promise<void> {
         voiceError.value = "The recording exceeds the 25 MiB transcription limit.";
         return;
       }
-      if (!props.audioService) {
+      if (!audioService) {
         voiceError.value = "Audio transcription is unavailable until the dashboard connection is restored.";
         return;
       }
@@ -1698,13 +1700,13 @@ async function startVoiceRecording(): Promise<void> {
       voiceNotice.value = "Transcribing voice note with the active Hermes profile…";
       try {
         const dataUrl = await readAudioDataUrl(blob);
-        const result = await props.audioService.transcribeAudio(dataUrl, blob.type || "audio/webm");
+        const result = await audioService.transcribeAudio(dataUrl, blob.type || "audio/webm");
         if (result.ok !== true) throw new Error("Hermes could not transcribe this recording.");
         const text = result.transcript?.trim() ?? "";
         if (!text) {
           voiceNotice.value = "No speech was detected in the recording.";
         } else {
-          draft.value = draft.value.trim() ? draft.value.trim() + "\\n" + text : text;
+          draft.value = draft.value.trim() ? draft.value.trim() + "\n" + text : text;
           voiceNotice.value = result.provider ? "Voice note transcribed by " + result.provider + ". Review the text before sending." : "Voice note transcribed. Review the text before sending.";
         }
       } catch (cause) {

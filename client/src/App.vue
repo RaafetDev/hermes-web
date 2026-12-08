@@ -184,6 +184,7 @@ watch(serverUrl, () => {
   gatewayCredential.value = null;
   outboxScope.value = "";
   sessionService.value = null;
+  audioService.value = null;
   cronService.value = null;
   webhookService.value = null;
   profileService.value = null;
@@ -224,6 +225,7 @@ async function probeServer(): Promise<void> {
   authInfo.value = null;
   gatewayCredential.value = null;
   sessionService.value = null;
+  audioService.value = null;
   cronService.value = null;
   webhookService.value = null;
   profileService.value = null;
@@ -395,6 +397,7 @@ async function validateCredentials(): Promise<void> {
   if (!authInfo.value || !authMode.value) return;
   closeGatewaySocket();
   sessionService.value = null;
+  audioService.value = null;
   cronService.value = null;
   webhookService.value = null;
   profileService.value = null;
