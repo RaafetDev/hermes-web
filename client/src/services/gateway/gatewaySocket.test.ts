@@ -273,6 +273,20 @@ describe("WebSocket profile scoping", () => {
     await expect(pending).resolves.toEqual([]);
   });
 
+  it("injects the active profile into MCP runtime status RPC", async () => {
+    let fake!: FakeWebSocket;
+    const client = new HermesGatewaySocket((url) => { fake = new FakeWebSocket(url); return fake as unknown as WebSocket; });
+    const opening = client.connect(ServerEndpoint.parse("https://dashboard.test/"), "token", "token-value", "work");
+    fake.open();
+    await opening;
+    const pending = client.sendRpc("mcp.servers.status");
+    const request = JSON.parse(fake.sent[0]!) as { id: string; method: string; params: Record<string, unknown> };
+    expect(request.method).toBe("mcp.servers.status");
+    expect(request.params).toEqual({ profile: "work" });
+    fake.receive({ id: request.id, result: { servers: [] } });
+    await expect(pending).resolves.toEqual({ servers: [] });
+  });
+
   it("does not decorate global RPCs or override explicit profile", async () => {
     let fake!: FakeWebSocket;
     const client = new HermesGatewaySocket((url) => { fake = new FakeWebSocket(url); return fake as unknown as WebSocket; });

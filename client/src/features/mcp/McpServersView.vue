@@ -4,8 +4,10 @@ import type { AddMcpServerRequest, McpCatalogEntry, McpServer, McpServerTestResp
 import { HermesMcpService } from "../../services/mcp/mcpService";
 import { formatMcpImportSummary, parseMcpImportJson } from "./mcpImport";
 import type { McpOAuthFlowResponse } from "@hermes-web/shared/types";
+import type { HermesGatewaySocket } from "../../services/gateway/gatewaySocket";
+import { decodeMcpRuntimeStatus, estimateMcpToolTokens, formatMcpTokenOverhead, resolveMcpHealth, type McpRuntimeStatus } from "./mcpRuntime";
 
-const props = defineProps<{ service: HermesMcpService }>();
+const props = defineProps<{ service: HermesMcpService; gateway?: HermesGatewaySocket | null; gatewayStatus?: string }>();
 type Tab = "installed" | "catalog";
 type Mode = "http" | "stdio";
 const tab = ref<Tab>("installed");
@@ -23,6 +25,7 @@ const showAddForm = ref(false);
 const adding = ref(false);
 const form = ref({ mode: "http" as Mode, name: "", url: "", command: "", args: "", auth: "none", bearerToken: "" });
 const testResults = ref<Record<string, McpServerTestResponse>>({});
+const runtimeStatus = ref<Record<string, McpRuntimeStatus> | null>(null);
 const testing = ref<Set<string>>(new Set());
 const testingAll = ref(false);
 const toggling = ref<Set<string>>(new Set());
@@ -67,11 +70,25 @@ function toolCount(server: McpServer): number | null {
   return null;
 }
 function serverState(server: McpServer): string {
+  const health = resolveMcpHealth(
+    testing.value.has(server.name),
+    testResults.value[server.name] ?? null,
+    runtimeStatus.value?.[server.name] ?? null,
+    server.status,
+    server.error
+  );
+  const labels: Record<typeof health, string> = {
+    HEALTHY: "Healthy", AUTH_REQUIRED: "Needs auth", ERROR: "Error", TESTING: "Testing",
+    UNKNOWN: "Unknown", DISCONNECTED: "Disconnected", CONNECTING: "Connecting", NOT_CONNECTED: "Not connected"
+  };
+  return labels[health];
+}
+function tokenOverhead(server: McpServer): string | null {
   const result = testResults.value[server.name];
-  if (testing.value.has(server.name)) return "Testing";
-  if (result) return result.ok ? "Healthy" : "Error";
-  const raw = (server.status || (server.enabled ? "Unknown" : "Disabled")).toLowerCase();
-  return raw === "auth_required" ? "Needs auth" : raw.replaceAll("_", " ");
+  const count = result ? result.tools.length : toolCount(server);
+  if (count == null || count <= 0) return null;
+  const estimate = result ? estimateMcpToolTokens(result.tools) : null;
+  return formatMcpTokenOverhead(count, estimate);
 }
 function stateClass(value: string): string {
   const v = value.toLowerCase();
@@ -81,10 +98,25 @@ function stateClass(value: string): string {
     : ["disabled", "disconnected", "unknown"].includes(v) ? "neutral" : "warning";
 }
 
+async function loadRuntimeStatus(): Promise<void> {
+  if (!props.gateway || props.gatewayStatus !== "ready") {
+    runtimeStatus.value = null;
+    return;
+  }
+  try {
+    const decoded = decodeMcpRuntimeStatus(await props.gateway.sendRpc<unknown>("mcp.servers.status"));
+    runtimeStatus.value = decoded ? Object.fromEntries(decoded) : null;
+  } catch {
+    // REST server configuration remains useful when the gateway RPC is unavailable.
+    runtimeStatus.value = null;
+  }
+}
+
 async function loadServers(): Promise<void> {
   loading.value = true;
   error.value = "";
   try {
+    void loadRuntimeStatus();
     servers.value = await props.service.getServers();
     testResults.value = {};
   } catch (cause) {
@@ -99,6 +131,7 @@ async function loadCatalog(): Promise<void> {
   finally { catalogLoading.value = false; }
 }
 watch(tab, value => { if (value === "catalog" && !catalog.value.length && !catalogLoading.value) void loadCatalog(); });
+watch(() => props.gatewayStatus, value => { if (value === "ready") void loadRuntimeStatus(); else runtimeStatus.value = null; });
 onMounted(() => { disposed = false; void loadServers(); });
 onUnmounted(() => {
   disposed = true;
@@ -423,7 +456,8 @@ async function installEntry(entry: McpCatalogEntry): Promise<void> {
             <div><h3>{{ server.name }}</h3><span class="mcp-badge" :data-state="stateClass(serverState(server))">{{ serverState(server) }}</span><span v-if="isPluginOwned(server)" class="mcp-badge">Plugin managed</span></div>
             <label class="mcp-switch"><input type="checkbox" :checked="server.enabled" :disabled="isPluginOwned(server) || toggling.has(server.name)" @change="toggleServer(server)" /><span>Enabled</span></label>
           </div>
-          <p class="muted">{{ (server.transport || (server.url ? "http" : "stdio")).toUpperCase() }}<span v-if="toolCount(server) != null"> · {{ toolCount(server) }} tools</span></p>
+          <p class="muted">{{ (server.transport || (server.url ? "http" : "stdio")).toUpperCase() }}</p>
+          <span v-if="tokenOverhead(server)" class="mcp-badge mcp-token-badge">{{ tokenOverhead(server) }}</span>
           <code v-if="server.url" class="mcp-code">{{ server.url }}</code>
           <code v-else-if="server.command" class="mcp-code">{{ server.command }} {{ (server.args ?? []).join(" ") }}</code>
           <p v-if="server.plugin" class="muted">Owned by plugin: {{ server.plugin }}</p>
