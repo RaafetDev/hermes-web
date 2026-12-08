@@ -76,6 +76,44 @@ describe("HermesMcpService", () => {
     ]);
   });
 
+  it("waits for remote cancellation before starting a replacement OAuth flow", async () => {
+    let finishCancel!: (response: Response) => void;
+    const cancelPending = new Promise<Response>(resolve => { finishCancel = resolve; });
+    const fetcher = vi.fn<typeof fetch>()
+      .mockImplementationOnce(() => cancelPending)
+      .mockResolvedValueOnce(json({ flowId: "flow-new", serverName: "remote", status: "pending", authorizationUrl: "https://auth.example/start" }));
+    const service = new HermesMcpService({ endpoint, authentication: { mode: "cookie" }, fetcher });
+    const cancelling = service.cancelOAuthFlow("flow-old");
+    const starting = service.startOAuth("remote");
+    await Promise.resolve();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    finishCancel(json({ ok: true, status: "cancelled" }));
+    await expect(cancelling).resolves.toMatchObject({ ok: true });
+    await expect(starting).resolves.toMatchObject({ flowId: "flow-new" });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(new URL(String(fetcher.mock.calls[1]![0])).pathname).toBe("/proxy/api/mcp/servers/remote/auth");
+  });
+
+  it("blocks OAuth start after failed cancellation and retries cleanup before allowing a later start", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ ok: false, status: "failed_to_abort" }))
+      .mockResolvedValueOnce(json({ ok: false, status: "failed_to_abort" }))
+      .mockResolvedValueOnce(json({ ok: true, status: "cancelled" }))
+      .mockResolvedValueOnce(json({ flowId: "flow-new", serverName: "remote", status: "pending", authorizationUrl: "https://auth.example/start" }));
+    const service = new HermesMcpService({ endpoint, authentication: { mode: "cookie" }, fetcher });
+    await expect(service.cancelOAuthFlow("flow-old")).resolves.toMatchObject({ ok: false });
+    await expect(service.startOAuth("remote")).rejects.toThrow("Failed to cancel previous OAuth authorization");
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    await expect(service.startOAuth("remote")).resolves.toMatchObject({ flowId: "flow-new" });
+    expect(fetcher).toHaveBeenCalledTimes(4);
+    expect(fetcher.mock.calls.map(call => [new URL(String(call[0])).pathname, call[1]?.method])).toEqual([
+      ["/proxy/api/mcp/oauth/flows/flow-old", "DELETE"],
+      ["/proxy/api/mcp/oauth/flows/flow-old", "DELETE"],
+      ["/proxy/api/mcp/oauth/flows/flow-old", "DELETE"],
+      ["/proxy/api/mcp/servers/remote/auth", "POST"]
+    ]);
+  });
+
   it("installs catalog entries with optional environment values", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(json({ ok: true }));
     const service = new HermesMcpService({ endpoint, authentication: { mode: "cookie" }, fetcher });
