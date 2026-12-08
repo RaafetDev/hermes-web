@@ -256,13 +256,17 @@ export function parseGatewayEvent(params: unknown): ParsedGatewayEvent | null {
       return event;
 
     case "todo.updated": {
-      event.revision = nonNegativeInteger(payload?.revision) ?? nonNegativeInteger(params.revision);
+      const rawRevision = payload?.revision ?? params.revision;
+      event.revision = typeof rawRevision === "number" && Number.isFinite(rawRevision) ? Math.trunc(rawRevision) : null;
       const candidates = [
         payload?.todos,
         isRecord(payload?.args) ? payload.args.todos : undefined,
         isRecord(payload?.parameters) ? payload.parameters.todos : undefined,
         isRecord(payload?.result) ? payload.result.todos : undefined,
-        params.todos
+        params.todos,
+        isRecord(params.args) ? params.args.todos : undefined,
+        isRecord(params.parameters) ? params.parameters.todos : undefined,
+        isRecord(params.result) ? params.result.todos : undefined
       ];
       event.todos = candidates.find(Array.isArray) ?? [];
       return event;
