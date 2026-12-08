@@ -335,3 +335,11 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `client/src/services/hostedRooms/hostedRoomsService.ts` | `HostedRoomsSource.kt`, `contract/HostedRooms.kt` | `groups.capabilities`, `groups.list`, `groups.state`, `groups.log`; protocol-v2 required methods/features and explicit profile parameter | `hostedRoomsService.test.ts` asserts capability contract and exact RPC payloads |
 | `shared/src/types/hostedRooms.ts` | `HostedRoomModels.kt` | Hosted-room capabilities, roster, snapshot, driver, events and log page DTOs | TypeScript typecheck |
 | `client/src/features/hostedRooms/HostedRoomsView.vue` | `HostedRoomsScreen.kt`, `HostedRoomsViewModel.kt` | Read-only room list/detail, member roster, driver state, context summary and event log; groups.changed broadcast dedupe/room targeting and visible-tab adaptive polling | CI typecheck/build/tests; send/retry/stop/approval/context mutation flows remain pending |
+
+
+## Bot roster
+
+| Web target | Android source | Ported behavior | Verification |
+|---|---|---|---|
+| `client/src/services/bots/botRosterService.ts` | `ProfilesConfigureParams.kt`, `WsMethods.kt`, `BotsViewModel.kt` | Writes `profiles.configure` with `name`, `ui_meta.hermes-bots` title/description/avatar and optional `soul` | `botRosterService.test.ts` asserts exact RPC method and params |
+| `client/src/features/bots/BotsView.vue` | `BotsScreen.kt`, `BotsViewModel.kt`, `EditBotBottomSheet.kt` | Bot list, search, active state, local hidden profiles, profile switching, create/edit/delete, avatar shape/color, read-only group overview | CI typecheck/build/tests; group create/disband and snapshot sync remain pending |

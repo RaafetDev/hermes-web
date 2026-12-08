@@ -117,3 +117,13 @@ This document records capabilities declared or used by the upstream Android appl
 | `ui/bots/group/HostedRoomsScreen.kt`, `HostedRoomsViewModel.kt`, `HostedRoomsController.kt` | Hosted-room capability lifecycle, room selection, snapshot/log reads and guarded actions | `client/src/features/hostedRooms/HostedRoomsView.vue` | PARTIAL; read-only listing, snapshot/log, groups.changed dedupe/targeting and adaptive 2s/15s polling are implemented; state-changing controller behavior remains pending |
 | `data/ws/HostedRoomsSource.kt`, `contract/HostedRooms.kt` | Explicit-profile Gateway RPC methods and protocol-v2 capability negotiation | `client/src/services/hostedRooms/hostedRoomsService.ts` | IMPLEMENTED for capabilities/list/state/log; send/stop/retry/approve/context methods remain pending |
 | `data/ws/HostedRoomModels.kt` | Capabilities, room/member, snapshot/driver, task/event and log DTOs | `shared/src/types/hostedRooms.ts` | IMPLEMENTED for the fields consumed by the read-only view |
+
+
+## Bot roster source review and web port
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `ui/bots/BotsScreen.kt`, `BotsViewModel.kt` | Bot list, search, active state, local hidden profiles, selection, create/edit/delete and group overview | `client/src/features/bots/BotsView.vue` | PARTIAL; roster, local hide, create/edit/delete, identity and read-only group overview implemented |
+| `ui/bots/EditBotBottomSheet.kt` | Bot title/description and avatar shape/color editor | `client/src/features/bots/BotsView.vue` | IMPLEMENTED for title, description, four shapes and ten palette colors |
+| `data/model/Profile.kt` | Profile, bot roster metadata and group membership helpers | Existing `shared/src/types/profiles.ts` | IMPLEMENTED fields/helpers consumed by the web roster |
+| `data/ws/contract/ProfilesConfigureParams.kt`, `data/ws/WsMethods.kt` | `profiles.configure` write of `hermes-bots` UI metadata and optional bot Soul | `client/src/services/bots/botRosterService.ts` | IMPLEMENTED; exact method and payload covered by service tests |
