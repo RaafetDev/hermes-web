@@ -444,8 +444,7 @@ async function validateCredentials(): Promise<void> {
     }
   } catch (error) {
     sessionService.value = null;
-   audioService.value = null;
-   audioService.value = null;
+    audioService.value = null;
     cronService.value = null;
     webhookService.value = null;
     profileService.value = null;
