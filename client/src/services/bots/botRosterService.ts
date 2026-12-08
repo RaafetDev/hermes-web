@@ -112,7 +112,7 @@ export class HermesBotRosterService {
     const now = Date.now();
     const roomKey = "name:" + groupName;
     const deleted = Object.fromEntries(Object.entries(existingSnapshot.deleted ?? {}).filter(([key]) =>
-      !key.toLowerCase().includes(roomKey.toLowerCase()) && key.toLowerCase() !== groupName.toLowerCase()
+      key.toLowerCase() !== roomKey.toLowerCase() && key.toLowerCase() !== groupName.toLowerCase()
     ));
     const snapshot: GroupChatSyncSnapshot = {
       version: 3,
@@ -153,16 +153,22 @@ export class HermesBotRosterService {
     const defaultProfile = profiles.find(profile => profile.is_default === true || profile.name === "default") ?? profiles[0];
     const existingSnapshot = defaultProfile ? readGroupSnapshot(defaultProfile) : null;
     if (defaultProfile && existingSnapshot) {
-      const updatedRooms = Object.fromEntries(Object.entries(existingSnapshot.rooms ?? {}).filter(([key, room]) =>
-        !key.toLowerCase().includes(groupName.toLowerCase()) &&
-        !room.name?.toLowerCase().includes(groupName.toLowerCase())
-      ));
+      const normalizedName = groupName.toLowerCase();
+      const updatedRooms = Object.fromEntries(Object.entries(existingSnapshot.rooms ?? {}).filter(([key, room]) => {
+        const normalizedKey = key.toLowerCase();
+        const normalizedRoomName = room.name?.toLowerCase();
+        return normalizedKey !== normalizedName &&
+          normalizedKey !== "name:" + normalizedName &&
+          normalizedKey !== "id:" + normalizedName &&
+          normalizedRoomName !== normalizedName;
+      }));
+      const now = Date.now();
       const snapshot: GroupChatSyncSnapshot = {
         ...existingSnapshot,
         version: 3,
-        updatedAt: Date.now(),
+        updatedAt: now,
         rooms: updatedRooms,
-        deleted: { ...(existingSnapshot.deleted ?? {}), ["name:" + groupName]: Date.now() }
+        deleted: { ...(existingSnapshot.deleted ?? {}), ["name:" + groupName]: now }
       };
       try {
         await this.configureGroupSnapshot(defaultProfile.name, snapshot);
