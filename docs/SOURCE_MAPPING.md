@@ -317,3 +317,12 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `client/src/services/vault/vaultService.ts` | `VaultRepository.kt`, `BillingVault.kt`, `WsMethods.kt` | `vault.sources`, `vault.list`, `vault.source.set`, `vault.unlock`, `vault.lock` RPC calls through the authenticated gateway | `vaultService.test.ts` asserts methods, bodies, gateway requirement and response parsing |
 | `shared/src/types/vault.ts` | `VaultModels.kt` | Vault sources, item metadata, source-set, unlock and lock responses | TypeScript typecheck |
 | `client/src/features/vault/VaultView.vue` | `VaultSection.kt`, `SettingsVaultViewModel.kt` | Source status, external manager toggles, unlock dialog with password clearing, individual/all lock actions, searchable safe item metadata | CI typecheck/build/tests; no credential values are fetched or exposed |
+
+
+## Projects and workspaces
+
+| Web target | Android source | Ported behavior | Verification |
+|---|---|---|---|
+| `client/src/services/projects/projectsService.ts` | `ProjectsRepository.kt`, `ProjectsListParams.kt`, `ProjectsMutationParams.kt` | `projects.list`, `projects.discover_repos`, create/update/archive/delete, add/remove folder and set-primary RPCs | `projectsService.test.ts` asserts method names and exact params; active profile is attached by gateway profile decorator |
+| `shared/src/types/projects.ts` | `ProjectModels.kt` | Project/folder/archive/color and discovered repository DTOs | TypeScript typecheck |
+| `client/src/features/projects/ProjectsView.vue` | `ProjectsScreen.kt`, `ProjectsViewModel.kt` | Active/archived filters, search, create/edit, color selection, folder association and primary folder, archive/restore/delete, repository suggestions | CI typecheck/build/tests; remote folder picker and change-event refresh remain pending |

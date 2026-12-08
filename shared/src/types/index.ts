@@ -40,3 +40,5 @@ export * from "./messaging.js";
 export * from "./accountConnectors.js";
 
 export * from "./vault.js";
+
+export * from "./projects.js";
