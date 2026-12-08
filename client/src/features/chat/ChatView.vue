@@ -18,7 +18,7 @@ import type { HermesSystemService } from "../../services/system/systemService";
 import type { HermesAudioService } from "../../services/audio/audioService";
 import { appendSpeechDraft, getSpeechRecognitionConstructor, type SpeechRecognitionLike } from "./speechInput";
 import { compressSessionContext, createSessionBranch, createSubmissionId, dispatchSlashCommand, interruptSession, submitPrompt, submitSideQuestion, switchSessionModel, type PromptImageRef } from "./chatService";
-import { hydrateChatMessageAttachments } from "./messageAttachments";
+import { hydrateChatMessageAttachments } from "../../services/sessions/messageAttachments";
 import { StreamingBuffer } from "./streamingBuffer";
 import { applyToolOutputRisk } from "./toolRisk";
 import { classifySlashCommand, parseReasoningSlashArgs } from "./slashCommands";
