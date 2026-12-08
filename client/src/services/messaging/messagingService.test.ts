@@ -49,7 +49,7 @@ describe("messaging channel rules", () => {
   it("uses live apply verdict over legacy hot_served and tracks restart requirement", () => {
     expect(messagingAppliedLive({ ok: true, live: { applied: false }, hot_served: true })).toBe(false);
     expect(messagingOptimisticState(true, true, { ok: true, hot_served: false })).toBe("pending_restart");
-    expect([...messagingRestartPending(new Set(), "discord", { hot_served: false })]).toEqual(["discord"]);
+    expect([...messagingRestartPending(new Set(), "discord", { ok: true, hot_served: false })]).toEqual(["discord"]);
     expect([...messagingRestartPending(new Set(["discord"]), "discord", { ok: true, hot_served: true })]).toEqual([]);
     expect(messagingRestartReason({ ok: true, live: { applied: false, detail: "gateway busy" } }, "Restart needed")).toContain("gateway busy");
   });
