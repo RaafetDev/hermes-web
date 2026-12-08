@@ -25,6 +25,7 @@ import { StreamingBuffer } from "./streamingBuffer";
 import { applyToolOutputRisk } from "./toolRisk";
 import { CONTINUING_NOTICE, isGatewayInterruptSentinel, isTitleGenerationFailure, replyFailureFromPayload, REPETITION_LOOP_INTERRUPTED } from "./chatTerminalEvents";
 import { createInitialChatAuxiliaryState, reduceChatAuxiliaryEvent } from "./chatEventReducer";
+import { createBrowserChatLocalProjectionStore, type ChatLocalProjection } from "./chatProjectionStore";
 import { classifySlashCommand, parseReasoningSlashArgs } from "./slashCommands";
 import {
   ChatSendStore,
@@ -127,6 +128,7 @@ let modelPickerRequestGeneration = 0;
 const error = ref("");
 const notice = ref("");
 const replyFailure = ref<{ id: string; details: string } | null>(null);
+const replyFailureProjection = ref<{ messageId: string | null; failureId: string; completionId: string | null } | null>(null);
 const gatewayCompressing = ref(false);
 const gatewayCompressionStatus = ref("");
 const streamingText = ref("");
@@ -155,20 +157,28 @@ let liveRowCounter = 0;
 let currentTurnLiveRowStart = 0;
 const currentTurnNoticeTexts = new Set<string>();
 let transcriptRequestGeneration = 0;
+let projectionLoadGeneration = 0;
 let sendStore: ChatSendStore = createBrowserChatSendStore();
 const attachmentStore = createBrowserPendingAttachmentStore();
+const localProjectionStore = createBrowserChatLocalProjectionStore();
 const outboxDurable = typeof indexedDB !== "undefined";
 let outboxInitPromise: Promise<boolean> | null = null;
 let previousGatewayEventHandler: ((event: ParsedGatewayEvent) => void) | undefined;
 
 watch(() => runtimeSessionId.value, () => {
+  projectionLoadGeneration += 1;
   auxiliary.value = createInitialChatAuxiliaryState();
   messageReactions.value = {};
   replyFailure.value = null;
+  replyFailureProjection.value = null;
   gatewayCompressing.value = false;
   gatewayCompressionStatus.value = "";
   currentTurnNoticeTexts.clear();
   currentTurnLiveRowStart = 0;
+  liveRows.value = [];
+  const runtimeId = runtimeSessionId.value;
+  const sessionId = runtimeId ? selectedSessionId.value || runtimeId : "";
+  if (sessionId) void restoreLocalProjections(sessionId);
 });
 
 const gatewayEventListener = (event: ParsedGatewayEvent) => {
@@ -757,8 +767,17 @@ function addAssistantSegment(content: string, reasoning = ""): void {
     id: nextLiveId(),
     role: "assistant",
     content,
-    reasoning
+    reasoning,
+    createdAt: Date.now()
   });
+}
+
+function upsertFailedPartial(id: string, content: string, reasoning: string): void {
+  const existing = liveRows.value.findIndex((row) => row.id === id);
+  const createdAt = existing >= 0 ? liveRows.value[existing]?.createdAt ?? Date.now() : Date.now();
+  const row = { id, role: "assistant" as const, content, reasoning, status: "Failed partial", createdAt };
+  if (existing >= 0) liveRows.value[existing] = row;
+  else liveRows.value.push(row);
 }
 
 function sealCurrentSegment(fallbackText = ""): void {
@@ -782,7 +801,7 @@ function clearLiveTurn(preserveTerminalRows = false): void {
   reasoningText.value = "";
   thinkingText.value = "";
   liveRows.value = preserveTerminalRows
-    ? liveRows.value.filter(row => row.role === "system" || row.status === "Interrupted partial")
+    ? liveRows.value.filter(row => row.role === "system" || row.status === "Interrupted partial" || row.status === "Failed partial")
     : [];
   streamGate.reset();
 }
@@ -2231,11 +2250,72 @@ async function dismissVaultCode(): Promise<void> {
   await respondToVaultPrompt(prompt, mobileGatewayMethods.VAULT_CODE_RESPOND, "code", "", "");
 }
 
-function appendGatewayNotice(text: string | null | undefined): void {
+function projectionPluginSummary(card: NonNullable<ChatLocalProjection["pluginCard"]>): string {
+  return [card.directiveName, ...Object.entries(card.directiveAttrs).map(([key, value]) => key + "=" + value)]
+    .filter(Boolean).join(" · ");
+}
+
+async function restoreLocalProjections(sessionId: string): Promise<void> {
+  const generation = ++projectionLoadGeneration;
+  try {
+    const rows = await localProjectionStore.load(sessionId);
+    if (generation !== projectionLoadGeneration || !runtimeSessionId.value ||
+      (selectedSessionId.value || runtimeSessionId.value) !== sessionId) return;
+    for (const row of rows) {
+      if (liveRows.value.some((live) => live.id === row.id)) continue;
+      const restoredRow = {
+        id: row.id,
+        role: "system" as const,
+        content: row.content,
+        status: row.status,
+        createdAt: row.createdAt,
+        ...(row.pluginCard ? {
+          pluginCard: row.pluginCard,
+          pluginCardSummary: projectionPluginSummary(row.pluginCard)
+        } : {})
+      };
+      const insertAt = liveRows.value.findIndex((live) =>
+        live.createdAt !== undefined && live.createdAt > row.createdAt
+      );
+      if (insertAt >= 0) liveRows.value.splice(insertAt, 0, restoredRow);
+      else liveRows.value.push(restoredRow);
+    }
+  } catch {
+    if (generation === projectionLoadGeneration && runtimeSessionId.value &&
+      (selectedSessionId.value || runtimeSessionId.value) === sessionId) {
+      notice.value = "Local chat notices could not be restored from this browser.";
+    }
+  }
+}
+
+function persistLocalProjection(row: ChatLocalProjection): void {
+  void localProjectionStore.upsert(row).catch(() => {
+    notice.value = "A local chat notice could not be saved in this browser.";
+  });
+}
+
+function appendGatewayNotice(
+  text: string | null | undefined,
+  persist = true,
+  eventSeq?: number | null
+): void {
   const normalized = text?.trim();
   if (!normalized || currentTurnNoticeTexts.has(normalized)) return;
   currentTurnNoticeTexts.add(normalized);
-  liveRows.value.push({ id: nextLiveId(), role: "system", content: normalized, status: "Gateway notice", createdAt: Date.now() });
+  const sessionId = selectedSessionId.value || runtimeSessionId.value;
+  const id = persist && sessionId && typeof eventSeq === "number"
+    ? "gateway-notice-" + eventSeq
+    : nextLiveId();
+  const createdAt = Date.now();
+  const existing = liveRows.value.findIndex((row) => row.id === id);
+  const row = { id, role: "system" as const, content: normalized, status: "Gateway notice", createdAt };
+  if (existing >= 0) liveRows.value[existing] = row;
+  else liveRows.value.push(row);
+  if (persist && sessionId) {
+    persistLocalProjection({
+      id, sessionId, kind: "gateway_notice", content: normalized, status: "Gateway notice", createdAt
+    });
+  }
 }
 
 function handleGatewayEvent(event: ParsedGatewayEvent): void {
@@ -2251,7 +2331,15 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       const text = event.text?.trim();
       if (text) {
         currentTurnNoticeTexts.add(text);
-        liveRows.value.push({ id: nextLiveId(), role: "system", content: text, status: "Review summary" });
+        const sessionId = selectedSessionId.value || runtimeSessionId.value;
+        const id = typeof event.seq === "number" ? "review-summary-" + event.seq : nextLiveId();
+        const createdAt = Date.now();
+        if (!liveRows.value.some((row) => row.id === id)) {
+          liveRows.value.push({ id, role: "system", content: text, status: "Review summary", createdAt });
+        }
+        if (sessionId) persistLocalProjection({
+          id, sessionId, kind: "review_summary", content: text, status: "Review summary", createdAt
+        });
       }
       break;
     }
@@ -2267,12 +2355,12 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       } else if (kind === "compacted") {
         gatewayCompressing.value = false;
         gatewayCompressionStatus.value = "";
-        appendGatewayNotice(text);
+        appendGatewayNotice(text, true, event.seq);
       } else if (kind === "ready") {
         gatewayCompressing.value = false;
         gatewayCompressionStatus.value = "";
       } else if (kind === "goal" || kind === "loop" || kind === "warn" || kind === "fallback") {
-        if (!isTitleGenerationFailure(text)) appendGatewayNotice(text);
+        if (!isTitleGenerationFailure(text)) appendGatewayNotice(text, true, event.seq);
       }
       break;
     }
@@ -2288,12 +2376,17 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       const card = { pluginId, cardId, directiveName: event.directiveName ?? null, directiveAttrs: event.directiveAttrs ?? {} };
       const pluginCardSummary = [card.directiveName, ...Object.entries(card.directiveAttrs).map(([key, value]) => key + "=" + value)].filter(Boolean).join(" · ");
       const existing = liveRows.value.findIndex((row) => row.role === "system" && row.pluginCard?.pluginId === pluginId && row.pluginCard.cardId === cardId);
+      const sessionId = selectedSessionId.value || runtimeSessionId.value;
+      const id = existing >= 0 ? liveRows.value[existing]!.id : "plugin-card-" + pluginId + "-" + cardId;
+      const createdAt = existing >= 0 ? liveRows.value[existing]!.createdAt ?? Date.now() : Date.now();
       const nextRow = {
-        id: existing >= 0 ? liveRows.value[existing]!.id : nextLiveId(),
-        role: "system" as const, content: event.text, status: "Plugin card", pluginCard: card, pluginCardSummary
+        id, role: "system" as const, content: event.text, status: "Plugin card", pluginCard: card, pluginCardSummary, createdAt
       };
       if (existing >= 0) liveRows.value[existing] = nextRow;
       else liveRows.value.push(nextRow);
+      if (sessionId) persistLocalProjection({
+        id, sessionId, kind: "plugin_card", content: event.text, status: "Plugin card", createdAt, pluginCard: card
+      });
       break;
     }
     case "transcript.resync_required":
@@ -2355,6 +2448,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       currentTurnNoticeTexts.clear();
       liveRows.value = liveRows.value.filter(row => row.status !== "Failed partial");
       replyFailure.value = null;
+      replyFailureProjection.value = null;
       // Upstream seals a non-empty orphan segment before a new turn starts.
       if (streamingText.value || reasoningText.value) sealCurrentSegment();
       currentTurnLiveRowStart = liveRows.value.length;
@@ -2488,16 +2582,17 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
           payload: event.payload
         }, runtimeSessionId.value);
       }
-      const failure = replyFailureFromPayload(event.payload, fullText, event.completionId);
+      const failureCandidate = replyFailureFromPayload(event.payload, fullText, event.completionId, event.seq);
+      const existingFailureProjection = replyFailureProjection.value;
+      const failure = failureCandidate
+        ? { ...failureCandidate, id: existingFailureProjection?.failureId ?? failureCandidate.id }
+        : null;
       const currentTurnRows = liveRows.value.slice(currentTurnLiveRowStart);
       const sealedPrefix = currentTurnRows
-        .filter((row) => row.role === "assistant")
+        .filter((row) => row.role === "assistant" && row.status !== "Failed partial")
         .map((row) => row.content)
         .join("");
-      const currentAssistant = currentTurnRows.filter((row) => row.role === "assistant").at(-1);
-      const currentReasoning = event.reasoning?.trim()
-        ? event.reasoning
-        : reasoningText.value || currentAssistant?.reasoning || "";
+      const currentReasoning = event.reasoning?.trim() ? event.reasoning : reasoningText.value;
 
       if (failure) {
         const partialText = event.payload?.partial === true
@@ -2506,11 +2601,19 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
         const visiblePartial = sealedPrefix && partialText.startsWith(sealedPrefix)
           ? partialText.slice(sealedPrefix.length)
           : partialText;
-        if (visiblePartial.trim() || currentReasoning.trim()) {
-          addAssistantSegment(visiblePartial, currentReasoning);
-          const partialRow = liveRows.value.at(-1);
-          if (partialRow?.role === "assistant") partialRow.status = "Failed partial";
+        const hasPartial = visiblePartial.trim().length > 0 || currentReasoning.trim().length > 0;
+        const projectionMessageId = existingFailureProjection?.messageId ??
+          (hasPartial ? "reply-failure-message-" + failure.id : null);
+        if (hasPartial && projectionMessageId) {
+          upsertFailedPartial(projectionMessageId, visiblePartial, currentReasoning);
+        } else if (projectionMessageId) {
+          liveRows.value = liveRows.value.filter((row) => row.id !== projectionMessageId);
         }
+        replyFailureProjection.value = {
+          messageId: projectionMessageId,
+          failureId: failure.id,
+          completionId: event.completionId ?? existingFailureProjection?.completionId ?? null
+        };
         replyFailure.value = failure;
         if (event.turnId) streamGate.markTurnCompleted(runtimeSessionId.value, event.turnId);
         streamingText.value = "";
@@ -2540,7 +2643,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
             if (partialRow?.role === "assistant") partialRow.status = "Interrupted partial";
           }
         }
-        appendGatewayNotice(event.paused ? CONTINUING_NOTICE : fullText);
+        appendGatewayNotice(event.paused ? CONTINUING_NOTICE : fullText, !event.paused, event.seq);
         if (event.turnId) streamGate.markTurnCompleted(runtimeSessionId.value, event.turnId);
         streamingText.value = "";
         reasoningText.value = "";
@@ -2573,6 +2676,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       serverRunning.value = false;
       stopRequested.value = false;
       replyFailure.value = null;
+      replyFailureProjection.value = null;
       notice.value = "Response completed. Refreshing the server transcript…";
       void refreshTranscript(true);
       void drainPendingQueue();
@@ -2610,11 +2714,16 @@ function formatTimestamp(value: unknown): string {
 onMounted(() => {
   previousGatewayEventHandler = props.gateway.onEvent;
   props.gateway.onEvent = gatewayEventListener;
+  const runtimeId = runtimeSessionId.value;
+  const projectionSessionId = runtimeId ? selectedSessionId.value || runtimeId : "";
+  if (projectionSessionId) void restoreLocalProjections(projectionSessionId);
   void initializeOutbox();
   void loadSessions();
 });
 
 onUnmounted(() => {
+  projectionLoadGeneration += 1;
+  localProjectionStore.close();
   transcriptRequestGeneration += 1;
   chatDisposed = true;
   updateGeneration += 1;
@@ -2780,6 +2889,9 @@ onUnmounted(() => {
 
     <p v-if="error" class="chat-error" role="alert">{{ error }}</p>
     <p v-if="notice" class="chat-notice" aria-live="polite">{{ notice }}</p>
+    <p v-if="!localProjectionStore.durable" class="chat-local-storage-note" role="status">
+      This browser context cannot retain local chat notices after a reload.
+    </p>
     <section v-if="replyFailure" class="chat-reply-failure" role="alert" aria-label="Assistant response failed">
       <header><strong>Response failed</strong><button class="control" type="button" @click="replyFailure = null">Dismiss</button></header>
       <pre>{{ replyFailure.details }}</pre>

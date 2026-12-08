@@ -25,7 +25,8 @@ export function isTitleGenerationFailure(text: string | null | undefined): boole
 export function replyFailureFromPayload(
   payload: Record<string, unknown> | null,
   fallback: string,
-  completionId?: string | null
+  completionId?: string | null,
+  eventSeq?: number | null
 ): ReplyFailure | null {
   if (payload?.status !== "error") return null;
   const surface = isRecord(payload.error_surface) ? payload.error_surface : null;
@@ -39,7 +40,9 @@ export function replyFailureFromPayload(
     : payload.partial === true ? "Unknown gateway error" : fallback;
   details.push(error);
   return {
-    id: completionId?.trim() ? "reply-failure-" + completionId.trim() : "reply-failure-current",
+    id: completionId?.trim()
+      ? "reply-failure-" + completionId.trim()
+      : typeof eventSeq === "number" ? "reply-failure-seq-" + eventSeq : "reply-failure-current",
     details: sanitizeReplyErrorDetails(details.join("\n"))
   };
 }
