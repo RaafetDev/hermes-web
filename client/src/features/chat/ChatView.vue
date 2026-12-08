@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
+import type { ModelProvider } from "@hermes-web/shared/types";
 import {
   sessionMessageDisplayReasoningText,
   sessionMessageTimestampMs,
@@ -13,7 +14,7 @@ import type { ParsedGatewayEvent } from "../../services/gateway/eventParser";
 import { StreamSegmentGate } from "../../services/gateway/streamSegmentGate";
 import type { HermesSessionService, StagedChatAttachment } from "../../services/sessions/sessionService";
 import type { HermesModelService } from "../../services/models/modelService";
-import { createSessionBranch, createSubmissionId, dispatchSlashCommand, interruptSession, submitPrompt, type PromptImageRef } from "./chatService";
+import { createSessionBranch, createSubmissionId, dispatchSlashCommand, interruptSession, submitPrompt, switchSessionModel, type PromptImageRef } from "./chatService";
 import { StreamingBuffer } from "./streamingBuffer";
 import { applyToolOutputRisk } from "./toolRisk";
 import { classifySlashCommand, parseReasoningSlashArgs } from "./slashCommands";
@@ -51,6 +52,16 @@ const pendingSends = ref<PendingSend[]>([]);
 const draft = ref("");
 const pendingAttachments = ref<File[]>([]);
 const fileInput = ref<HTMLInputElement | null>(null);
+const modelPickerOpen = ref(false);
+const modelPickerLoading = ref(false);
+const modelPickerBusy = ref(false);
+const modelPickerError = ref("");
+const modelPickerProviders = ref<ModelProvider[]>([]);
+const modelPickerProvider = ref("");
+const modelPickerQuery = ref("");
+const modelPickerCurrent = ref<string | null>(null);
+const pendingExpensiveModel = ref<{ spec: string; message: string } | null>(null);
+let modelPickerRequestGeneration = 0;
 const error = ref("");
 const notice = ref("");
 const streamingText = ref("");
@@ -95,6 +106,10 @@ function findLastToolRowIndex(matches: (row: typeof liveRows.value[number]) => b
 const selectedSession = computed(() =>
   sessions.value.find((session) => session.id === selectedSessionId.value) ?? null
 );
+const selectedModelProvider = computed(() => modelPickerProviders.value.find(provider => provider.slug === modelPickerProvider.value) ?? null);
+const filteredModelChoices = computed(() => (selectedModelProvider.value?.models ?? []).filter(model =>
+  !modelPickerQuery.value.trim() || model.toLowerCase().includes(modelPickerQuery.value.trim().toLowerCase())
+));
 const hasUncertainReceipt = computed(() =>
   pendingSends.value.some((receipt) => receipt.state === "UNKNOWN" && !receipt.userOrderingReleased)
 );
@@ -950,6 +965,106 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
   }
 }
 
+
+async function openModelPicker(): Promise<void> {
+  if (!props.modelService) {
+    error.value = "The model catalog is unavailable. Reconnect to Hermes and try again.";
+    return;
+  }
+  const generation = ++modelPickerRequestGeneration;
+  const requestScope = props.scope;
+  modelPickerOpen.value = true;
+  modelPickerLoading.value = true;
+  modelPickerError.value = "";
+  modelPickerQuery.value = "";
+  try {
+    const [catalog, info] = await Promise.all([
+      props.modelService.getModelOptions(false),
+      props.modelService.getModelInfo().catch(() => null)
+    ]);
+    if (generation !== modelPickerRequestGeneration || requestScope !== props.scope) return;
+    modelPickerProviders.value = catalog.providers;
+    modelPickerCurrent.value = info?.provider && info.model ? info.provider + "/" + info.model : null;
+    const currentProvider = info?.provider
+      ?? catalog.providers.find(provider => provider.is_current)?.slug
+      ?? catalog.providers[0]?.slug
+      ?? "";
+    modelPickerProvider.value = currentProvider;
+    if (!catalog.providers.length) modelPickerError.value = "No configured model providers were returned by Hermes.";
+  } catch (cause) {
+    if (generation === modelPickerRequestGeneration) {
+      modelPickerError.value = cause instanceof Error ? cause.message : "Could not load the model catalog.";
+    }
+  } finally {
+    if (generation === modelPickerRequestGeneration) modelPickerLoading.value = false;
+  }
+}
+
+function closeModelPicker(): void {
+  if (modelPickerBusy.value) return;
+  modelPickerOpen.value = false;
+}
+
+async function performModelSwitch(spec: string, confirmExpensive = false): Promise<void> {
+  const sessionId = runtimeSessionId.value;
+  if (!sessionId) throw new Error("Model switching requires an active session. Create or resume a chat first.");
+  modelPickerBusy.value = true;
+  modelPickerError.value = "";
+  try {
+    const result = await switchSessionModel(props.gateway, sessionId, spec, confirmExpensive);
+    if (result.confirm_required === true) {
+      if (confirmExpensive) throw new Error("The gateway still requires confirmation for this model.");
+      pendingExpensiveModel.value = {
+        spec,
+        message: typeof result.confirm_message === "string" && result.confirm_message.trim()
+          ? result.confirm_message
+          : typeof result.warning === "string" && result.warning.trim()
+            ? result.warning
+            : "This model may incur higher costs. Continue?"
+      };
+      modelPickerOpen.value = false;
+      return;
+    }
+    pendingExpensiveModel.value = null;
+    modelPickerOpen.value = false;
+    const warning = typeof result.warning === "string" ? result.warning.trim() : "";
+    notice.value = spec.toLowerCase() === "reset"
+      ? "Session model override reset."
+      : "Session model switch accepted: " + spec;
+    if (warning) addAssistantSegment(warning.startsWith("⚠") ? warning : "⚠ " + warning);
+    const value = typeof result.value === "string" ? result.value.trim() : "";
+    if (value) modelPickerCurrent.value = value;
+  } finally {
+    modelPickerBusy.value = false;
+  }
+}
+
+async function chooseChatModel(model: string): Promise<void> {
+  const provider = modelPickerProvider.value;
+  if (!provider || !model) return;
+  await performModelSwitch(model + " --provider " + provider + " --session");
+}
+
+async function confirmExpensiveModelSwitch(): Promise<void> {
+  const pending = pendingExpensiveModel.value;
+  if (!pending) return;
+  pendingExpensiveModel.value = null;
+  try {
+    await performModelSwitch(pending.spec, true);
+  } catch (cause) {
+    pendingExpensiveModel.value = pending;
+    modelPickerError.value = cause instanceof Error ? cause.message : "Model switch confirmation failed.";
+  }
+}
+
+async function resetChatModel(): Promise<void> {
+  try {
+    await performModelSwitch("reset");
+  } catch (cause) {
+    modelPickerError.value = cause instanceof Error ? cause.message : "Could not reset the session model.";
+  }
+}
+
 function slashString(value: unknown): string | null {
   return typeof value === "string" ? value : null;
 }
@@ -1129,6 +1244,15 @@ async function handleComposerSubmit(mode: BusySendMode): Promise<void> {
       case "reasoning":
         draft.value = "";
         await handleReasoningSlashCommand(route.argument);
+        return;
+
+      case "model":
+        draft.value = "";
+        if (!route.argument.trim()) {
+          await openModelPicker();
+        } else {
+          await performModelSwitch(route.argument);
+        }
         return;
 
       case "fork":
@@ -1356,6 +1480,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   transcriptRequestGeneration += 1;
+  modelPickerRequestGeneration += 1;
   tokenBuffer.clear();
   thinkingBuffer.clear();
   reasoningBuffer.clear();
@@ -1398,6 +1523,62 @@ onUnmounted(() => {
         {{ transcriptLoading ? "Refreshing…" : "Refresh transcript" }}
       </button>
     </section>
+
+
+    <div v-if="modelPickerOpen" class="chat-modal-backdrop" role="presentation" @click.self="closeModelPicker">
+      <section class="chat-model-dialog panel" role="dialog" aria-modal="true" aria-labelledby="chat-model-title">
+        <header class="chat-model-dialog-header">
+          <div>
+            <h2 id="chat-model-title">Choose session model</h2>
+            <p class="muted">Switch this conversation through the gateway model configuration.</p>
+          </div>
+          <button class="control" type="button" :disabled="modelPickerBusy" @click="closeModelPicker">Close</button>
+        </header>
+        <p v-if="modelPickerError" class="chat-error" role="alert">{{ modelPickerError }}</p>
+        <p v-if="modelPickerLoading" class="muted">Loading configured providers and models…</p>
+        <template v-else>
+          <label for="chat-model-provider">Provider</label>
+          <select id="chat-model-provider" class="field-input" v-model="modelPickerProvider" :disabled="modelPickerBusy">
+            <option v-for="provider in modelPickerProviders" :key="provider.slug" :value="provider.slug">
+              {{ provider.name }}{{ provider.is_current ? " · current" : "" }}
+            </option>
+          </select>
+          <label for="chat-model-search">Search models</label>
+          <input id="chat-model-search" v-model="modelPickerQuery" class="field-input" type="search" placeholder="Filter model names…" :disabled="modelPickerBusy" />
+          <div class="chat-model-list">
+            <button
+              v-for="model in filteredModelChoices"
+              :key="modelPickerProvider + '/' + model"
+              class="chat-model-option"
+              type="button"
+              :disabled="modelPickerBusy"
+              @click="chooseChatModel(model)"
+            >
+              <span>{{ model }}</span>
+              <small v-if="modelPickerCurrent?.toLowerCase() === (modelPickerProvider + '/' + model).toLowerCase()">Current</small>
+            </button>
+            <p v-if="!filteredModelChoices.length" class="muted">No models match this search.</p>
+          </div>
+          <button class="control" type="button" :disabled="modelPickerBusy || !runtimeSessionId" @click="resetChatModel">
+            Reset session override
+          </button>
+        </template>
+        <p v-if="modelPickerBusy" class="muted" aria-live="polite">Applying model configuration…</p>
+      </section>
+    </div>
+
+    <div v-if="pendingExpensiveModel" class="chat-modal-backdrop" role="presentation">
+      <section class="chat-model-dialog panel" role="alertdialog" aria-modal="true" aria-labelledby="chat-model-confirm-title">
+        <h2 id="chat-model-confirm-title">Confirm model switch</h2>
+        <p>{{ pendingExpensiveModel.message }}</p>
+        <p class="muted">Requested model: {{ pendingExpensiveModel.spec }}</p>
+        <p v-if="modelPickerError" class="chat-error" role="alert">{{ modelPickerError }}</p>
+        <div class="chat-model-actions">
+          <button class="primary-button" type="button" :disabled="modelPickerBusy" @click="confirmExpensiveModelSwitch">Confirm switch</button>
+          <button class="control" type="button" :disabled="modelPickerBusy" @click="pendingExpensiveModel = null">Cancel</button>
+        </div>
+      </section>
+    </div>
 
     <p v-if="error" class="chat-error" role="alert">{{ error }}</p>
     <p v-if="notice" class="chat-notice" aria-live="polite">{{ notice }}</p>
@@ -1597,6 +1778,16 @@ onUnmounted(() => {
 
 <style scoped>
 .chat-page { display: grid; gap: 16px; min-width: 0; }
+.chat-modal-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 18px; background: rgb(0 0 0 / 48%); }
+.chat-model-dialog { width: min(560px, 100%); max-height: min(82vh, 760px); overflow: auto; display: grid; gap: 12px; box-shadow: 0 18px 54px rgb(0 0 0 / 24%); }
+.chat-model-dialog h2, .chat-model-dialog p { margin: 0; }
+.chat-model-dialog-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.chat-model-dialog-header p { margin-top: 5px; }
+.chat-model-list { display: grid; gap: 5px; max-height: 36vh; overflow: auto; }
+.chat-model-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: start; padding: 11px 12px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--hermes-shape-medium); color: var(--md-sys-color-on-surface); background: var(--md-sys-color-surface-container-low); cursor: pointer; }
+.chat-model-option:disabled { opacity: .55; cursor: wait; }
+.chat-model-option small { color: var(--md-sys-color-primary); }
+.chat-model-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .chat-heading, .chat-toolbar, .chat-composer-footer { display: flex; align-items: center; gap: 10px; }
 .chat-heading { justify-content: space-between; }
 .chat-heading h1, .chat-heading p { margin: 0; }

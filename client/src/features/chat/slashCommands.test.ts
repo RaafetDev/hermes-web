@@ -40,8 +40,15 @@ describe("Android-compatible slash command routing", () => {
     expect(classifySlashCommand("/reasoning high --global")).toEqual({ kind: "reasoning", argument: "high --global" });
   });
 
+  it("routes /model to its dedicated config.set handler", () => {
+    expect(classifySlashCommand("/model")).toEqual({ kind: "model", argument: "" });
+    expect(classifySlashCommand("/MODEL claude-sonnet --provider anthropic --session")).toEqual({
+      kind: "model", argument: "claude-sonnet --provider anthropic --session"
+    });
+  });
+
   it("does not misroute other Android commands that require dedicated RPC or REST handlers", () => {
-    for (const command of ["/model", "/update", "/btw context", "/compress", "/compact"]) {
+    for (const command of ["/update", "/btw context", "/compress", "/compact"]) {
       expect(classifySlashCommand(command)).toMatchObject({ kind: "unsupported-special" });
     }
   });
