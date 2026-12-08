@@ -2481,6 +2481,13 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       reasoningBuffer.flushPending();
       thinkingBuffer.flushPending();
       const fullText = event.text ?? "";
+      if (runtimeSessionId.value) {
+        auxiliary.value = reduceChatAuxiliaryEvent(auxiliary.value, {
+          type: "session.usage",
+          sessionId: runtimeSessionId.value,
+          payload: event.payload
+        }, runtimeSessionId.value);
+      }
       const failure = replyFailureFromPayload(event.payload, fullText, event.completionId);
       const currentTurnRows = liveRows.value.slice(currentTurnLiveRowStart);
       const sealedPrefix = currentTurnRows
