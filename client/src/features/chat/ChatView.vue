@@ -1182,7 +1182,7 @@ async function applyChatUpdate(): Promise<void> {
             const receipt = await service.getUpdateReceipt();
             const followups = receipt.summary?.followups ?? receipt.receipt?.followups ?? [];
             if (followups.length) {
-              notice.value += " Follow-up actions: " + followups.map(item => item.title || item.description || item.id || "Review update receipt").join("; ");
+              notice.value += " Follow-up actions: " + followups.map(item => item.step || item.reason || "Review update receipt").join("; ");
             }
           } catch {
             // The action log remains authoritative for completion if receipt retrieval is unavailable.
