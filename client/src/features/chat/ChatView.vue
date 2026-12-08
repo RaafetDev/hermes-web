@@ -1038,7 +1038,7 @@ async function handleComposerSubmit(mode: BusySendMode): Promise<void> {
         return;
 
       case "undo": {
-        const turns = Number.parseInt(route.count.trim().split(/\\s+/, 1)[0] ?? "", 10);
+        const turns = Number.parseInt(route.count.trim().split(/\s+/, 1)[0] ?? "", 10);
         if (Number.isFinite(turns) && turns > 1 && !window.confirm(`Undo the last ${turns} turns? This rewrites the server conversation history.`)) return;
         draft.value = "";
         await executeSlashCommand(original, 0, true);
