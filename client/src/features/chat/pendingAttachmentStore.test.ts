@@ -49,6 +49,21 @@ describe("PendingAttachmentStore", () => {
     ])).resolves.toBeNull();
   });
 
+  it("prunes byte snapshots after their send receipt has been removed", async () => {
+    const store = new PendingAttachmentStore(new MemoryPendingAttachmentPersistence());
+    await store.save("active-send", [file("active.txt", "active")]);
+    await store.save("orphan-send", [file("orphan.txt", "orphan")]);
+
+    await store.prune(new Set(["active-send"]));
+
+    await expect(store.restore("active-send", [
+      { name: "active.txt", mimeType: "text/plain", size: 6 }
+    ])).resolves.toHaveLength(1);
+    await expect(store.restore("orphan-send", [
+      { name: "orphan.txt", mimeType: "text/plain", size: 6 }
+    ])).resolves.toBeNull();
+  });
+
   it("identifies memory-only persistence as non-durable", () => {
     expect(new PendingAttachmentStore(new MemoryPendingAttachmentPersistence()).durable).toBe(false);
   });
