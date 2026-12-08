@@ -79,6 +79,15 @@ const btwAnswer = ref("");
 const btwTaskId = ref<string | null>(null);
 const btwLoading = ref(false);
 const btwError = ref("");
+type VaultPrompt = { requestId: string | null; sessionId: string | null; serverRequestId: string | null; backend?: string | null; displayName?: string | null; origin?: string | null; site?: string | null; hint?: string | null };
+const vaultUnlockPrompt = ref<VaultPrompt | null>(null);
+const vaultSaveLoginPrompt = ref<VaultPrompt | null>(null);
+const vaultCodePrompt = ref<VaultPrompt | null>(null);
+const vaultUnlockPassword = ref("");
+const vaultSaveIdentifier = ref("");
+const vaultSavePassword = ref("");
+const vaultCodeValue = ref("");
+const vaultPromptBusy = ref(false);
 let btwRequestGeneration = 0;
 let modelPickerRequestGeneration = 0;
 const error = ref("");
@@ -648,6 +657,7 @@ async function createNewSession(): Promise<void> {
   error.value = "";
   notice.value = "";
   dismissBtw();
+  clearVaultPrompts();
   runtimeSessionId.value = "";
   serverRunning.value = false;
   stopRequested.value = false;
@@ -1569,10 +1579,143 @@ async function send(): Promise<void> {
   await handleComposerSubmit("CORRECT");
 }
 
+
+function clearVaultPrompts(): void {
+  vaultUnlockPrompt.value = null;
+  vaultSaveLoginPrompt.value = null;
+  vaultCodePrompt.value = null;
+  vaultUnlockPassword.value = "";
+  vaultSaveIdentifier.value = "";
+  vaultSavePassword.value = "";
+  vaultCodeValue.value = "";
+  vaultPromptBusy.value = false;
+}
+
+function promptMatches(prompt: VaultPrompt | null, event: ParsedGatewayEvent): boolean {
+  if (!prompt) return false;
+  if (event.serverRequestId && prompt.serverRequestId) return event.serverRequestId === prompt.serverRequestId;
+  return !event.requestId || prompt.requestId === event.requestId;
+}
+
+async function respondToVaultPrompt(
+  prompt: VaultPrompt,
+  method: typeof mobileGatewayMethods.VAULT_UNLOCK_RESPOND | typeof mobileGatewayMethods.VAULT_SAVE_LOGIN_RESPOND | typeof mobileGatewayMethods.VAULT_CODE_RESPOND,
+  field: "password" | "login" | "code",
+  wireValue: string,
+  resultValue: string
+): Promise<void> {
+  const sessionId = prompt.sessionId || runtimeSessionId.value;
+  if (!sessionId || vaultPromptBusy.value) return;
+  const params: Record<string, unknown> = { session_id: sessionId, [field]: wireValue };
+  if (prompt.requestId) params.request_id = prompt.requestId;
+  vaultPromptBusy.value = true;
+  try {
+    if (prompt.serverRequestId) {
+      props.gateway.respondToServerRequest(prompt.serverRequestId, { value: resultValue });
+    } else {
+      await props.gateway.sendRpc(method, params);
+    }
+    notice.value = field === "login" && wireValue ? "Credential save response sent." : field === "password" && wireValue ? "Vault unlock response sent." : field === "code" && wireValue ? "Verification code response sent." : "Vault prompt dismissed.";
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not respond to the credential-vault prompt.";
+  } finally {
+    vaultPromptBusy.value = false;
+  }
+}
+
+async function submitVaultUnlock(): Promise<void> {
+  const prompt = vaultUnlockPrompt.value;
+  const secret = vaultUnlockPassword.value;
+  if (!prompt || !secret.trim()) return;
+  vaultUnlockPrompt.value = null;
+  vaultUnlockPassword.value = "";
+  await respondToVaultPrompt(prompt, mobileGatewayMethods.VAULT_UNLOCK_RESPOND, "password", secret, secret);
+}
+
+async function dismissVaultUnlock(): Promise<void> {
+  const prompt = vaultUnlockPrompt.value;
+  if (!prompt) return;
+  vaultUnlockPrompt.value = null;
+  vaultUnlockPassword.value = "";
+  await respondToVaultPrompt(prompt, mobileGatewayMethods.VAULT_UNLOCK_RESPOND, "password", "", "");
+}
+
+async function submitVaultSaveLogin(): Promise<void> {
+  const prompt = vaultSaveLoginPrompt.value;
+  const identifier = vaultSaveIdentifier.value.trim();
+  const secret = vaultSavePassword.value;
+  if (!prompt || !identifier || !secret) return;
+  const login = JSON.stringify({ identifier, password: secret });
+  vaultSaveLoginPrompt.value = null;
+  vaultSaveIdentifier.value = "";
+  vaultSavePassword.value = "";
+  await respondToVaultPrompt(prompt, mobileGatewayMethods.VAULT_SAVE_LOGIN_RESPOND, "login", login, login);
+}
+
+async function dismissVaultSaveLogin(): Promise<void> {
+  const prompt = vaultSaveLoginPrompt.value;
+  if (!prompt) return;
+  vaultSaveLoginPrompt.value = null;
+  vaultSaveIdentifier.value = "";
+  vaultSavePassword.value = "";
+  await respondToVaultPrompt(prompt, mobileGatewayMethods.VAULT_SAVE_LOGIN_RESPOND, "login", "", "");
+}
+
+async function submitVaultCode(): Promise<void> {
+  const prompt = vaultCodePrompt.value;
+  const code = vaultCodeValue.value.trim();
+  if (!prompt || !code) return;
+  vaultCodePrompt.value = null;
+  vaultCodeValue.value = "";
+  await respondToVaultPrompt(prompt, mobileGatewayMethods.VAULT_CODE_RESPOND, "code", code, code);
+}
+
+async function dismissVaultCode(): Promise<void> {
+  const prompt = vaultCodePrompt.value;
+  if (!prompt) return;
+  vaultCodePrompt.value = null;
+  vaultCodeValue.value = "";
+  await respondToVaultPrompt(prompt, mobileGatewayMethods.VAULT_CODE_RESPOND, "code", "", "");
+}
+
 function handleGatewayEvent(event: ParsedGatewayEvent): void {
   if (!runtimeSessionId.value || event.sessionId !== runtimeSessionId.value) return;
 
   switch (event.type) {
+    case "vault.unlock.request":
+      vaultUnlockPrompt.value = {
+        requestId: event.requestId ?? null, sessionId: event.sessionId,
+        serverRequestId: event.serverRequestId ?? null, backend: event.backend, displayName: event.displayName
+      };
+      vaultUnlockPassword.value = "";
+      break;
+    case "vault.unlock.expire":
+      if (promptMatches(vaultUnlockPrompt.value, event)) { vaultUnlockPrompt.value = null; vaultUnlockPassword.value = ""; }
+      break;
+    case "vault.save_login.request":
+      vaultSaveLoginPrompt.value = {
+        requestId: event.requestId ?? null, sessionId: event.sessionId,
+        serverRequestId: event.serverRequestId ?? null, origin: event.origin, site: event.site
+      };
+      vaultSaveIdentifier.value = "";
+      vaultSavePassword.value = "";
+      break;
+    case "vault.save_login.expire":
+      if (promptMatches(vaultSaveLoginPrompt.value, event)) {
+        vaultSaveLoginPrompt.value = null; vaultSaveIdentifier.value = ""; vaultSavePassword.value = "";
+      }
+      break;
+    case "vault.code.request":
+      vaultCodePrompt.value = {
+        requestId: event.requestId ?? null, sessionId: event.sessionId,
+        serverRequestId: event.serverRequestId ?? null, site: event.site, hint: event.hint
+      };
+      vaultCodeValue.value = "";
+      break;
+    case "vault.code.expire":
+      if (promptMatches(vaultCodePrompt.value, event)) { vaultCodePrompt.value = null; vaultCodeValue.value = ""; }
+      break;
+
     case "btw.complete": {
       if (!btwOpen.value) return;
       if (btwTaskId.value && event.taskId && btwTaskId.value !== event.taskId) return;
@@ -2002,6 +2145,39 @@ onUnmounted(() => {
       </article>
     </section>
 
+
+      <section v-if="vaultUnlockPrompt" class="chat-vault-prompt" aria-label="Credential vault unlock request">
+        <header><strong>Unlock {{ vaultUnlockPrompt.displayName || vaultUnlockPrompt.backend || "password manager" }}</strong><span class="muted">Credential vault</span></header>
+        <p class="muted">Hermes needs permission to unlock this password manager for the current task. Your password is sent to the connected gateway and is not saved in this web application.</p>
+        <form @submit.prevent="submitVaultUnlock">
+          <label for="vault-unlock-password">Password</label>
+          <input id="vault-unlock-password" v-model="vaultUnlockPassword" class="field-input" type="password" autocomplete="current-password" :disabled="vaultPromptBusy" />
+          <div class="chat-vault-actions"><button class="control" type="button" :disabled="vaultPromptBusy" @click="dismissVaultUnlock">Dismiss</button><button class="primary-button" type="submit" :disabled="vaultPromptBusy || !vaultUnlockPassword.trim()">Unlock</button></div>
+        </form>
+      </section>
+
+      <section v-if="vaultSaveLoginPrompt" class="chat-vault-prompt" aria-label="Save login to credential vault">
+        <header><strong>Save login to credential vault?</strong><span class="muted">{{ vaultSaveLoginPrompt.site || vaultSaveLoginPrompt.origin || "Website" }}</span></header>
+        <p class="muted">Hermes captured login details. Save them to the credential vault only if you recognize this site and want these credentials stored.</p>
+        <form @submit.prevent="submitVaultSaveLogin">
+          <label for="vault-save-identifier">Username or email</label>
+          <input id="vault-save-identifier" v-model="vaultSaveIdentifier" class="field-input" autocomplete="username" :disabled="vaultPromptBusy" />
+          <label for="vault-save-password">Password</label>
+          <input id="vault-save-password" v-model="vaultSavePassword" class="field-input" type="password" autocomplete="new-password" :disabled="vaultPromptBusy" />
+          <div class="chat-vault-actions"><button class="control" type="button" :disabled="vaultPromptBusy" @click="dismissVaultSaveLogin">Don't save</button><button class="primary-button" type="submit" :disabled="vaultPromptBusy || !vaultSaveIdentifier.trim() || !vaultSavePassword">Save login</button></div>
+        </form>
+      </section>
+
+      <section v-if="vaultCodePrompt" class="chat-vault-prompt" aria-label="Verification code request">
+        <header><strong>Verification code</strong><span class="muted">{{ vaultCodePrompt.site || "Website" }}</span></header>
+        <p class="muted">{{ vaultCodePrompt.hint || "The website requested a two-factor authentication code." }}</p>
+        <form @submit.prevent="submitVaultCode">
+          <label for="vault-code-value">One-time code</label>
+          <input id="vault-code-value" v-model="vaultCodeValue" class="field-input" inputmode="numeric" autocomplete="one-time-code" :disabled="vaultPromptBusy" />
+          <div class="chat-vault-actions"><button class="control" type="button" :disabled="vaultPromptBusy" @click="dismissVaultCode">Skip</button><button class="primary-button" type="submit" :disabled="vaultPromptBusy || !vaultCodeValue.trim()">Submit code</button></div>
+        </form>
+      </section>
+
     <section class="panel chat-transcript">
       <div v-if="!selectedSessionId" class="chat-placeholder">
         <h2>Select a session</h2>
@@ -2153,6 +2329,11 @@ onUnmounted(() => {
 .chat-error { color: var(--md-sys-color-error); font-size: 12px; }
 .chat-notice { color: var(--md-sys-color-on-surface-variant); font-size: 12px; }
 .chat-transcript { min-height: 300px; }
+.chat-vault-prompt { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--md-sys-color-outline-variant); border-inline-start: 3px solid var(--md-sys-color-primary); border-radius: var(--hermes-shape-large); background: var(--md-sys-color-surface-container-low); }
+.chat-vault-prompt header, .chat-vault-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.chat-vault-prompt form { display: grid; gap: 8px; }
+.chat-vault-prompt p { margin: 0; font-size: 12px; line-height: 1.5; }
+.chat-vault-prompt label { font-size: 12px; font-weight: 600; }
 .chat-outbox { display: grid; gap: 10px; }
 .chat-outbox > header, .chat-outbox-row > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 11px; }
 .chat-outbox-row { padding: 10px; border-radius: var(--hermes-shape-medium); background: var(--md-sys-color-surface-container-low); }

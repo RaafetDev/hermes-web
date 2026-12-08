@@ -379,3 +379,12 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | `client/src/features/chat/slashCommands.ts` | `SlashCommandDispatcher.kt` | `/compress` and `/compact` are routed to the dedicated handler, not generic slash dispatch | Slash tests cover both aliases and focus topic |
 | `client/src/features/chat/chatService.ts`, `client/src/services/gateway/gatewaySocket.ts` | `SessionMisc.kt`, `RpcMethod.kt`, `ChatViewModel.kt` | `session.compress` uses runtime session ID, optional `focus_topic` and a 300-second request timeout | Service tests verify exact payload and timeout; socket tests verify explicit timeout behavior |
 | `client/src/features/chat/ChatView.vue` | `ChatViewModel.kt` compression result handler | Handles preview/no-op without replacing history; resumes returned target session; applies returned canonical messages when row IDs are complete or refreshes REST transcript otherwise; reports compression summary | CI typecheck/build/Docker smoke/unit tests; local Room persistence barrier and context usage refresh remain platform-specific gaps |
+
+
+## Credential Vault prompts in chat
+
+| Android source | Web implementation | Ported contract |
+|---|---|---|
+| `ChatCredentialPromptsDelegate.kt`, `VaultPromptCards.kt` | `ChatView.vue` | Inline unlock, save-login consent, and MFA code cards; dismiss/skip submits empty values; request expiry clears only the matching prompt; session switch clears all prompt state |
+| `EventParser.kt`, `WsEvent.kt`, `WsMethods.kt` | `eventParser.ts`, `gateway/methods.ts` | Parses request IDs and backend/site/hint metadata; sends legacy `vault.unlock.respond`, `vault.save_login.respond`, and `vault.code.respond` RPC payloads, with optional same-ID response when the event payload includes a server request ID |
+| `ChatCredentialPromptsDelegateTest.kt`, `VaultPromptCardsTest.kt` | `eventParser.test.ts` | Parser contract coverage added; manual gateway integration and UI interaction regression remain required |
