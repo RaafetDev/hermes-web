@@ -18,6 +18,7 @@ export class HermesVaultService {
   private async rpc<T>(method: MobileGatewayMethod, params: Record<string, unknown> = {}): Promise<T> {
     try { return await this.gateway.sendRpc<T>(method, params); }
     catch (cause) {
+      if (cause instanceof Error && cause.message === "Gateway connection is not ready.") throw cause;
       if (cause instanceof GatewayRpcError && cause.code === -32601) throw new Error("This gateway does not support the credential vault.");
       throw new Error("Credential vault request failed. Check the source state and try again.");
     }
