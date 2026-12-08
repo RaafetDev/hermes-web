@@ -395,3 +395,14 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | `data/model/MessagingPlatform.kt` | Platform, env-field, catalog, live apply and test DTOs | `shared/src/types/messaging.ts` | IMPLEMENTED for the fields consumed by the web channel manager |
 | `data/remote/HermesApiService.kt` messaging methods | GET platform catalog, PUT platform config, POST test/catalog install and gateway restart | `client/src/services/messaging/messagingService.ts` | IMPLEMENTED; paths, methods, request payloads and profile scope are contract-tested |
 | `ui/channels/components/TelegramOnboardingDialog.kt`, Telegram onboarding API methods | QR/pairing setup lifecycle, polling, allow-list management and apply/cancel | Not yet ported | ANALYZED; pending a dedicated browser QR/onboarding workflow |
+
+
+## Account connectors source review and web port
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `data/ws/contract/Connectors.kt`, `ConnectionOperation.kt`, `WsMethods.kt` | Account owner discriminator, profile-scoped RPC parameters, connect, operation status/wake, policy, accounts and response methods | `client/src/services/connectors/accountConnectorsService.ts`, `shared/src/gateway/profileScope.ts` | PARTIAL; exact account RPC names/params and profile scope are ported; advanced replay/event semantics remain |
+| `data/ws/AccountConnectorRepository.kt` | Catalog/list/connect/account list/remove/tools/policy reads and optimistic-revision policy writes | `client/src/services/connectors/accountConnectorsService.ts` | PARTIAL; core account service operations ported and contract-tested |
+| `data/ws/ConnectorParser.kt`, `data/model/ConnectorModels.kt` | Strict connector slug parsing, status precedence, account/catalog/tool/policy DTOs and sanitized errors | `client/src/features/integrations/accountConnectorsModel.ts`, `shared/src/types/accountConnectors.ts` | PARTIAL; list parsing, policy, status and URL validation ported; complete legacy envelope and all typed error variants remain |
+| `data/ws/ConnectionOperationParser.kt`, `ConnectionOperationModels.kt` | Backend-owned operation snapshots, target/action/state, secret-safe required environment fields and account owner | `client/src/features/integrations/accountConnectorsModel.ts`, `shared/src/types/accountConnectors.ts` | PARTIAL; operation parse and secret default suppression ported; event reducer sequence/settlement rules remain |
+| `ui/connectors/AccountConnectorsScreen.kt`, `AccountConnectorsViewModel.kt`, `ui/chat/ChatConnectionOperationDelegate.kt` | Account connector management, tool policy UI, browser OAuth handoff, response/continue/wake lifecycle | `client/src/features/integrations/AccountConnectorsView.vue` | PARTIAL; list/connect/approval/skip/continue/manual wake, tools, policy and account disconnect ported; full browser lifecycle and authoritative event reconciliation remain |
