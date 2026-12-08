@@ -20,6 +20,7 @@ import { appendSpeechDraft, getSpeechRecognitionConstructor, type SpeechRecognit
 import { compressSessionContext, createSessionBranch, createSubmissionId, dispatchSlashCommand, interruptSession, submitPrompt, submitSideQuestion, switchSessionModel, type PromptImageRef } from "./chatService";
 import { hydrateChatMessageAttachments } from "../../services/sessions/messageAttachments";
 import { createBrowserPendingAttachmentStore } from "./pendingAttachmentStore";
+import { canOptimizeImage, prepareImageUpload } from "./imageUploadPreparation";
 import { StreamingBuffer } from "./streamingBuffer";
 import { applyToolOutputRisk } from "./toolRisk";
 import { classifySlashCommand, parseReasoningSlashArgs } from "./slashCommands";
@@ -58,6 +59,7 @@ const outboxReady = ref(false);
 const pendingSends = ref<PendingSend[]>([]);
 const draft = ref("");
 const pendingAttachments = ref<File[]>([]);
+const pendingAttachmentSendOriginal = ref<Map<File, boolean>>(new Map());
 const fileInput = ref<HTMLInputElement | null>(null);
 const modelPickerOpen = ref(false);
 const modelPickerLoading = ref(false);
@@ -339,6 +341,9 @@ async function restoreRejectedAttachments(id: string): Promise<void> {
     draft.value = snapshot.text;
     const existing = new Set(pendingAttachments.value.map((file) => `${file.name}:${file.size}:${file.lastModified}`));
     const additions = restored.filter((file) => !existing.has(`${file.name}:${file.size}:${file.lastModified}`));
+    const choices = new Map(pendingAttachmentSendOriginal.value);
+    restored.forEach((file, index) => choices.set(file, snapshot.attachments[index]?.sendOriginal === true));
+    pendingAttachmentSendOriginal.value = choices;
     pendingAttachments.value = [...pendingAttachments.value, ...additions];
     notice.value = `Restored ${additions.length} attachment(s) from local storage. Review the composer before sending a new prompt.`;
   } catch (cause) {
@@ -480,6 +485,7 @@ async function drainPendingQueue(): Promise<void> {
           sessionAuthority,
           cleanupPaths,
           retainedCleanupPaths,
+          next.attachments.map((attachment) => attachment.sendOriginal === true),
           () => undefined
         );
         if (
@@ -656,8 +662,28 @@ function addSelectedFiles(event: Event): void {
   input.value = "";
 }
 
+function sendOriginalFor(file: File): boolean {
+  return pendingAttachmentSendOriginal.value.get(file) === true;
+}
+
+function setSendOriginal(file: File, sendOriginal: boolean): void {
+  if (!canOptimizeImage(file)) return;
+  const choices = new Map(pendingAttachmentSendOriginal.value);
+  choices.set(file, sendOriginal);
+  pendingAttachmentSendOriginal.value = choices;
+}
+
+function removePendingAttachments(files: readonly File[]): void {
+  const removed = new Set(files);
+  pendingAttachments.value = pendingAttachments.value.filter((file) => !removed.has(file));
+  const choices = new Map(pendingAttachmentSendOriginal.value);
+  for (const file of removed) choices.delete(file);
+  pendingAttachmentSendOriginal.value = choices;
+}
+
 function removePendingFile(index: number): void {
-  pendingAttachments.value = pendingAttachments.value.filter((_, itemIndex) => itemIndex !== index);
+  const file = pendingAttachments.value[index];
+  if (file) removePendingAttachments([file]);
 }
 
 function formatFileSize(size: number): string {
@@ -928,14 +954,19 @@ async function prepareChatAttachments(
   sessionAuthority: boolean,
   cleanupPaths: Set<string>,
   retainedCleanupPaths: Set<string>,
+  sendOriginalChoices: readonly boolean[],
   onRpcStarted: () => void
 ): Promise<{ fileRefs: string[]; imageRefs: PromptImageRef[] }> {
   const fileRefs: string[] = [];
   const imageRefs: PromptImageRef[] = [];
 
-  for (const file of files) {
+  for (const [index, sourceFile] of files.entries()) {
+    const sourceMime = sourceFile.type || "application/octet-stream";
+    const isImage = sourceMime.toLowerCase().startsWith("image/");
+    const file = isImage
+      ? await prepareImageUpload(sourceFile, sendOriginalChoices[index] === true)
+      : sourceFile;
     const mimeType = file.type || "application/octet-stream";
-    const isImage = mimeType.toLowerCase().startsWith("image/");
     let staged: StagedChatAttachment | null = null;
 
     if (file.size > INLINE_ATTACHMENT_MAX_BYTES) {
@@ -1034,7 +1065,8 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
       name: file.name,
       mimeType: file.type || "application/octet-stream",
       size: file.size,
-      source: "LOCAL"
+      source: "LOCAL",
+      sendOriginal: sendOriginalFor(file)
     }));
     if (files.length > 0) {
       if (!attachmentStore.durable) {
@@ -1068,6 +1100,7 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
       sessionAuthority,
       cleanupPaths,
       retainedCleanupPaths,
+      files.map((file) => sendOriginalFor(file)),
       () => { attachmentRpcStarted = true; }
     );
 
@@ -1113,21 +1146,21 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
 
     if (nextState === "ACCEPTED") {
       draft.value = "";
-      pendingAttachments.value = pendingAttachments.value.filter((file) => !files.includes(file));
+      removePendingAttachments(files);
       notice.value = mode === "QUEUE"
         ? `Gateway accepted the queued prompt (${result.status}).`
         : `Gateway accepted the prompt (${result.status}). Waiting for the live response.`;
       await Promise.all([refreshTranscript(), loadSessions()]);
     } else if (nextState === "REJECTED") {
       if (files.length > 0) {
-        pendingAttachments.value = pendingAttachments.value.filter((file) => !files.includes(file));
+        removePendingAttachments(files);
         notice.value = "The gateway rejected this prompt. Reattach the files before creating a new send.";
       } else {
         notice.value = "The gateway rejected this prompt. The draft was kept for recovery.";
       }
     } else {
       if (files.length > 0) {
-        pendingAttachments.value = pendingAttachments.value.filter((file) => !files.includes(file));
+        removePendingAttachments(files);
         notice.value = "Delivery is uncertain. Original files remain in this browser's IndexedDB until the transcript confirms the send; no automatic retry will occur.";
       } else {
         notice.value = "The gateway returned an unrecognized status. Delivery is uncertain; the draft was kept.";
@@ -1156,7 +1189,7 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
       }
     }
     if (files.length > 0 && attachmentRpcStarted) {
-      pendingAttachments.value = pendingAttachments.value.filter((file) => !files.includes(file));
+      removePendingAttachments(files);
     }
     if (!error.value) {
       error.value = cause instanceof Error
@@ -2826,6 +2859,16 @@ onUnmounted(() => {
       <div v-if="pendingAttachments.length" class="chat-pending-attachments">
         <div v-for="(file, index) in pendingAttachments" :key="`${file.name}-${file.size}-${index}`">
           <span>{{ file.name }} · {{ formatFileSize(file.size) }}</span>
+          <button
+            v-if="canOptimizeImage(file)"
+            class="control"
+            type="button"
+            :aria-pressed="sendOriginalFor(file)"
+            :disabled="sending"
+            @click="setSendOriginal(file, !sendOriginalFor(file))"
+          >
+            {{ sendOriginalFor(file) ? "Original selected" : "Send original" }}
+          </button>
           <button class="control" type="button" :disabled="sending" @click="removePendingFile(index)">Remove</button>
         </div>
       </div>
