@@ -149,3 +149,44 @@ describe("dispatchSlashCommand", () => {
     expect(() => dispatchSlashCommand(gateway, "runtime-1", "/")).toThrow("command name");
   });
 });
+
+describe("createSessionBranch", () => {
+  it("prefers session.branch_whole and preserves both runtime and stored IDs", async () => {
+    const calls: Array<{ method: MobileGatewayMethod; params: Record<string, unknown> }> = [];
+    const gateway: GatewayRpcSender = {
+      async sendRpc<T>(method: MobileGatewayMethod, params: Record<string, unknown>) {
+        calls.push({ method, params });
+        return { session_id: "runtime-branch", stored_session_id: "stored-branch", title: "Branch title" } as T;
+      }
+    };
+    await expect(createSessionBranch(gateway, "runtime-parent", "Branch title")).resolves.toEqual({
+      session_id: "runtime-branch", stored_session_id: "stored-branch", title: "Branch title"
+    });
+    expect(calls).toEqual([{
+      method: mobileGatewayMethods.SESSION_BRANCH_WHOLE,
+      params: { session_id: "runtime-parent", name: "Branch title" }
+    }]);
+  });
+
+  it("falls back to session.branch only for JSON-RPC method-not-found", async () => {
+    const calls: MobileGatewayMethod[] = [];
+    const gateway: GatewayRpcSender = {
+      async sendRpc<T>(method: MobileGatewayMethod) {
+        calls.push(method);
+        if (method === mobileGatewayMethods.SESSION_BRANCH_WHOLE) throw { code: -32601 };
+        return { session_id: "runtime-legacy" } as T;
+      }
+    };
+    await expect(createSessionBranch(gateway, "runtime-parent")).resolves.toEqual({
+      session_id: "runtime-legacy", stored_session_id: "runtime-legacy"
+    });
+    expect(calls).toEqual([mobileGatewayMethods.SESSION_BRANCH_WHOLE, mobileGatewayMethods.SESSION_BRANCH]);
+  });
+
+  it("does not hide unrelated errors or accept a response without a runtime ID", async () => {
+    const failing: GatewayRpcSender = { async sendRpc<T>() { throw { code: 4001 }; } };
+    await expect(createSessionBranch(failing, "runtime-parent")).rejects.toMatchObject({ code: 4001 });
+    const invalid: GatewayRpcSender = { async sendRpc<T>() { return {} as T; } };
+    await expect(createSessionBranch(invalid, "runtime-parent")).rejects.toThrow("runtime session ID");
+  });
+});

@@ -35,10 +35,12 @@ describe("Android-compatible slash command routing", () => {
   it("routes undo to its dedicated command.dispatch handler", () => {
     expect(classifySlashCommand("/undo 2")).toEqual({ kind: "undo", count: "2" });
     expect(classifySlashCommand("/UNDO")).toEqual({ kind: "undo", count: "" });
+    expect(classifySlashCommand("/fork release branch")).toEqual({ kind: "fork", name: "release branch" });
+    expect(classifySlashCommand("/BRANCH")).toEqual({ kind: "fork", name: "" });
   });
 
   it("does not misroute other Android commands that require dedicated RPC or REST handlers", () => {
-    for (const command of ["/fork", "/branch", "/model", "/reasoning high", "/update", "/btw context", "/compress", "/compact"]) {
+    for (const command of ["/model", "/reasoning high", "/update", "/btw context", "/compress", "/compact"]) {
       expect(classifySlashCommand(command)).toMatchObject({ kind: "unsupported-special" });
     }
   });

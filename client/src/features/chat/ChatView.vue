@@ -12,7 +12,7 @@ import type { HermesGatewaySocket } from "../../services/gateway/gatewaySocket";
 import type { ParsedGatewayEvent } from "../../services/gateway/eventParser";
 import { StreamSegmentGate } from "../../services/gateway/streamSegmentGate";
 import type { HermesSessionService, StagedChatAttachment } from "../../services/sessions/sessionService";
-import { createSubmissionId, dispatchSlashCommand, interruptSession, submitPrompt, type PromptImageRef } from "./chatService";
+import { createSessionBranch, createSubmissionId, dispatchSlashCommand, interruptSession, submitPrompt, type PromptImageRef } from "./chatService";
 import { StreamingBuffer } from "./streamingBuffer";
 import { applyToolOutputRisk } from "./toolRisk";
 import { classifySlashCommand } from "./slashCommands";
@@ -563,6 +563,39 @@ async function refreshTranscript(clearLive = false): Promise<void> {
   }
 }
 
+
+async function forkCurrentSession(name: string): Promise<void> {
+  const parentRuntimeId = runtimeSessionId.value;
+  if (!parentRuntimeId) throw new Error("Create or resume a conversation before forking it.");
+  if (props.gateway.status !== "ready") throw new Error("Wait until the gateway reports ready before forking.");
+  resuming.value = true;
+  error.value = "";
+  notice.value = "";
+  transcriptRequestGeneration += 1;
+  transcriptLoading.value = false;
+  try {
+    const result = await createSessionBranch(props.gateway, parentRuntimeId, name);
+    const storedId = result.stored_session_id || result.session_id;
+    runtimeSessionId.value = result.session_id;
+    selectedSessionId.value = storedId;
+    serverRunning.value = false;
+    stopRequested.value = false;
+    transcript.value = [];
+    clearLiveTurn();
+    refreshPendingSends();
+    const title = result.title || name.trim() || "Forked session";
+    sessions.value = [{ id: storedId, title, source: DESKTOP_SESSION_SOURCE }, ...sessions.value.filter(session => session.id !== storedId)];
+    notice.value = `Fork created: ${title}`;
+    await loadSessions();
+    if (!sessions.value.some(session => session.id === storedId)) {
+      sessions.value = [{ id: storedId, title, source: DESKTOP_SESSION_SOURCE }, ...sessions.value];
+    }
+    await refreshTranscript();
+  } finally {
+    resuming.value = false;
+  }
+}
+
 async function createNewSession(): Promise<void> {
   if (!await initializeOutbox()) return;
   if (props.gateway.status !== "ready") {
@@ -1035,6 +1068,11 @@ async function handleComposerSubmit(mode: BusySendMode): Promise<void> {
         }
         draft.value = route.text;
         await submitDraft("QUEUE", true);
+        return;
+
+      case "fork":
+        draft.value = "";
+        await forkCurrentSession(route.name);
         return;
 
       case "undo": {
