@@ -406,3 +406,12 @@ The following 33 directories are present under `ui/`. Counts are source-file cou
 | `data/ws/ConnectorParser.kt`, `data/model/ConnectorModels.kt` | Strict connector slug parsing, status precedence, account/catalog/tool/policy DTOs and sanitized errors | `client/src/features/integrations/accountConnectorsModel.ts`, `shared/src/types/accountConnectors.ts` | PARTIAL; list parsing, policy, status and URL validation ported; complete legacy envelope and all typed error variants remain |
 | `data/ws/ConnectionOperationParser.kt`, `ConnectionOperationModels.kt` | Backend-owned operation snapshots, target/action/state, secret-safe required environment fields and account owner | `client/src/features/integrations/accountConnectorsModel.ts`, `shared/src/types/accountConnectors.ts` | PARTIAL; operation parse and secret default suppression ported; event reducer sequence/settlement rules remain |
 | `ui/connectors/AccountConnectorsScreen.kt`, `AccountConnectorsViewModel.kt`, `ui/chat/ChatConnectionOperationDelegate.kt` | Account connector management, tool policy UI, browser OAuth handoff, response/continue/wake lifecycle | `client/src/features/integrations/AccountConnectorsView.vue` | PARTIAL; list/connect/approval/skip/continue/manual wake, tools, policy and account disconnect ported; full browser lifecycle and authoritative event reconciliation remain |
+
+
+## Credential Vault source review and web port
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `ui/settings/SettingsVaultViewModel.kt`, `ui/settings/components/VaultSection.kt` | Load sources/items, enable/disable source, unlock/lock individual manager, lock all, password dialog and item metadata rows | `client/src/features/vault/VaultView.vue` | PARTIAL; source management and metadata list ported; credential reveal/edit/copy/OTP flows and biometric/app-lock integration remain |
+| `data/ws/VaultRepository.kt`, `data/ws/contract/BillingVault.kt`, `WsMethods.kt` | `vault.sources/list/source.set/unlock/lock` Gateway RPC contracts | `client/src/services/vault/vaultService.ts` | IMPLEMENTED for listed methods; service contract tests verify RPC names and exact request params |
+| `data/model/VaultModels.kt` | Vault source and safe item metadata DTOs | `shared/src/types/vault.ts` | IMPLEMENTED for all fields consumed by the web view; secret values are not requested or rendered |

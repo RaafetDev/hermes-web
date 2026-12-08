@@ -38,3 +38,5 @@ export * from "./kanban.js";
 export * from "./messaging.js";
 
 export * from "./accountConnectors.js";
+
+export * from "./vault.js";
