@@ -757,14 +757,16 @@ function sealCurrentSegment(fallbackText = ""): void {
   thinkingBuffer.clear();
 }
 
-function clearLiveTurn(): void {
+function clearLiveTurn(preserveTerminalRows = false): void {
   tokenBuffer.clear();
   reasoningBuffer.clear();
   thinkingBuffer.clear();
   streamingText.value = "";
   reasoningText.value = "";
   thinkingText.value = "";
-  liveRows.value = [];
+  liveRows.value = preserveTerminalRows
+    ? liveRows.value.filter(row => row.role === "system" || row.status === "Interrupted partial")
+    : [];
   streamGate.reset();
 }
 
@@ -804,9 +806,8 @@ async function refreshTranscript(clearLive = false): Promise<void> {
       if (requestGeneration !== transcriptRequestGeneration || selectedSessionId.value !== sessionId) return;
       // The REST transcript is authoritative after a terminal gateway event.
       if (clearLive) {
-        // System notices and plugin cards are reducer-owned state, not disposable stream fragments.
-        liveRows.value = liveRows.value.filter(row => row.role === "system" || row.status === "Interrupted partial");
-        clearLiveTurn();
+        // Keep reducer-owned system rows and an interrupted partial while discarding completed stream fragments.
+        clearLiveTurn(true);
       }
     }
   } catch (cause) {
