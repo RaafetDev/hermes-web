@@ -23,6 +23,7 @@ import { createBrowserPendingAttachmentStore } from "./pendingAttachmentStore";
 import { canOptimizeImage, prepareImageUpload } from "./imageUploadPreparation";
 import { StreamingBuffer } from "./streamingBuffer";
 import { applyToolOutputRisk } from "./toolRisk";
+import { CONTINUING_NOTICE, isGatewayInterruptSentinel, isTitleGenerationFailure, replyFailureFromPayload, REPETITION_LOOP_INTERRUPTED } from "./chatTerminalEvents";
 import { createInitialChatAuxiliaryState, reduceChatAuxiliaryEvent } from "./chatEventReducer";
 import { classifySlashCommand, parseReasoningSlashArgs } from "./slashCommands";
 import {
@@ -125,6 +126,9 @@ let btwRequestGeneration = 0;
 let modelPickerRequestGeneration = 0;
 const error = ref("");
 const notice = ref("");
+const replyFailure = ref<{ id: string; details: string } | null>(null);
+const gatewayCompressing = ref(false);
+const gatewayCompressionStatus = ref("");
 const streamingText = ref("");
 const reasoningText = ref("");
 const thinkingText = ref("");
@@ -147,6 +151,7 @@ const tokenBuffer = new StreamingBuffer(33, (content) => { streamingText.value =
 const thinkingBuffer = new StreamingBuffer(33, (content) => { thinkingText.value = content; });
 const reasoningBuffer = new StreamingBuffer(33, (content) => { reasoningText.value = content; });
 let liveRowCounter = 0;
+const currentTurnNoticeTexts = new Set<string>();
 let transcriptRequestGeneration = 0;
 let sendStore: ChatSendStore = createBrowserChatSendStore();
 const attachmentStore = createBrowserPendingAttachmentStore();
@@ -157,6 +162,10 @@ let previousGatewayEventHandler: ((event: ParsedGatewayEvent) => void) | undefin
 watch(() => runtimeSessionId.value, () => {
   auxiliary.value = createInitialChatAuxiliaryState();
   messageReactions.value = {};
+  replyFailure.value = null;
+  gatewayCompressing.value = false;
+  gatewayCompressionStatus.value = "";
+  currentTurnNoticeTexts.clear();
 });
 
 const gatewayEventListener = (event: ParsedGatewayEvent) => {
@@ -175,7 +184,11 @@ function findLastToolRowIndex(matches: (row: typeof liveRows.value[number]) => b
 const selectedSession = computed(() =>
   sessions.value.find((session) => session.id === selectedSessionId.value) ?? null
 );
-const renderedTranscript = computed(() => transcript.value.map((source, index) => {
+const renderedTranscript = computed(() => transcript.value.map((original, index) => {
+  const originalText = sessionMessageVisibleText(original);
+  const source = original.role === "assistant" && isGatewayInterruptSentinel(originalText)
+    ? { ...original, role: "system" }
+    : original;
   const hydrated = hydrateChatMessageAttachments(
     source.role,
     sessionMessageVisibleText(source),
@@ -188,14 +201,17 @@ const renderedTranscript = computed(() => transcript.value.map((source, index) =
     ...hydrated
   };
 }));
-const renderedLiveRows = computed(() => liveRows.value.map(source => ({
-  source,
-  ...hydrateChatMessageAttachments(
-    source.role,
-    source.content,
-    (path, mimeType) => props.service.buildChatAttachmentUrl(path, mimeType)
-  )
-})));
+const renderedLiveRows = computed(() => liveRows.value
+  .filter(source => !(source.role === "system" && isGatewayInterruptSentinel(source.content) &&
+    transcript.value.some(message => isGatewayInterruptSentinel(sessionMessageVisibleText(message)))))
+  .map(source => ({
+    source,
+    ...hydrateChatMessageAttachments(
+      source.role,
+      source.content,
+      (path, mimeType) => props.service.buildChatAttachmentUrl(path, mimeType)
+    )
+  })));
 const selectedModelProvider = computed(() => modelPickerProviders.value.find(provider => provider.slug === modelPickerProvider.value) ?? null);
 const filteredModelChoices = computed(() => (selectedModelProvider.value?.models ?? []).filter(model =>
   !modelPickerQuery.value.trim() || model.toLowerCase().includes(modelPickerQuery.value.trim().toLowerCase())
@@ -783,7 +799,8 @@ async function refreshTranscript(clearLive = false): Promise<void> {
       if (requestGeneration !== transcriptRequestGeneration || selectedSessionId.value !== sessionId) return;
       // The REST transcript is authoritative after a terminal gateway event.
       if (clearLive) {
-        liveRows.value = [];
+        // System notices and plugin cards are reducer-owned state, not disposable stream fragments.
+        liveRows.value = liveRows.value.filter(row => row.role === "system");
         clearLiveTurn();
       }
     }
@@ -2191,11 +2208,20 @@ async function dismissVaultCode(): Promise<void> {
   await respondToVaultPrompt(prompt, mobileGatewayMethods.VAULT_CODE_RESPOND, "code", "", "");
 }
 
+function appendGatewayNotice(text: string | null | undefined): void {
+  const normalized = text?.trim();
+  if (!normalized || currentTurnNoticeTexts.has(normalized)) return;
+  currentTurnNoticeTexts.add(normalized);
+  liveRows.value.push({ id: nextLiveId(), role: "system", content: normalized, status: "Gateway notice" });
+}
+
 function handleGatewayEvent(event: ParsedGatewayEvent): void {
   const isGlobalEvent = event.type === "background.complete";
-  if (!runtimeSessionId.value || (!isGlobalEvent && event.sessionId !== runtimeSessionId.value)) return;
+  if (!isGlobalEvent && (!runtimeSessionId.value || event.sessionId !== runtimeSessionId.value)) return;
 
-  auxiliary.value = reduceChatAuxiliaryEvent(auxiliary.value, event, runtimeSessionId.value);
+  if (runtimeSessionId.value) {
+    auxiliary.value = reduceChatAuxiliaryEvent(auxiliary.value, event, runtimeSessionId.value);
+  }
 
   switch (event.type) {
     case "review.summary": {
@@ -2206,6 +2232,24 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
     case "background.complete":
       notice.value = event.label?.trim() ? "Background job finished: " + event.label.trim() : "Background job finished";
       break;
+    case "status.update": {
+      const kind = typeof event.payload?.kind === "string" ? event.payload.kind : "";
+      const text = typeof event.payload?.text === "string" ? event.payload.text.trim() : "";
+      if (kind === "compressing" || kind === "compacting") {
+        gatewayCompressing.value = true;
+        gatewayCompressionStatus.value = text || "⏳ Compressing context...";
+      } else if (kind === "compacted") {
+        gatewayCompressing.value = false;
+        gatewayCompressionStatus.value = "";
+        appendGatewayNotice(text);
+      } else if (kind === "ready") {
+        gatewayCompressing.value = false;
+        gatewayCompressionStatus.value = "";
+      } else if (kind === "goal" || kind === "loop" || kind === "warn" || kind === "fallback") {
+        if (!isTitleGenerationFailure(text)) appendGatewayNotice(text);
+      }
+      break;
+    }
     case "message.reaction":
       if (event.rowId !== null && event.rowId !== undefined) {
         messageReactions.value = { ...messageReactions.value, [event.rowId]: event.reactions ?? [] };
@@ -2282,6 +2326,8 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
     case "message.start": {
       const admission = streamGate.evaluate(event);
       if (admission.kind !== "accept") return;
+      currentTurnNoticeTexts.clear();
+      replyFailure.value = null;
       // Upstream seals a non-empty orphan segment before a new turn starts.
       if (streamingText.value || reasoningText.value) sealCurrentSegment();
       tokenBuffer.clear();
@@ -2407,10 +2453,62 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       reasoningBuffer.flushPending();
       thinkingBuffer.flushPending();
       const fullText = event.text ?? "";
+      const failure = replyFailureFromPayload(event.payload, fullText, event.completionId);
       const sealedPrefix = liveRows.value
         .filter((row) => row.role === "assistant")
         .map((row) => row.content)
         .join("");
+
+      if (failure) {
+        const partialText = event.payload?.partial === true ? fullText : streamingText.value;
+        const visiblePartial = sealedPrefix && partialText.startsWith(sealedPrefix)
+          ? partialText.slice(sealedPrefix.length)
+          : partialText;
+        if (visiblePartial.trim()) addAssistantSegment(visiblePartial, event.reasoning ?? reasoningText.value);
+        replyFailure.value = failure;
+        if (event.turnId) streamGate.markTurnCompleted(runtimeSessionId.value, event.turnId);
+        streamingText.value = "";
+        reasoningText.value = "";
+        thinkingText.value = "";
+        tokenBuffer.clear();
+        reasoningBuffer.clear();
+        thinkingBuffer.clear();
+        serverRunning.value = false;
+        stopRequested.value = false;
+        notice.value = "The response failed. Sensitive diagnostic values have been redacted.";
+        void refreshTranscript(false);
+        void loadSessions();
+        void drainPendingQueue();
+        break;
+      }
+
+      if (isGatewayInterruptSentinel(fullText)) {
+        const repetitionLoop = fullText.trim() === REPETITION_LOOP_INTERRUPTED;
+        if (!repetitionLoop && streamingText.value.trim()) {
+          const visiblePartial = sealedPrefix && streamingText.value.startsWith(sealedPrefix)
+            ? streamingText.value.slice(sealedPrefix.length)
+            : streamingText.value;
+          if (visiblePartial.trim()) addAssistantSegment(visiblePartial, event.reasoning ?? reasoningText.value);
+        }
+        appendGatewayNotice(event.paused ? CONTINUING_NOTICE : fullText);
+        if (event.turnId) streamGate.markTurnCompleted(runtimeSessionId.value, event.turnId);
+        streamingText.value = "";
+        reasoningText.value = "";
+        thinkingText.value = "";
+        tokenBuffer.clear();
+        reasoningBuffer.clear();
+        thinkingBuffer.clear();
+        serverRunning.value = false;
+        stopRequested.value = false;
+        notice.value = event.paused
+          ? "The gateway paused this turn; continuation is pending."
+          : "The assistant turn was interrupted.";
+        void refreshTranscript(false);
+        void loadSessions();
+        void drainPendingQueue();
+        break;
+      }
+
       const finalText = sealedPrefix && fullText.startsWith(sealedPrefix)
         ? fullText.slice(sealedPrefix.length)
         : fullText;
@@ -2424,6 +2522,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       thinkingBuffer.clear();
       serverRunning.value = false;
       stopRequested.value = false;
+      replyFailure.value = null;
       notice.value = "Response completed. Refreshing the server transcript…";
       void refreshTranscript(true);
       void drainPendingQueue();
@@ -2620,6 +2719,11 @@ onUnmounted(() => {
 
     <p v-if="error" class="chat-error" role="alert">{{ error }}</p>
     <p v-if="notice" class="chat-notice" aria-live="polite">{{ notice }}</p>
+    <section v-if="replyFailure" class="chat-reply-failure" role="alert" aria-label="Assistant response failed">
+      <header><strong>Response failed</strong><button class="control" type="button" @click="replyFailure = null">Dismiss</button></header>
+      <pre>{{ replyFailure.details }}</pre>
+    </section>
+    <p v-if="gatewayCompressing" class="chat-compression-status" role="status" aria-live="polite">{{ gatewayCompressionStatus }}</p>
     <p v-if="hasUncertainReceipt" class="chat-error" role="status">
       A previous prompt has uncertain delivery. Refresh the transcript to reconcile its exact receipt before sending another prompt in this session.
     </p>
