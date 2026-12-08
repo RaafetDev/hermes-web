@@ -6,7 +6,7 @@ describe("HermesBotRosterService", () => {
   it("writes bot title, description and avatar using profiles.configure", async () => {
     const calls: Array<{ method: MobileGatewayMethod; params?: Record<string, unknown> }> = [];
     const gateway: BotRosterGateway = {
-      async sendRpc<T>(method, params = {}) {
+      async sendRpc<T>(method: MobileGatewayMethod, params: Record<string, unknown> = {}) {
         calls.push({ method, params });
         return {} as T;
       }
@@ -34,7 +34,7 @@ describe("HermesBotRosterService", () => {
   it("omits empty optional metadata and rejects missing names", async () => {
     const calls: Array<{ method: MobileGatewayMethod; params?: Record<string, unknown> }> = [];
     const gateway: BotRosterGateway = {
-      async sendRpc<T>(method, params = {}) {
+      async sendRpc<T>(method: MobileGatewayMethod, params: Record<string, unknown> = {}) {
         calls.push({ method, params });
         return {} as T;
       }
