@@ -29,7 +29,6 @@ describe("source-derived transcript attachment hydration", () => {
     expect(hideUserImageRefs(content)).toBe([
       "Please inspect these.",
       "A prose mention @image:/not-an-attachment.png stays prose.",
-      "@image:relative/image.png"
     ].join("\n"));
   });
 
@@ -43,7 +42,7 @@ describe("source-derived transcript attachment hydration", () => {
     expect(hideUserImageRefs(content)).toBe("Caption");
     const malformed = "Caption\n\n[Image attached at: /opt/data/a.jpg]\n[screenshot]\n[screenshot]";
     expect(parsePersistedImageSuffix(malformed)).toBeNull();
-    expect(hideUserImageRefs(malformed)).toBe(malformed.trim());
+    expect(hideUserImageRefs(malformed)).toBe("Caption\n\n[Image attached at: /opt/data/a.jpg]");
   });
 
   it("removes producer-owned context wrappers and injected reference lines from user display text", () => {
@@ -53,7 +52,7 @@ describe("source-derived transcript attachment hydration", () => {
       "@file:/workspace/context.txt",
       "@image:/workspace/photo.png",
       "[screenshot]"
-    ].join("\\n");
+    ].join("\n");
     const hydrated = hydrateChatMessageAttachments("user", content, () => null);
     expect(hydrated.text).toBe("Original caption");
     expect(hydrated.attachments).toEqual([]);
