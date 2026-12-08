@@ -2128,13 +2128,12 @@ function handleServerRequest(request: GatewayServerRequest): boolean {
   const sessionId = typeof request.params.session_id === "string"
     ? request.params.session_id
     : runtimeSessionId.value;
-  if (!sessionId || !runtimeSessionId.value || sessionId !== runtimeSessionId.value) {
-    rejectServerRequest(request.id, 4404, "This request does not belong to the active chat session.");
-    return true;
-  }
-
   const payload = { ...request.params, server_request_id: request.id };
   if (request.method === "approval" || request.method === "approval.request") {
+    if (!sessionId || !runtimeSessionId.value || sessionId !== runtimeSessionId.value) {
+      rejectServerRequest(request.id, 4404, "This request does not belong to the active chat session.");
+      return true;
+    }
     const event = parseGatewayEvent({
       type: "approval.request", session_id: sessionId, server_request_id: request.id, payload
     });
@@ -2155,6 +2154,10 @@ function handleServerRequest(request: GatewayServerRequest): boolean {
   };
   const eventType = serverRequestEventType[request.method];
   if (eventType) {
+    if (!sessionId || !runtimeSessionId.value || sessionId !== runtimeSessionId.value) {
+      rejectServerRequest(request.id, 4404, "This request does not belong to the active chat session.");
+      return true;
+    }
     const event = parseGatewayEvent({
       type: eventType, session_id: sessionId, server_request_id: request.id, payload
     });
