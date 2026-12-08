@@ -100,9 +100,18 @@ function mergeUsage(previous: ChatUsageSnapshot, payload: Record<string, unknown
     active_subagents: "number", dev_credits_spent_micros: "number", cost_usd: "number",
     cost_status: "string", cost_source: "string", credits_lines: "string[]"
   };
+  const aliases: Record<string, string> = {
+    provider: "billing_provider",
+    input_tokens: "input", output_tokens: "output", reasoning_tokens: "reasoning",
+    prompt_tokens: "prompt", completion_tokens: "completion", total_tokens: "total",
+    api_calls: "calls", cache_read_tokens: "cache_read", cache_write_tokens: "cache_write",
+    compressions: "compression_count", context_used: "context_tokens", context_max: "context_length",
+    cache_hit_percent: "cache_hit_pct", avg_latency_seconds: "avg_latency_s", avg_tps: "tokens_per_s",
+    cost_usd: "estimated_cost_usd"
+  };
   const next = { ...previous };
   for (const [key, kind] of Object.entries(fields)) {
-    const value = source[key];
+    const value = source[key] ?? (aliases[key] ? source[aliases[key]!] : undefined);
     if (kind === "number" && finiteNumber(value) !== null) next[key] = value as number;
     else if (kind === "string" && typeof value === "string") next[key] = value;
     else if (kind === "boolean" && typeof value === "boolean") next[key] = value;
@@ -125,6 +134,14 @@ export function reduceChatAuxiliaryEvent(
   now = Date.now()
 ): ChatAuxiliaryState {
   if (event.sessionId && event.sessionId !== currentSessionId) return state;
+
+  if (event.type === "message.start") {
+    const terminalStatuses = new Set(["completed", "done", "failed", "interrupted", "cancelled", "stopped", "canceled"]);
+    if (state.subagents.every((item) => item.type === "subagent.complete" || terminalStatuses.has(item.status))) {
+      return { ...state, subagents: [] };
+    }
+    return state;
+  }
 
   if (event.type === "todo.updated") {
     return {
