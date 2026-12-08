@@ -2607,18 +2607,18 @@ onUnmounted(() => {
           :class="row.source.role === 'tool' ? 'chat-message-tool' : 'chat-message-assistant'"
         >
           <header>
-            <strong>{{ row.role === "tool" ? row.toolName : "Assistant" }}</strong>
-            <span v-if="row.status" class="muted">{{ row.status }}</span>
+            <strong>{{ row.source.role === "tool" ? row.source.toolName : "Assistant" }}</strong>
+            <span v-if="row.source.status" class="muted">{{ row.source.status }}</span>
             <span v-else class="muted">Live segment</span>
           </header>
           <span
-            v-if="row.role === 'tool' && (row.risk === 'medium' || row.risk === 'high' || row.redacted)"
+            v-if="row.source.role === 'tool' && (row.source.risk === 'medium' || row.source.risk === 'high' || row.source.redacted)"
             class="chat-tool-risk"
-            :class="'chat-tool-risk-' + (row.risk === 'high' ? 'high' : row.risk === 'medium' ? 'medium' : 'redacted')"
+            :class="'chat-tool-risk-' + (row.source.risk === 'high' ? 'high' : row.source.risk === 'medium' ? 'medium' : 'redacted')"
             role="status"
           >
-            {{ row.risk === 'high' ? 'Risky output' : row.risk === 'medium' ? 'Caution' : 'Redacted' }}
-            <template v-if="row.redacted && (row.risk === 'high' || row.risk === 'medium')"> · Redacted</template>
+            {{ row.source.risk === 'high' ? 'Risky output' : row.source.risk === 'medium' ? 'Caution' : 'Redacted' }}
+            <template v-if="row.source.redacted && (row.source.risk === 'high' || row.source.risk === 'medium')"> · Redacted</template>
           </span>
           <pre v-if="row.source.role === 'tool'">{{ row.text }}</pre>
           <template v-else v-for="segment in row.segments" :key="segment.key">
