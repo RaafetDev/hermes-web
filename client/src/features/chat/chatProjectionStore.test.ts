@@ -32,6 +32,15 @@ describe("ChatLocalProjectionStore", () => {
     expect(rows[0]).toMatchObject({ id: base.id, content: "Updated text", createdAt: 11 });
   });
 
+  it("serializes concurrent writes so independent event rows are not lost", async () => {
+    const store = new ChatLocalProjectionStore(new MemoryChatProjectionPersistence(), false);
+    await Promise.all(Array.from({ length: 12 }, (_, index) => store.upsert({
+      id: "notice-" + index, sessionId: "runtime-1", kind: "gateway_notice",
+      content: "notice " + index, status: "Gateway notice", createdAt: index
+    })));
+    expect(await store.load("runtime-1")).toHaveLength(12);
+  });
+
   it("validates plugin metadata and limits stored directive attributes", async () => {
     const store = new ChatLocalProjectionStore(new MemoryChatProjectionPersistence(), false);
     await store.upsert({
