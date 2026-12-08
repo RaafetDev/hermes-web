@@ -215,7 +215,7 @@ const renderedLiveRows = computed(() => liveRows.value
       const roleMatches = isSentinel
         ? (message.role === "system" || message.role === "assistant") && isGatewayInterruptSentinel(messageText)
         : message.role === "assistant" && messageText === source.content;
-      if (!roleMatches || messageText !== source.content && isPartial) return false;
+      if (!roleMatches || messageText.trim() !== source.content.trim()) return false;
       const messageTime = sessionMessageTimestampMs(message);
       if (messageTime === null || Math.abs(messageTime - source.createdAt!) > 120_000) return false;
       const laterUserExists = transcript.value.some(candidate => {
