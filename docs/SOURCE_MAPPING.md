@@ -8,7 +8,7 @@
 | `data/remote/ApiClient.kt` | HTTP client construction | `client/src/services/http/**` and optional Node adapter | Browser constraints decide final split |
 | `data/remote/ServerEndpoint.kt` | URL parsing and endpoint derivation | `client/src/services/network/serverEndpoint.ts` | Implemented and unit-tested; shared extraction can follow |
 | `data/remote/ServerTrust.kt`, certificate classes | TLS trust and client certificates | Node security bridge or documented browser limitation | Never silently downgrade TLS |
-| `data/ws/**` | Gateway transport, RPC, events and typed contracts | `client/src/services/gateway/**`, `shared/src/gateway/**`, `shared/src/schemas/**` | Keep REST and RPC distinct; sequenced replay/hold/drain and transcript-resync routing are implemented; complete chat event reducer and automatic reconnect remain pending |
+| `data/ws/**` | Gateway transport, RPC, events and typed contracts | `client/src/services/gateway/**`, `shared/src/gateway/**`, `shared/src/schemas/**`, `client/src/features/chat/chatEventReducer.ts` | Keep REST and RPC distinct; sequenced replay/hold/drain and transcript-resync routing are implemented. The pinned `ChatWsEventReducer.kt` auxiliary subset for todos, subagents, usage snapshots, review summaries, background completion, reactions and plugin cards is parsed, reduced and displayed with unit coverage; full reducer parity and automatic reconnect remain pending |
 | `data/local/**` | Local persistence/cache/drafts | Browser storage adapters | Review SQLCipher and encryption assumptions |
 | `data/tunnel/**` | SSH tunnel support | Optional Node tunnel service | Requires explicit secure design |
 | `theme/**` | Theme tokens and presets | `client/src/themes/**` | Exact values extracted from source |
