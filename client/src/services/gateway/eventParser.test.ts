@@ -33,6 +33,17 @@ describe("upstream gateway event parser", () => {
     })).toMatchObject({ sessionId: "session-from-payload", token: "token", stamp: null });
   });
 
+  it("reads the replay epoch advertised by gateway.ready", () => {
+    expect(parseGatewayEvent({
+      type: "gateway.ready",
+      payload: { replay_epoch: "gateway-epoch-2" }
+    })).toMatchObject({ type: "gateway.ready", epoch: "gateway-epoch-2" });
+    expect(parseGatewayEvent({
+      type: "gateway.ready",
+      payload: { replay_epoch: "", epoch: "legacy-epoch" }
+    })).toMatchObject({ epoch: "legacy-epoch" });
+  });
+
   it("parses message.interim as a segment seal without an offset", () => {
     expect(parseGatewayEvent({
       type: "message.interim",
