@@ -289,8 +289,8 @@ export class HermesGatewaySocket {
         sessionAuthority: readyEvent?.payload?.session_authority === true
       };
       this.setStatus("ready");
-      // Do not advertise server-request handling until the corresponding approval,
-      // secret, sudo and connection-request workflows have been ported.
+      // Keep the full server-request capability unadvertised until clarification and
+      // connection-request workflows are ported; supported requests are still routed above.
       void this.sendRpc<unknown>(mobileGatewayMethods.CLIENT_CAPABILITIES, {
         client: { name: "hermes-web", version: "0.1.0", kind: "webapp" }
       }).then((result) => {
