@@ -36,6 +36,7 @@ export interface ProjectFolderParams { id:string; path:string; }
 
 ## Chat slash commands
 
-- `/undo` is routed to the dedicated `command.dispatch` RPC with `name=undo`, the original argument tail, and the active runtime session ID. It is not sent through `slash.exec` or submitted as prompt text.
+- `/undo` is routed to the dedicated `command.dispatch` RPC with `name=undo`, the argument tail, and the active runtime session ID. It is not sent through `slash.exec` or submitted as prompt text.
 - Multi-turn undo asks for explicit browser confirmation before the server mutation. After the response, the client refreshes the authoritative transcript and session list.
-- Dedicated `/fork`, `/model`, `/reasoning`, `/update`, `/btw`, and `/compress` handlers remain unported and are still blocked from generic slash dispatch.
+- `/fork` and `/branch` use `session.branch_whole`; only JSON-RPC `-32601` triggers the legacy `session.branch` fallback. The client keeps `session_id` (runtime) separate from `stored_session_id` (REST transcript key) and switches to the new branch.
+- Dedicated `/model`, `/reasoning`, `/update`, `/btw`, and `/compress` handlers remain unported and are still blocked from generic slash dispatch.

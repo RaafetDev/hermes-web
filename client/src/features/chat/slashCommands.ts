@@ -7,6 +7,7 @@ export type SlashCommand =
   | { kind: "queue"; text: string }
   | { kind: "queue-management"; verb: string }
   | { kind: "undo"; count: string }
+  | { kind: "fork"; name: string }
   | { kind: "unsupported-special"; name: string }
   | { kind: "dispatch"; command: string; name: string; argument: string };
 
@@ -50,6 +51,7 @@ export function classifySlashCommand(input: string): SlashCommand {
       return { kind: "undo", count: argument };
     case "/fork":
     case "/branch":
+      return { kind: "fork", name: argument };
     case "/model":
     case "/reasoning":
     case "/update":

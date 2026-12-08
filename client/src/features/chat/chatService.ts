@@ -118,3 +118,39 @@ export function dispatchSlashCommand(
     session_id: sessionId
   });
 }
+
+export interface SessionBranchResult {
+  session_id: string;
+  stored_session_id?: string;
+  title?: string;
+}
+
+/** Fork the current runtime session, falling back only for gateways without branch_whole. */
+export async function createSessionBranch(
+  gateway: GatewayRpcSender,
+  runtimeSessionId: string,
+  name?: string
+): Promise<SessionBranchResult> {
+  if (!runtimeSessionId.trim()) throw new TypeError("A runtime session ID is required");
+  const params: Record<string, unknown> = { session_id: runtimeSessionId };
+  if (name?.trim()) params.name = name.trim();
+
+  let result: Record<string, unknown>;
+  try {
+    result = await gateway.sendRpc<Record<string, unknown>>(mobileGatewayMethods.SESSION_BRANCH_WHOLE, params);
+  } catch (cause) {
+    const code = typeof cause === "object" && cause !== null && "code" in cause
+      ? (cause as { code?: unknown }).code
+      : null;
+    if (code !== -32601) throw cause;
+    result = await gateway.sendRpc<Record<string, unknown>>(mobileGatewayMethods.SESSION_BRANCH, params);
+  }
+
+  const runtimeId = typeof result.session_id === "string" ? result.session_id.trim() : "";
+  if (!runtimeId) throw new Error("Gateway branch response did not include a runtime session ID.");
+  const storedId = typeof result.stored_session_id === "string" && result.stored_session_id.trim()
+    ? result.stored_session_id.trim()
+    : runtimeId;
+  const title = typeof result.title === "string" && result.title.trim() ? result.title.trim() : undefined;
+  return { session_id: runtimeId, stored_session_id: storedId, ...(title ? { title } : {}) };
+}
