@@ -66,6 +66,7 @@ export class HermesGatewaySocket {
   onStatus?: (status: GatewayConnectionStatus) => void;
   onFrame?: (frame: IncomingGatewayFrame) => void;
   onEvent?: (event: ParsedGatewayEvent) => void;
+  onServerRequest?: (request: Extract<IncomingGatewayFrame, { kind: "server-request" }>) => void;
 
   constructor(socketFactory: WebSocketFactory = (url) => new WebSocket(url)) {
     this.socketFactory = socketFactory;
@@ -242,6 +243,25 @@ export class HermesGatewaySocket {
     }
 
     const frame = classifyGatewayFrame(raw);
+    if (frame.kind === "server-request" && this.onServerRequest) {
+      try {
+        this.onServerRequest(frame);
+      } catch (cause) {
+        try {
+          this.rejectServerRequest(frame.id, {
+            code: -32603,
+            message: cause instanceof Error ? cause.message : "Client server-request handler failed"
+          });
+        } catch {
+          // The socket may have closed while the application handler was running.
+        }
+      }
+    }
+    if (frame.kind === "notification" && frame.method === "server.request.cancelled") {
+      const cancelledEvent = parseGatewayEvent({ type: "server.request.cancelled", payload: frame.params });
+      if (cancelledEvent) this.onEvent?.(cancelledEvent);
+    }
+
     if (frame.kind === "rpc-result" || frame.kind === "rpc-error") {
       const pending = this.pending.get(frame.id);
       if (pending) {
