@@ -2185,14 +2185,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
 
   switch (event.type) {
     case "transcript.resync_required":
-      tokenBuffer.flushPending();
-      reasoningBuffer.flushPending();
-      streamGate.resetSession(event.sessionId ?? runtimeSessionId.value);
-      streamingText.value = "";
-      reasoningText.value = "";
-      thinkingText.value = "";
-      tokenBuffer.clear();
-      reasoningBuffer.clear();
+      // Android handles this event by reloading the stored transcript for the affected session.
       void refreshTranscript(true);
       break;
 
