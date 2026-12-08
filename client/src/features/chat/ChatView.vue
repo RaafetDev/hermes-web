@@ -1667,6 +1667,7 @@ function startDictation(): void {
   try {
     recognition.start();
     dictating.value = true;
+    voiceNotice.value = "Listening… speech recognition is provided by your browser and may use its configured service.";
   } catch (cause) {
     speechRecognition = null;
     dictating.value = false;
