@@ -2576,10 +2576,10 @@ onUnmounted(() => {
           The original file bytes were not retained. Reattach these files manually; automatic retry is disabled.
         </small>
         <small v-else-if="receipt.attachments.length && receipt.state === 'REJECTED'">
-          Original file bytes are saved in this browser profile. Restore them to the composer to review and create a new send.
+          Original file bytes are saved in this browser profile. Restore them to the composer or explicitly send this receipt again.
         </small>
         <small v-else-if="receipt.attachments.length">
-          Original file bytes are saved in IndexedDB. They are retained until the exact transcript row confirms delivery; no automatic retry is allowed.
+          Original file bytes are saved in IndexedDB until the exact transcript row confirms delivery. No automatic retry occurs; manual retries are explicit.
         </small>
         <small v-else-if="receipt.state === 'SENDING'">
           Submission is in progress. A reload will conservatively recover it as UNKNOWN.
