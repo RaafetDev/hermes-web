@@ -2261,9 +2261,9 @@ async function restoreLocalProjections(sessionId: string): Promise<void> {
     if (generation !== projectionLoadGeneration || runtimeSessionId.value !== sessionId) return;
     for (const row of rows) {
       if (liveRows.value.some((live) => live.id === row.id)) continue;
-      liveRows.value.push({
+      const restoredRow = {
         id: row.id,
-        role: "system",
+        role: "system" as const,
         content: row.content,
         status: row.status,
         createdAt: row.createdAt,
@@ -2271,7 +2271,12 @@ async function restoreLocalProjections(sessionId: string): Promise<void> {
           pluginCard: row.pluginCard,
           pluginCardSummary: projectionPluginSummary(row.pluginCard)
         } : {})
-      });
+      };
+      const insertAt = liveRows.value.findIndex((live) =>
+        live.createdAt !== undefined && live.createdAt > row.createdAt
+      );
+      if (insertAt >= 0) liveRows.value.splice(insertAt, 0, restoredRow);
+      else liveRows.value.push(restoredRow);
     }
   } catch {
     if (generation === projectionLoadGeneration && runtimeSessionId.value === sessionId) {
@@ -2709,11 +2714,14 @@ function formatTimestamp(value: unknown): string {
 onMounted(() => {
   previousGatewayEventHandler = props.gateway.onEvent;
   props.gateway.onEvent = gatewayEventListener;
+  if (runtimeSessionId.value) void restoreLocalProjections(runtimeSessionId.value);
   void initializeOutbox();
   void loadSessions();
 });
 
 onUnmounted(() => {
+  projectionLoadGeneration += 1;
+  localProjectionStore.close();
   transcriptRequestGeneration += 1;
   chatDisposed = true;
   updateGeneration += 1;
@@ -2879,6 +2887,9 @@ onUnmounted(() => {
 
     <p v-if="error" class="chat-error" role="alert">{{ error }}</p>
     <p v-if="notice" class="chat-notice" aria-live="polite">{{ notice }}</p>
+    <p v-if="!localProjectionStore.durable" class="chat-local-storage-note" role="status">
+      This browser context cannot retain local chat notices after a reload.
+    </p>
     <section v-if="replyFailure" class="chat-reply-failure" role="alert" aria-label="Assistant response failed">
       <header><strong>Response failed</strong><button class="control" type="button" @click="replyFailure = null">Dismiss</button></header>
       <pre>{{ replyFailure.details }}</pre>
