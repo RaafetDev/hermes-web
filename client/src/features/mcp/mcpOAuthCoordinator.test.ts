@@ -43,8 +43,9 @@ describe("McpOAuthCoordinator", () => {
     const { session } = coordinator.begin(service(), "scope-a");
     expect(coordinator.owns(session, "scope-a")).toBe(true);
     expect(coordinator.owns(session, "scope-b")).toBe(false);
-    await coordinator.cancel();
+    const cleanup = coordinator.cancel();
     session.resolveFlowId(null);
+    await cleanup;
     expect(coordinator.owns(session, "scope-a")).toBe(false);
   });
 
