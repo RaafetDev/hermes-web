@@ -14,6 +14,8 @@ export class HermesMcpService {
   private readonly client: HermesHttpClient;
   private readonly profile: string | null;
   private envMutationTail: Promise<void> = Promise.resolve();
+  private oauthCleanupTail: Promise<boolean> = Promise.resolve(true);
+  private failedOAuthCleanupFlowId: string | null = null;
 
   constructor(options: HermesMcpServiceOptions) {
     this.client = new HermesHttpClient(options);
@@ -75,14 +77,47 @@ export class HermesMcpService {
     return operation;
   }
 
+  private requestOAuthCancellation(flowId: string): Promise<McpOAuthCancelResponse> {
+    return this.client.request("api/mcp/oauth/flows/" + encodeURIComponent(flowId), { method: "DELETE" });
+  }
+
   startOAuth(name: string): Promise<McpOAuthFlowResponse> {
-    return this.client.request("api/mcp/servers/" + encodeURIComponent(name) + "/auth", { method: "POST" });
+    return this.oauthCleanupTail.then(async previousCleanupSucceeded => {
+      if (!previousCleanupSucceeded && this.failedOAuthCleanupFlowId) {
+        const previousFlowId = this.failedOAuthCleanupFlowId;
+        const cleanup = await this.requestOAuthCancellation(previousFlowId);
+        if (!cleanup.ok) throw new Error("Failed to cancel previous OAuth authorization.");
+        if (this.failedOAuthCleanupFlowId === previousFlowId) this.failedOAuthCleanupFlowId = null;
+      }
+      return this.client.request("api/mcp/servers/" + encodeURIComponent(name) + "/auth", { method: "POST" });
+    });
   }
   getOAuthFlow(flowId: string): Promise<McpOAuthFlowResponse> {
     return this.client.request("api/mcp/oauth/flows/" + encodeURIComponent(flowId));
   }
   cancelOAuthFlow(flowId: string): Promise<McpOAuthCancelResponse> {
-    return this.client.request("api/mcp/oauth/flows/" + encodeURIComponent(flowId), { method: "DELETE" });
+    const operation = this.oauthCleanupTail.then(async previousCleanupSucceeded => {
+      if (!previousCleanupSucceeded && this.failedOAuthCleanupFlowId && this.failedOAuthCleanupFlowId !== flowId) {
+        const previousFlowId = this.failedOAuthCleanupFlowId;
+        const cleanup = await this.requestOAuthCancellation(previousFlowId);
+        if (!cleanup.ok) throw new Error("Failed to cancel previous OAuth authorization.");
+        if (this.failedOAuthCleanupFlowId === previousFlowId) this.failedOAuthCleanupFlowId = null;
+      }
+      try {
+        const result = await this.requestOAuthCancellation(flowId);
+        if (result.ok) {
+          if (this.failedOAuthCleanupFlowId === flowId) this.failedOAuthCleanupFlowId = null;
+        } else {
+          this.failedOAuthCleanupFlowId = flowId;
+        }
+        return result;
+      } catch (cause) {
+        this.failedOAuthCleanupFlowId = flowId;
+        throw cause;
+      }
+    });
+    this.oauthCleanupTail = operation.then(result => result.ok, () => false);
+    return operation;
   }
 
   async getCatalog(): Promise<McpCatalogEntry[]> {
