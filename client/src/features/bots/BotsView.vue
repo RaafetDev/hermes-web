@@ -4,6 +4,7 @@ import type { CreateProfileRequest, ProfileBotMeta, ProfileInfo } from "@hermes-
 import { profileBotMeta, profileEffectiveDescription, profileEffectiveTitle, profileIsHidden, validateProfileName } from "@hermes-web/shared/types";
 import type { HermesProfileService } from "../../services/profiles/profileService";
 import type { HermesBotRosterService } from "../../services/bots/botRosterService";
+import { buildBotGroups } from "./groupRoster";
 
 const props = defineProps<{
   service: HermesProfileService;
@@ -22,6 +23,9 @@ const tab = ref<"bots" | "groups">("bots");
 const showHidden = ref(localStorage.getItem("hermes-show-hidden") === "true");
 const hiddenProfiles = ref<Set<string>>(new Set(readHiddenProfiles()));
 const editorMode = ref<"create" | "edit" | null>(null);
+const groupDialogOpen = ref(false);
+const groupNameValue = ref("");
+const selectedBotNames = ref<Set<string>>(new Set());
 const target = ref<ProfileInfo | null>(null);
 const nameValue = ref("");
 const titleValue = ref("");
@@ -75,18 +79,7 @@ const visibleBots = computed(() => {
       .some(value => value.toLowerCase().includes(query));
   }).sort((a, b) => Number(activeNow(b)) - Number(activeNow(a)) || lastActive(b) - lastActive(a) || a.name.localeCompare(b.name));
 });
-const groups = computed(() => {
-  const map = new Map<string, { name: string; members: ProfileInfo[] }>();
-  for (const profile of profiles.value) {
-    for (const group of groupsFor(profile)) {
-      const key = group.toLowerCase();
-      const existing = map.get(key);
-      if (existing) existing.members.push(profile);
-      else map.set(key, { name: group, members: [profile] });
-    }
-  }
-  return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
-});
+const groups = computed(() => buildBotGroups(profiles.value));
 const visibleGroups = computed(() => {
   const query = search.value.trim().toLowerCase();
   return groups.value.filter(group => !query || group.name.toLowerCase().includes(query) ||
@@ -189,6 +182,45 @@ async function deleteBot(profile: ProfileInfo): Promise<void> {
     error.value = cause instanceof Error ? cause.message : "Bot deletion failed.";
   } finally { busy.value = false; }
 }
+
+function openGroupCreate(): void {
+  groupNameValue.value = "";
+  selectedBotNames.value = new Set();
+  groupDialogOpen.value = true;
+}
+function toggleGroupMember(name: string): void {
+  const next = new Set(selectedBotNames.value);
+  if (next.has(name)) next.delete(name); else next.add(name);
+  selectedBotNames.value = next;
+}
+async function saveGroup(): Promise<void> {
+  if (busy.value) return;
+  busy.value = true;
+  error.value = "";
+  try {
+    const result = await props.gateway.createGroup(profiles.value, groupNameValue.value, [...selectedBotNames.value]);
+    groupDialogOpen.value = false;
+    notice.value = result.warnings.length ? "Group saved with some warnings." : "Group " + groupNameValue.value.trim() + " created.";
+    if (result.warnings.length) error.value = result.warnings.join("; ");
+    await load();
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Group creation failed.";
+  } finally { busy.value = false; }
+}
+async function disbandGroup(group: { name: string }): Promise<void> {
+  if (busy.value || !window.confirm("Disband group \"" + group.name + "\"? This removes its membership metadata and sync snapshot.")) return;
+  busy.value = true;
+  error.value = "";
+  try {
+    const result = await props.gateway.disbandGroup(profiles.value, group.name);
+    notice.value = result.warnings.length ? "Group disbanded with some warnings." : "Group " + group.name + " disbanded.";
+    if (result.warnings.length) error.value = result.warnings.join("; ");
+    await load();
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Group disband failed.";
+  } finally { busy.value = false; }
+}
+
 function selectBot(profile: ProfileInfo): void {
   if (profile.name !== props.activeProfile && !props.switchingProfile) emit("selectProfile", profile.name);
 }
@@ -248,15 +280,35 @@ onMounted(() => void load());
       </article>
       <div v-if="!visibleBots.length" class="panel bots-empty">No bots match this search or visibility filter.</div>
     </div>
-    <div v-else class="group-grid">
-      <article v-for="group in visibleGroups" :key="group.name" class="panel group-card">
-        <div><h2>{{ group.name }}</h2><p class="muted">{{ group.members.length }} member(s)</p></div>
-        <div class="group-members"><span v-for="member in group.members" :key="member.name" class="group-chip">{{ profileEffectiveTitle(member) }}</span></div>
-      </article>
-      <div v-if="!visibleGroups.length" class="panel bots-empty">No bot groups found. Edit a bot's group metadata on Android to populate this list.</div>
+    <div v-else class="groups-content">
+      <div class="group-tools"><button class="primary-button" type="button" @click="openGroupCreate">Create group</button></div>
+      <div class="group-grid">
+        <article v-for="group in visibleGroups" :key="group.name" class="panel group-card">
+          <div class="group-card-heading"><div><h2>{{ group.name }}</h2><p class="muted">{{ group.members.length }} member(s)</p></div><button class="danger" type="button" :disabled="busy" @click="disbandGroup(group)">Disband</button></div>
+          <div class="group-members"><span v-for="member in group.members" :key="member.name" class="group-chip">{{ profileEffectiveTitle(member) }}</span></div>
+          <span class="muted" v-if="group.lastActivity">Last activity: {{ new Date(group.lastActivity).toLocaleString() }}</span>
+        </article>
+        <div v-if="!visibleGroups.length" class="panel bots-empty">No bot groups found. Create a group and select its bot members.</div>
+      </div>
     </div>
-    <p class="muted">Group chat creation/disband, synced group-room snapshots and hosted-room conversation actions are not yet ported in this roster view.</p>
+    <p class="muted">Group metadata and cross-device snapshots are managed here. Legacy group chat messaging and hosted-room mutation controls remain separate pending work.</p>
 
+    <div v-if="groupDialogOpen" class="bots-scrim" role="presentation" @click.self="groupDialogOpen = false">
+      <section class="panel bots-dialog" role="dialog" aria-modal="true" aria-label="Create bot group">
+        <h2>Create bot group</h2>
+        <label class="field"><span class="field-label">Group name</span><input v-model="groupNameValue" class="field-input" placeholder="research-team" /></label>
+        <strong>Select bots</strong>
+        <label v-for="profile in profiles" :key="profile.name" class="group-select-row">
+          <input type="checkbox" :checked="selectedBotNames.has(profile.name)" @change="toggleGroupMember(profile.name)" />
+          <span>{{ profileEffectiveTitle(profile) }}</span><span class="muted">{{ profile.name }}</span>
+        </label>
+        <p v-if="!profiles.length" class="muted">No profiles are available to add.</p>
+        <footer class="bots-dialog-actions">
+          <button class="control" type="button" :disabled="busy" @click="groupDialogOpen = false">Cancel</button>
+          <button class="primary-button" type="button" :disabled="busy || !groupNameValue.trim() || selectedBotNames.size === 0" @click="saveGroup">{{ busy ? "Creating…" : "Create group" }}</button>
+        </footer>
+      </section>
+    </div>
     <div v-if="editorMode" class="bots-scrim" role="presentation" @click.self="closeEditor">
       <section class="panel bots-dialog" role="dialog" aria-modal="true" :aria-label="editorMode === 'create' ? 'Create bot' : 'Edit bot identity'">
         <h2>{{ editorMode === "create" ? "Create bot" : "Edit bot identity" }}</h2>
@@ -277,5 +329,5 @@ onMounted(() => void load());
 </template>
 
 <style scoped>
-.bots-page{display:grid;gap:14px;max-width:1200px;margin:auto}.bots-heading,.bots-actions,.bots-toolbar,.bot-tabs,.bot-card-top,.bot-card-actions,.bots-dialog-actions{display:flex;align-items:center;justify-content:space-between;gap:10px}.bots-heading h1{margin:0}.bots-actions{flex-wrap:wrap}.bots-toolbar{flex-wrap:wrap}.bots-toolbar .field-input{flex:1;min-width:180px}.bot-tabs{justify-content:flex-start}.bot-tabs button,.shape-options button{border:1px solid var(--md-sys-color-outline-variant);background:var(--md-sys-color-surface-container);color:var(--md-sys-color-on-surface);padding:8px 12px;border-radius:999px}.bot-tabs button.selected,.shape-options button.selected{background:var(--md-sys-color-secondary-container);border-color:var(--md-sys-color-primary)}.bot-grid,.group-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}.bot-card,.group-card{padding:16px;display:grid;gap:12px}.bot-card-top{justify-content:flex-start}.bot-avatar{width:48px;height:48px;display:grid;place-items:center;color:white;font-weight:700;font-size:20px;flex:none}.shape-circle{border-radius:50%}.shape-square{border-radius:0}.shape-rounded{border-radius:14px}.shape-hexagon{clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%)}.bot-title{min-width:0;display:grid}.bot-title h2,.group-card h2{margin:0}.bot-title span{overflow-wrap:anywhere}.bot-presence{margin-left:auto;font-size:12px;padding:4px 8px;border-radius:999px;background:var(--md-sys-color-tertiary-container)}.muted{color:var(--md-sys-color-on-surface-variant)}.bot-description{min-height:2.5em}.bot-meta,.group-members{display:flex;flex-wrap:wrap;gap:6px}.bot-meta>span,.group-chip{font-size:12px;padding:4px 8px;border-radius:999px;background:var(--md-sys-color-surface-container-high)}.bot-card-actions{justify-content:flex-start;flex-wrap:wrap}.control,.danger{border:1px solid var(--md-sys-color-outline-variant);border-radius:999px;background:var(--md-sys-color-surface-container);color:var(--md-sys-color-on-surface);padding:8px 12px}.danger,.error{color:var(--md-sys-color-error)}.notice{color:var(--md-sys-color-primary)}.bots-empty{text-align:center;padding:28px}.bots-scrim{position:fixed;inset:0;z-index:1000;background:#0008;display:grid;place-items:center;padding:16px}.bots-dialog{width:min(560px,100%);max-height:90vh;overflow:auto;padding:20px;display:grid;gap:14px}.bots-dialog h2{margin:0}.field{display:grid;gap:6px}.shape-options,.color-options{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.color-options button{width:28px;height:28px;border-radius:50%;border:2px solid transparent}.color-options button.selected{outline:2px solid var(--md-sys-color-primary);outline-offset:2px}.bots-dialog-actions{justify-content:flex-end}@media(max-width:650px){.bots-heading,.bot-card-top{align-items:flex-start;flex-direction:column}.bot-presence{margin-left:0}}
+.bots-page{display:grid;gap:14px;max-width:1200px;margin:auto}.bots-heading,.bots-actions,.bots-toolbar,.bot-tabs,.bot-card-top,.bot-card-actions,.bots-dialog-actions{display:flex;align-items:center;justify-content:space-between;gap:10px}.bots-heading h1{margin:0}.bots-actions{flex-wrap:wrap}.bots-toolbar{flex-wrap:wrap}.bots-toolbar .field-input{flex:1;min-width:180px}.bot-tabs{justify-content:flex-start}.bot-tabs button,.shape-options button{border:1px solid var(--md-sys-color-outline-variant);background:var(--md-sys-color-surface-container);color:var(--md-sys-color-on-surface);padding:8px 12px;border-radius:999px}.bot-tabs button.selected,.shape-options button.selected{background:var(--md-sys-color-secondary-container);border-color:var(--md-sys-color-primary)}.bot-grid,.group-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}.bot-card,.group-card{padding:16px;display:grid;gap:12px}.bot-card-top{justify-content:flex-start}.bot-avatar{width:48px;height:48px;display:grid;place-items:center;color:white;font-weight:700;font-size:20px;flex:none}.shape-circle{border-radius:50%}.shape-square{border-radius:0}.shape-rounded{border-radius:14px}.shape-hexagon{clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%)}.bot-title{min-width:0;display:grid}.bot-title h2,.group-card h2{margin:0}.bot-title span{overflow-wrap:anywhere}.bot-presence{margin-left:auto;font-size:12px;padding:4px 8px;border-radius:999px;background:var(--md-sys-color-tertiary-container)}.muted{color:var(--md-sys-color-on-surface-variant)}.bot-description{min-height:2.5em}.bot-meta,.group-members{display:flex;flex-wrap:wrap;gap:6px}.group-tools{display:flex;justify-content:flex-end;margin-bottom:10px}.group-card-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.group-select-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--md-sys-color-outline-variant)}.group-select-row span:nth-child(2){flex:1}.bot-meta>span,.group-chip{font-size:12px;padding:4px 8px;border-radius:999px;background:var(--md-sys-color-surface-container-high)}.bot-card-actions{justify-content:flex-start;flex-wrap:wrap}.control,.danger{border:1px solid var(--md-sys-color-outline-variant);border-radius:999px;background:var(--md-sys-color-surface-container);color:var(--md-sys-color-on-surface);padding:8px 12px}.danger,.error{color:var(--md-sys-color-error)}.notice{color:var(--md-sys-color-primary)}.bots-empty{text-align:center;padding:28px}.bots-scrim{position:fixed;inset:0;z-index:1000;background:#0008;display:grid;place-items:center;padding:16px}.bots-dialog{width:min(560px,100%);max-height:90vh;overflow:auto;padding:20px;display:grid;gap:14px}.bots-dialog h2{margin:0}.field{display:grid;gap:6px}.shape-options,.color-options{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.color-options button{width:28px;height:28px;border-radius:50%;border:2px solid transparent}.color-options button.selected{outline:2px solid var(--md-sys-color-primary);outline-offset:2px}.bots-dialog-actions{justify-content:flex-end}@media(max-width:650px){.bots-heading,.bot-card-top{align-items:flex-start;flex-direction:column}.bot-presence{margin-left:0}}
 </style>
