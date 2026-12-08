@@ -187,7 +187,7 @@ const selectedSession = computed(() =>
 const renderedTranscript = computed(() => transcript.value.map((original, index) => {
   const originalText = sessionMessageVisibleText(original);
   const source = original.role === "assistant" && isGatewayInterruptSentinel(originalText)
-    ? { ...original, role: "system" }
+    ? { ...original, role: "system", reasoning: "", reasoning_text: "", display_reasoning: "" }
     : original;
   const hydrated = hydrateChatMessageAttachments(
     source.role,
