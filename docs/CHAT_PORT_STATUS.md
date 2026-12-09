@@ -61,8 +61,8 @@ The upstream `ui/chat/` package contains 189 Kotlin source files. The 8,899-line
 
 ## Next engineering steps
 
-1. Port the remaining `ChatStreamingController` lifecycle and transition behavior around the now-ported `StreamingBuffer`.
-2. Port `ChatWsEventReducer` in bounded event groups, using the upstream reducer tests as behavioral fixtures.
+1. Complete durable local projection parity: reconcile persisted notices against authoritative transcript rows, integrate cleanup with confirmed session deletion, and add real-browser IndexedDB restart tests.
+2. Continue full `ChatWsEventReducer` parity in bounded event groups, using the upstream reducer tests as behavioral fixtures.
 3. Extend replay lifecycle coverage to deleted-session watermarks and verify reconnect/replay against a live Hermes Gateway with real short-lived tickets.
 4. Port busy-turn interrupt/replacement and reservation/race guards around the now-ported explicit text-only retry and promoted FIFO drain. Never automatically retry UNKNOWN receipts.
 5. Port draft-session model/profile settings and project/CWD staging around the existing session-create path.
