@@ -262,4 +262,18 @@ describe("upstream gateway event parser", () => {
     });
   });
 
+  it("retains the JSON-RPC server request id for modern clarify prompts", () => {
+    expect(parseGatewayEvent({
+      type: "clarify.request",
+      session_id: "s1",
+      server_request_id: "srq-clarify-1",
+      payload: { prompt_id: "prompt-1", question: "Continue?", choices: ["Yes", "No"] }
+    })).toMatchObject({
+      sessionId: "s1",
+      clarifyId: "prompt-1",
+      serverRequestId: "srq-clarify-1",
+      question: "Continue?"
+    });
+  });
+
 });
