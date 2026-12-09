@@ -642,7 +642,6 @@ async function drainPendingQueue(): Promise<void> {
         const fullText = fileRefs.length
           ? fileRefs.join("\n") + (next.text.trim() ? `\n\n${next.text}` : "")
           : next.text;
-        const turnEpochBeforeSend = activeTurnEpoch;
         const turnStartEpochBeforeSend = turnStartEpoch;
         let result: { status?: string; user_row_id?: number };
 
@@ -939,7 +938,6 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
     const fullText = fileRefs.length
       ? fileRefs.join("\n") + (text.trim() ? `\n\n${text}` : "")
       : text;
-    const turnEpochBeforeSend = activeTurnEpoch;
     const turnStartEpochBeforeSend = turnStartEpoch;
     promptStarted = true;
     const result = route === "REDIRECT"
