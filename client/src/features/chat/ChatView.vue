@@ -1277,7 +1277,7 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
     plan = fenceBusySendPlanAfterTurnChange(
       plan,
       activeTurnEpoch !== turnEpochAtClick,
-      serverRunning.value || hasPendingSubmission.value || acceptedTurnPending.value
+      serverRunning.value || replyPaused.value || hasPendingSubmission.value || acceptedTurnPending.value
     );
     route = plan.route;
     if (route === "INTERRUPT" && !serverRunning.value) {
