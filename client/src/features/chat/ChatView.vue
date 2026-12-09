@@ -3259,6 +3259,55 @@ onUnmounted(() => {
     </section>
 
 
+      <section v-if="clarifyPrompt" class="chat-clarify-prompt panel" aria-label="Clarification required">
+        <header class="chat-clarify-header">
+          <div>
+            <strong>Hermes needs your input</strong>
+            <span class="muted">{{ clarifyPrompt.questions.length > 1 ? "Answer the questions below to continue." : "Choose an option or write a response." }}</span>
+          </div>
+          <span class="chat-clarify-count">{{ clarifyPrompt.questions.length > 1 ? clarifyPrompt.questions.length + " questions" : "Clarification" }}</span>
+        </header>
+        <p v-if="clarifyError" class="chat-error" role="alert">{{ clarifyError }}</p>
+        <div v-for="(question, index) in activeClarifyQuestions" :key="question.qid" class="chat-clarify-question">
+          <p dir="auto"><strong v-if="clarifyPrompt.questions.length > 1">{{ index + 1 }}. </strong>{{ question.question }}</p>
+          <p v-if="clarifyPrompt.lockedAnswers[question.qid] !== undefined" class="chat-clarify-locked">
+            <span class="muted">Already accepted</span>
+            <strong dir="auto">{{ clarifyPrompt.lockedAnswers[question.qid] || "(Skipped)" }}</strong>
+          </p>
+          <template v-else>
+            <div v-if="question.choices.length" class="chat-clarify-choices">
+              <button
+                v-for="choice in question.choices"
+                :key="choice"
+                class="chat-clarify-choice"
+                :class="{ 'chat-clarify-choice-selected': clarifyAnswers[question.qid]?.selected.includes(choice) }"
+                type="button"
+                :disabled="clarifyBusy"
+                :aria-pressed="clarifyAnswers[question.qid]?.selected.includes(choice) ?? false"
+                @click="toggleClarifyChoice(question.qid, choice, question.multiSelect)"
+              >{{ choice }}</button>
+            </div>
+            <label class="chat-clarify-custom">
+              <span>{{ question.choices.length ? "Other (optional)" : "Your response" }}</span>
+              <input
+                v-model="clarifyAnswers[question.qid].custom"
+                class="field-input"
+                type="text"
+                :disabled="clarifyBusy"
+                :placeholder="question.choices.length ? 'Write a custom answer…' : 'Type your answer…'"
+                dir="auto"
+              />
+            </label>
+          </template>
+        </div>
+        <footer class="chat-clarify-actions">
+          <button class="control" type="button" :disabled="clarifyBusy" @click="dismissClarifyPrompt">Dismiss</button>
+          <button class="primary-button" type="button" :disabled="clarifyBusy || !canSubmitClarify" @click="submitClarifyResponse">
+            {{ clarifyBusy ? "Submitting…" : clarifyPrompt.questions.length > 1 ? "Submit all" : "Send" }}
+          </button>
+        </footer>
+      </section>
+
       <section v-for="prompt in approvalPrompts" :key="prompt.key" class="chat-approval-prompt" aria-label="Approval required">
         <header><strong>{{ prompt.kind === 'access' ? 'Folder access approval' : prompt.kind === 'network' ? 'Network access approval' : 'Approval required' }}</strong><span class="muted">Hermes security request</span></header>
         <p>{{ prompt.description || prompt.command || prompt.path || prompt.host || 'The agent requested permission to continue.' }}</p>
