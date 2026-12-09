@@ -234,9 +234,9 @@ let previousGatewayEventHandler: ((event: ParsedGatewayEvent) => void) | undefin
 let previousGatewayFrameHandler: ((frame: IncomingGatewayFrame) => void) | undefined;
 
 watch(
-  () => [selectedSessionId.value, runtimeSessionId.value, transcriptSyncReady.value, resuming.value] as const,
-  ([storedSessionId, runtimeId, transcriptReady, isResuming]) => {
-    if (storedSessionId && runtimeId && transcriptReady && !isResuming) {
+  () => [selectedSessionId.value, runtimeSessionId.value, resuming.value] as const,
+  ([storedSessionId, runtimeId, isResuming]) => {
+    if (storedSessionId && runtimeId && !isResuming) {
       props.gateway.registerSessionAlias(storedSessionId, runtimeId);
     }
   }
