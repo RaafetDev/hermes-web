@@ -19,7 +19,9 @@ import type { HermesModelService } from "../../services/models/modelService";
 import type { HermesSystemService } from "../../services/system/systemService";
 import type { HermesAudioService } from "../../services/audio/audioService";
 import { appendSpeechDraft, getSpeechRecognitionConstructor, type SpeechRecognitionLike } from "./speechInput";
-import { compressSessionContext, createSessionBranch, createSubmissionId, dispatchSlashCommand, interruptSession, submitPrompt, submitSideQuestion, switchSessionModel, type PromptImageRef } from "./chatService";
+import { ReplyPauseLifecycle } from "./replyPauseLifecycle";
+import { compressSessionContext, createSessionBranch, createSubmissionId, dispatchSlashCommand, interruptSession, redirectSession, steerSession, submitPrompt, submitSideQuestion, switchSessionModel, type PromptImageRef } from "./chatService";
+import { fenceBusySendPlanAfterTurnChange, resolveBusySendPlan } from "./busySendPolicy";
 import { hydrateChatMessageAttachments } from "../../services/sessions/messageAttachments";
 import { createBrowserPendingAttachmentStore } from "./pendingAttachmentStore";
 import { canOptimizeImage, prepareImageUpload } from "./imageUploadPreparation";
@@ -27,7 +29,7 @@ import { StreamingBuffer } from "./streamingBuffer";
 import { projectReasoningAvailable, stripSealedReasoning } from "./chatSealedReasoning";
 import { applyToolOutputRisk } from "./toolRisk";
 import { reduceChatToolEvent } from "./chatToolEvents";
-import { CONTINUING_NOTICE, isGatewayInterruptSentinel, isTitleGenerationFailure, replyFailureFromPayload, REPETITION_LOOP_INTERRUPTED } from "./chatTerminalEvents";
+import { CONTINUING_NOTICE, OPERATION_INTERRUPTED_NOTICE, isGatewayInterruptSentinel, isTitleGenerationFailure, replyFailureFromPayload, REPETITION_LOOP_INTERRUPTED } from "./chatTerminalEvents";
 import { createInitialChatAuxiliaryState, reduceChatAuxiliaryEvent } from "./chatEventReducer";
 import { createBrowserChatLocalProjectionStore, type ChatLocalProjection } from "./chatProjectionStore";
 import { classifySlashCommand, parseReasoningSlashArgs } from "./slashCommands";
@@ -57,11 +59,46 @@ const selectedSessionId = ref("");
 const runtimeSessionId = ref("");
 const transcript = ref<SessionMessage[]>([]);
 const transcriptLoading = ref(false);
+const transcriptSyncReady = ref(false);
 const sessionsLoading = ref(false);
 const resuming = ref(false);
 const sending = ref(false);
 const serverRunning = ref(false);
+const replyPaused = ref(false);
+const replyPauseLifecycle = new ReplyPauseLifecycle(
+  paused => { replyPaused.value = paused; },
+  () => {
+    settleContinuingNotice(true);
+    notice.value = "The gateway did not resume the paused turn before the 120-second limit; queued sends may proceed.";
+    void refreshTranscript(false).finally(() => { void drainPendingQueue(); });
+  }
+);
 const stopRequested = ref(false);
+const acceptedTurnPending = ref(false);
+let turnStartEpoch = 0;
+let acceptedTurnStartTarget: number | null = null;
+const BUSY_SEND_MODE_STORAGE_KEY = "hermes-web:busy-send-mode";
+const BUSY_SEND_MODES = new Set<BusySendMode>(["CORRECT", "QUEUE", "GUIDE", "INTERRUPT"]);
+function loadBusySendMode(): BusySendMode {
+  try {
+    const stored = typeof localStorage === "undefined" ? null : localStorage.getItem(BUSY_SEND_MODE_STORAGE_KEY);
+    return stored && BUSY_SEND_MODES.has(stored as BusySendMode) ? stored as BusySendMode : "CORRECT";
+  } catch {
+    return "CORRECT";
+  }
+}
+const busySendMode = ref<BusySendMode>(loadBusySendMode());
+let activeTurnEpoch = 0;
+let lastPendingSendCreatedAt = 0;
+function nextPendingSendCreatedAt(): number {
+  const persistedMaximum = sendStore.all().reduce((maximum, row) => Math.max(maximum, row.createdAt), 0);
+  lastPendingSendCreatedAt = Math.max(Date.now(), lastPendingSendCreatedAt + 1, persistedMaximum + 1);
+  return lastPendingSendCreatedAt;
+}
+watch(busySendMode, mode => {
+  try { localStorage.setItem(BUSY_SEND_MODE_STORAGE_KEY, mode); }
+  catch { /* The preference remains available for this mounted chat. */ }
+});
 const outboxReady = ref(false);
 const pendingSends = ref<PendingSend[]>([]);
 const draft = ref("");
@@ -197,6 +234,14 @@ let previousGatewayEventHandler: ((event: ParsedGatewayEvent) => void) | undefin
 let previousGatewayFrameHandler: ((frame: IncomingGatewayFrame) => void) | undefined;
 
 watch(() => runtimeSessionId.value, () => {
+  activeTurnEpoch += 1;
+  turnStartEpoch += 1;
+  acceptedTurnStartTarget = null;
+  acceptedTurnPending.value = false;
+  serverRunning.value = false;
+  replyPauseLifecycle.reset();
+  stopRequested.value = false;
+  transcriptSyncReady.value = false;
   projectionLoadGeneration += 1;
   auxiliary.value = createInitialChatAuxiliaryState();
   messageReactions.value = {};
@@ -305,7 +350,7 @@ const canSend = computed(() =>
   !hasUncertainReceipt.value &&
   !sending.value &&
   !resuming.value &&
-  !serverRunning.value &&
+  !stopRequested.value &&
   (draft.value.trim().length > 0 || pendingAttachments.value.length > 0)
 );
 const canQueue = computed(() =>
@@ -315,7 +360,8 @@ const canQueue = computed(() =>
   !hasUncertainReceipt.value &&
   !sending.value &&
   !resuming.value &&
-  serverRunning.value &&
+  !stopRequested.value &&
+  (serverRunning.value || replyPaused.value || hasPendingSubmission.value || acceptedTurnPending.value) &&
   (draft.value.trim().length > 0 || pendingAttachments.value.length > 0)
 );
 const canSubmitSlashCommand = computed(() =>
@@ -521,6 +567,11 @@ async function drainPendingQueue(): Promise<void> {
     !selectedSessionId.value ||
     props.gateway.status !== "ready" ||
     serverRunning.value ||
+    replyPaused.value ||
+    acceptedTurnPending.value ||
+    !transcriptSyncReady.value ||
+    transcriptLoading.value ||
+    hasUncertainReceipt.value ||
     sending.value
   ) return;
 
@@ -537,13 +588,18 @@ async function drainPendingQueue(): Promise<void> {
       runtimeSessionId.value === runtimeId &&
       props.gateway.status === "ready" &&
       !serverRunning.value &&
+      !replyPaused.value &&
+      !acceptedTurnPending.value &&
+      transcriptSyncReady.value &&
+      !transcriptLoading.value &&
+      !hasUncertainReceipt.value &&
       props.gateway.capabilities.sessionAuthority === sessionAuthority
     ) {
-      const rows = sendStore.all().filter((row) =>
-        row.scope === props.scope && row.sessionId === storedSessionId
-      );
-      if (rows.some((row) => row.state === "SENDING")) break;
-      const next = rows.find((row) => row.state === "QUEUED");
+      const rows = sendStore.all()
+        .filter(row => row.scope === props.scope && row.sessionId === storedSessionId)
+        .sort((left, right) => left.createdAt - right.createdAt);
+      if (rows.some(row => row.state === "SENDING")) break;
+      const next = rows.find(row => row.state === "QUEUED");
       if (!next) break;
 
       let files: File[] = [];
@@ -573,7 +629,7 @@ async function drainPendingQueue(): Promise<void> {
       const cleanupPaths = new Set<string>();
       const retainedCleanupPaths = new Set<string>();
       try {
-        await sendStore.update(next.id, (row) => ({
+        await sendStore.update(next.id, row => ({
           ...row,
           state: "SENDING",
           mode: "QUEUE",
@@ -588,7 +644,7 @@ async function drainPendingQueue(): Promise<void> {
           sessionAuthority,
           cleanupPaths,
           retainedCleanupPaths,
-          next.attachments.map((attachment) => attachment.sendOriginal === true),
+          next.attachments.map(attachment => attachment.sendOriginal === true),
           () => undefined
         );
         if (
@@ -603,8 +659,14 @@ async function drainPendingQueue(): Promise<void> {
         const fullText = fileRefs.length
           ? fileRefs.join("\n") + (next.text.trim() ? `\n\n${next.text}` : "")
           : next.text;
+        const turnStartEpochBeforeSend = turnStartEpoch;
+        let result: { status?: string; user_row_id?: number };
+
+        // Local FIFO entries are dispatched only after the previous turn is terminal.
+        // Android drains these through prompt.submit with queued=true; correction RPCs
+        // are reserved for sends made while a turn is actively streaming.
         promptStarted = true;
-        const result = await submitPrompt(props.gateway, {
+        result = await submitPrompt(props.gateway, {
           sessionId: runtimeId,
           text: fullText,
           queued: true,
@@ -612,6 +674,7 @@ async function drainPendingQueue(): Promise<void> {
           attachments: sessionAuthority && imageRefs.length > 0 ? imageRefs : undefined,
           allowEmptyText: files.length > 0
         });
+
         const accepted = new Set(["streaming", "queued", "redirected", "steered"]);
         const state: PendingSend["state"] = result.status && accepted.has(result.status)
           ? "ACCEPTED"
@@ -621,7 +684,7 @@ async function drainPendingQueue(): Promise<void> {
           ? result.user_row_id
           : null;
 
-        await sendStore.update(next.id, (row) => ({
+        await sendStore.update(next.id, row => ({
           ...row,
           state,
           userRowId,
@@ -632,7 +695,15 @@ async function drainPendingQueue(): Promise<void> {
         refreshPendingSends();
 
         if (state === "ACCEPTED") {
-          notice.value = "Hermes accepted the queued prompt. Waiting for exact transcript reconciliation.";
+          const targetTurnStart = turnStartEpochBeforeSend + 1;
+          if (
+            turnStartEpoch < targetTurnStart &&
+            (result.status === "queued" || !serverRunning.value)
+          ) {
+            acceptedTurnStartTarget = Math.max(acceptedTurnStartTarget ?? 0, targetTurnStart);
+            acceptedTurnPending.value = true;
+          }
+          notice.value = "Hermes accepted the queued prompt. Waiting for the next turn and exact transcript reconciliation.";
           await Promise.all([refreshTranscript(), loadSessions()]);
           continue;
         }
@@ -644,7 +715,7 @@ async function drainPendingQueue(): Promise<void> {
         break;
       } catch (cause) {
         try {
-          await sendStore.update(next.id, (row) => ({
+          await sendStore.update(next.id, row => ({
             ...row,
             state: promptStarted ? "UNKNOWN" : "REJECTED",
             requiresExactReconciliation: promptStarted,
@@ -659,9 +730,7 @@ async function drainPendingQueue(): Promise<void> {
             ? "The queued prompt may have reached Hermes, but its local receipt could not be updated. Do not assume it was not sent."
             : "The queued prompt was not submitted, but its local recovery receipt could not be updated.";
         }
-        if (!error.value) {
-          error.value = cause instanceof Error ? cause.message : "The queued prompt failed; delivery may be uncertain.";
-        }
+        if (!error.value) error.value = cause instanceof Error ? cause.message : "The queued prompt failed; delivery may be uncertain.";
         break;
       } finally {
         for (const path of cleanupPaths) {
@@ -874,11 +943,12 @@ async function loadSessions(): Promise<void> {
   }
 }
 
-async function refreshTranscript(clearLive = false): Promise<void> {
+async function refreshTranscript(clearLive = false): Promise<boolean> {
   const sessionId = selectedSessionId.value;
-  if (!sessionId) return;
+  if (!sessionId) return false;
   const requestGeneration = ++transcriptRequestGeneration;
   transcriptLoading.value = true;
+  transcriptSyncReady.value = false;
   try {
     const page = await props.service.getSessionMessages(sessionId, {
       limit: 50,
@@ -886,22 +956,29 @@ async function refreshTranscript(clearLive = false): Promise<void> {
       order: "latest",
       includeCompacted: true
     });
-    if (requestGeneration === transcriptRequestGeneration && selectedSessionId.value === sessionId) {
-      transcript.value = page.messages ?? [];
-      await reconcilePendingSends(page.messages ?? [], sessionId);
-      if (requestGeneration !== transcriptRequestGeneration || selectedSessionId.value !== sessionId) return;
-      // The REST transcript is authoritative after a terminal gateway event.
-      if (clearLive) {
-        // Keep reducer-owned system rows and an interrupted partial while discarding completed stream fragments.
-        clearLiveTurn(true);
-      }
+    if (requestGeneration !== transcriptRequestGeneration || selectedSessionId.value !== sessionId) return false;
+    transcript.value = page.messages ?? [];
+    await reconcilePendingSends(page.messages ?? [], sessionId);
+    if (requestGeneration !== transcriptRequestGeneration || selectedSessionId.value !== sessionId) return false;
+    if (clearLive) {
+      // Keep reducer-owned system rows and an interrupted partial while discarding completed stream fragments.
+      clearLiveTurn(true);
     }
+    transcriptSyncReady.value = true;
+    return true;
   } catch (cause) {
     if (requestGeneration === transcriptRequestGeneration && selectedSessionId.value === sessionId) {
       error.value = cause instanceof Error ? cause.message : "Could not refresh the transcript.";
+      transcriptSyncReady.value = false;
     }
+    return false;
   } finally {
-    if (requestGeneration === transcriptRequestGeneration) transcriptLoading.value = false;
+    if (requestGeneration === transcriptRequestGeneration) {
+      transcriptLoading.value = false;
+      if (transcriptSyncReady.value && !serverRunning.value && !replyPaused.value && !acceptedTurnPending.value) {
+        void drainPendingQueue();
+      }
+    }
   }
 }
 
@@ -950,6 +1027,11 @@ async function createNewSession(): Promise<void> {
 
   transcriptRequestGeneration += 1;
   transcriptLoading.value = false;
+  activeTurnEpoch += 1;
+  turnStartEpoch += 1;
+  acceptedTurnStartTarget = null;
+  acceptedTurnPending.value = false;
+  transcriptSyncReady.value = false;
   resuming.value = true;
   error.value = "";
   notice.value = "";
@@ -1048,16 +1130,22 @@ async function resumeSession(): Promise<void> {
 }
 
 async function stopCurrentTurn(): Promise<void> {
-  if (!runtimeSessionId.value || !serverRunning.value || stopRequested.value) return;
+  if (!runtimeSessionId.value || (!serverRunning.value && !replyPaused.value) || stopRequested.value) return;
   if (props.gateway.status !== "ready") {
     error.value = "The gateway connection is not ready; the interrupt request was not sent.";
     return;
   }
 
+  replyPauseLifecycle.stop();
+  settleContinuingNotice(true);
   stopRequested.value = true;
   error.value = "";
   notice.value = "Interrupt request sent. Waiting for the gateway's terminal event…";
   try {
+    if (selectedSessionId.value) {
+      await sendStore.park(props.scope, selectedSessionId.value);
+      refreshPendingSends();
+    }
     const result = await interruptSession(props.gateway, runtimeSessionId.value);
     if (result.status) notice.value = `Gateway interrupt status: ${result.status}. Waiting for the terminal event…`;
   } catch (cause) {
@@ -1156,9 +1244,10 @@ async function prepareChatAttachments(
 }
 
 async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<void> {
-  if (mode === "QUEUE"
-    ? !(canQueue.value || (allowIdleQueue && canSend.value))
-    : !canSend.value) return;
+  const queueAllowed = canQueue.value ||
+    (!serverRunning.value && !hasPendingSubmission.value && !acceptedTurnPending.value && canSend.value) ||
+    (allowIdleQueue && canSend.value);
+  if (mode === "QUEUE" ? !queueAllowed : !canSend.value) return;
 
   const text = draft.value;
   const files = [...pendingAttachments.value];
@@ -1166,6 +1255,11 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
   const storedSessionId = selectedSessionId.value;
   const runtimeId = runtimeSessionId.value;
   const sessionAuthority = props.gateway.capabilities.sessionAuthority;
+  const wasStreaming = serverRunning.value;
+  const hadOutstandingDelivery = hasPendingSubmission.value || acceptedTurnPending.value;
+  const turnEpochAtClick = activeTurnEpoch;
+  let plan = resolveBusySendPlan(mode, wasStreaming, hadOutstandingDelivery, files.length, replyPaused.value);
+  let route = plan.route;
   let receiptId = "";
   let receiptStored = false;
   let attachmentRpcStarted = false;
@@ -1194,16 +1288,29 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
       }
       await attachmentStore.save(receiptId, files);
     }
+
+    plan = fenceBusySendPlanAfterTurnChange(
+      plan,
+      activeTurnEpoch !== turnEpochAtClick,
+      serverRunning.value || replyPaused.value || hasPendingSubmission.value || acceptedTurnPending.value
+    );
+    route = plan.route;
+    if (route === "INTERRUPT" && !serverRunning.value) {
+      plan = { mode: "CORRECT", route: "SUBMIT" };
+      route = "SUBMIT";
+    }
+
+    const queueLocally = route === "QUEUE_LOCAL";
     const receipt: PendingSend = {
       id: receiptId,
       scope: props.scope,
       sessionId: storedSessionId,
       text,
       attachments: attachmentMetadata,
-      mode,
-      state: "SENDING",
-      createdAt: Date.now(),
-      attempts: 1,
+      mode: plan.mode,
+      state: queueLocally ? "QUEUED" : "SENDING",
+      createdAt: nextPendingSendCreatedAt(),
+      attempts: queueLocally ? 0 : 1,
       requiresAttachmentRecovery: false,
       userRowId: null,
       requiresExactReconciliation: false,
@@ -1213,6 +1320,55 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
     await sendStore.put(receipt);
     receiptStored = true;
     refreshPendingSends();
+
+    if (queueLocally) {
+      draft.value = "";
+      removePendingAttachments(files);
+      notice.value = "Saved to the local send queue. It will be dispatched after the active turn and transcript refresh finish.";
+      return;
+    }
+
+    if (route === "INTERRUPT") {
+      promptStarted = true;
+      stopRequested.value = true;
+      notice.value = "Interrupt requested. The replacement will be sent after the current turn reaches a terminal event.";
+      const interruptResult = await interruptSession(props.gateway, runtimeId);
+      const targetTurnChanged = activeTurnEpoch !== turnEpochAtClick;
+      let queuedMode: BusySendMode;
+      if (interruptResult.status === "not_interrupted") {
+        queuedMode = "QUEUE";
+      } else if (interruptResult.status === "interrupted") {
+        queuedMode = targetTurnChanged && serverRunning.value ? "QUEUE" : "INTERRUPT";
+      } else {
+        await sendStore.update(receiptId, current => ({
+          ...current,
+          state: "UNKNOWN",
+          requiresExactReconciliation: true
+        }));
+        draft.value = "";
+        removePendingAttachments(files);
+        stopRequested.value = false;
+        refreshPendingSends();
+        error.value = "The interrupt result was not recognized. The replacement is preserved as an uncertain receipt and will not be sent automatically.";
+        return;
+      }
+      await sendStore.update(receiptId, current => ({
+        ...current,
+        state: "QUEUED",
+        mode: queuedMode,
+        requiresExactReconciliation: false,
+        requiresAttachmentRecovery: false,
+        refusalReason: null
+      }));
+      draft.value = "";
+      removePendingAttachments(files);
+      if (!serverRunning.value) stopRequested.value = false;
+      refreshPendingSends();
+      notice.value = queuedMode === "INTERRUPT"
+        ? "The turn was interrupted. The replacement is reserved for dispatch after transcript refresh."
+        : "The turn could not be interrupted safely. The replacement is queued behind the current work.";
+      return;
+    }
 
     const { fileRefs, imageRefs } = await prepareChatAttachments(
       files,
@@ -1233,18 +1389,60 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
       throw new Error("The active session or gateway route changed while attachments were being prepared. The prompt was not submitted.");
     }
 
+    if (route === "REDIRECT" || route === "STEER") {
+      const turnChanged = activeTurnEpoch !== turnEpochAtClick;
+      if (!serverRunning.value || turnChanged) {
+        if (serverRunning.value || hasPendingSubmission.value || acceptedTurnPending.value) {
+          await sendStore.update(receiptId, current => ({
+            ...current,
+            state: "QUEUED",
+            mode: "QUEUE",
+            requiresExactReconciliation: false
+          }));
+          draft.value = "";
+          removePendingAttachments(files);
+          refreshPendingSends();
+          notice.value = "The active turn changed while preparing the correction. It was moved to the local FIFO queue instead of affecting a newer turn.";
+          return;
+        }
+        route = "SUBMIT";
+        plan = { mode: "CORRECT", route: "SUBMIT" };
+        await sendStore.update(receiptId, current => ({ ...current, mode: "CORRECT" }));
+      }
+    }
+
     const fullText = fileRefs.length
       ? fileRefs.join("\n") + (text.trim() ? `\n\n${text}` : "")
       : text;
+    const turnStartEpochBeforeSend = turnStartEpoch;
     promptStarted = true;
-    const result = await submitPrompt(props.gateway, {
-      sessionId: runtimeId,
-      text: fullText,
-      queued: mode === "QUEUE" ? true : undefined,
-      submissionId,
-      attachments: sessionAuthority && imageRefs.length > 0 ? imageRefs : undefined,
-      allowEmptyText: files.length > 0
-    });
+    const result = route === "REDIRECT"
+      ? await redirectSession(props.gateway, runtimeId, fullText)
+      : route === "STEER"
+        ? await steerSession(props.gateway, runtimeId, fullText)
+        : await submitPrompt(props.gateway, {
+            sessionId: runtimeId,
+            text: fullText,
+            submissionId,
+            attachments: sessionAuthority && imageRefs.length > 0 ? imageRefs : undefined,
+            allowEmptyText: files.length > 0
+          });
+
+    if ((route === "REDIRECT" || route === "STEER") && result.status === "rejected") {
+      await sendStore.update(receiptId, current => ({
+        ...current,
+        state: "QUEUED",
+        mode: "QUEUE",
+        requiresExactReconciliation: false,
+        refusalReason: null
+      }));
+      draft.value = "";
+      removePendingAttachments(files);
+      refreshPendingSends();
+      notice.value = "The gateway could not apply the correction to the active turn. The prompt was moved to the local queue.";
+      return;
+    }
+
     const accepted = new Set(["streaming", "queued", "redirected", "steered"]);
     const nextState: PendingSend["state"] = result.status && accepted.has(result.status)
       ? "ACCEPTED"
@@ -1254,8 +1452,9 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
       ? result.user_row_id
       : null;
 
-    await sendStore.update(receiptId, (current) => ({
+    await sendStore.update(receiptId, current => ({
       ...current,
+      mode: plan.mode,
       state: nextState,
       userRowId,
       requiresExactReconciliation: nextState !== "REJECTED",
@@ -1267,9 +1466,19 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
     if (nextState === "ACCEPTED") {
       draft.value = "";
       removePendingAttachments(files);
-      notice.value = mode === "QUEUE"
-        ? `Gateway accepted the queued prompt (${result.status}).`
-        : `Gateway accepted the prompt (${result.status}). Waiting for the live response.`;
+      const targetTurnStart = turnStartEpochBeforeSend + (!wasStreaming && hadOutstandingDelivery ? 2 : 1);
+      if (
+        turnStartEpoch < targetTurnStart &&
+        (result.status === "queued" || !serverRunning.value)
+      ) {
+        acceptedTurnStartTarget = Math.max(acceptedTurnStartTarget ?? 0, targetTurnStart);
+        acceptedTurnPending.value = true;
+      }
+      notice.value = route === "REDIRECT"
+        ? "Hermes accepted the correction for the active turn."
+        : route === "STEER"
+          ? "Hermes accepted the steering instruction."
+          : `Gateway accepted the prompt (${result.status}). Waiting for the live response.`;
       await Promise.all([refreshTranscript(), loadSessions()]);
     } else if (nextState === "REJECTED") {
       if (files.length > 0) {
@@ -1290,9 +1499,35 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
     if (!receiptStored && files.length > 0) {
       try { await attachmentStore.remove(receiptId); } catch { /* Preserve the original send error. */ }
     }
+    const code = typeof cause === "object" && cause !== null && "code" in cause
+      ? (cause as { code?: unknown }).code
+      : null;
+    if (
+      receiptStored &&
+      (route === "REDIRECT" || route === "STEER") &&
+      [4001, 4009, 4010].includes(Number(code))
+    ) {
+      await sendStore.update(receiptId, current => ({
+        ...current,
+        state: "QUEUED",
+        mode: "QUEUE",
+        requiresExactReconciliation: false,
+        refusalReason: null
+      }));
+      draft.value = "";
+      removePendingAttachments(files);
+      refreshPendingSends();
+      notice.value = "The active turn changed before the correction was accepted. The prompt is safely queued for normal submission.";
+      return;
+    }
     if (receiptStored) {
+      if (route === "INTERRUPT") {
+        draft.value = "";
+        removePendingAttachments(files);
+        stopRequested.value = false;
+      }
       try {
-        await sendStore.update(receiptId, (current) => ({
+        await sendStore.update(receiptId, current => ({
           ...current,
           state: promptStarted ? "UNKNOWN" : "REJECTED",
           requiresExactReconciliation: promptStarted,
@@ -1308,9 +1543,7 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
           : "The prompt was not submitted, but its local recovery receipt could not be updated.";
       }
     }
-    if (files.length > 0 && attachmentRpcStarted) {
-      removePendingAttachments(files);
-    }
+    if (files.length > 0 && attachmentRpcStarted) removePendingAttachments(files);
     if (!error.value) {
       error.value = cause instanceof Error
         ? cause.message
@@ -1318,6 +1551,7 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
     }
   } finally {
     sending.value = false;
+    refreshPendingSends();
     for (const path of cleanupPaths) {
       if (retainedCleanupPaths.has(path)) continue;
       try {
@@ -1326,9 +1560,9 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
         // Best-effort cleanup; a retained file is never deleted while the gateway references it.
       }
     }
+    void drainPendingQueue();
   }
 }
-
 
 async function openModelPicker(): Promise<void> {
   if (!props.modelService) {
@@ -1905,7 +2139,7 @@ async function queuePrompt(): Promise<void> {
 }
 
 async function send(): Promise<void> {
-  await handleComposerSubmit("CORRECT");
+  await handleComposerSubmit(busySendMode.value);
 }
 
 
@@ -2579,6 +2813,15 @@ function persistLocalProjection(row: ChatLocalProjection): void {
   });
 }
 
+function settleContinuingNotice(restoreStopped: boolean): void {
+  liveRows.value = liveRows.value.flatMap(row => {
+    if (row.role !== "system" || row.content !== CONTINUING_NOTICE) return [row];
+    return restoreStopped ? [{ ...row, content: OPERATION_INTERRUPTED_NOTICE }] : [];
+  });
+  currentTurnNoticeTexts.delete(CONTINUING_NOTICE);
+  if (restoreStopped) currentTurnNoticeTexts.add(OPERATION_INTERRUPTED_NOTICE);
+}
+
 function appendGatewayNotice(
   text: string | null | undefined,
   persist = true,
@@ -2754,6 +2997,16 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
     case "message.start": {
       const admission = streamGate.evaluate(event);
       if (admission.kind !== "accept") return;
+      activeTurnEpoch += 1;
+      turnStartEpoch += 1;
+      if (replyPaused.value) {
+        settleContinuingNotice(false);
+        replyPauseLifecycle.continue();
+      }
+      if (acceptedTurnStartTarget !== null && turnStartEpoch >= acceptedTurnStartTarget) {
+        acceptedTurnStartTarget = null;
+        acceptedTurnPending.value = false;
+      }
       currentTurnNoticeTexts.clear();
       liveRows.value = liveRows.value.filter(row => row.status !== "Failed partial");
       replyFailure.value = null;
@@ -2864,6 +3117,11 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
     }
 
     case "message.complete": {
+      if (event.paused) replyPauseLifecycle.pause();
+      else if (replyPaused.value) {
+        replyPauseLifecycle.complete();
+        settleContinuingNotice(false);
+      }
       tokenBuffer.flushPending();
       reasoningBuffer.flushPending();
       thinkingBuffer.flushPending();
@@ -2922,12 +3180,12 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
         tokenBuffer.clear();
         reasoningBuffer.clear();
         thinkingBuffer.clear();
+        if (serverRunning.value) activeTurnEpoch += 1;
         serverRunning.value = false;
         stopRequested.value = false;
         notice.value = "The response failed. Sensitive diagnostic values have been redacted.";
-        void refreshTranscript(false);
-        void loadSessions();
-        void drainPendingQueue();
+        void Promise.all([refreshTranscript(false), loadSessions()])
+          .finally(() => { void drainPendingQueue(); });
         break;
       }
 
@@ -2951,14 +3209,14 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
         tokenBuffer.clear();
         reasoningBuffer.clear();
         thinkingBuffer.clear();
+        if (serverRunning.value) activeTurnEpoch += 1;
         serverRunning.value = false;
         stopRequested.value = false;
         notice.value = event.paused
           ? "The gateway paused this turn; continuation is pending."
           : "The assistant turn was interrupted.";
-        void refreshTranscript(false);
-        void loadSessions();
-        void drainPendingQueue();
+        void Promise.all([refreshTranscript(false), loadSessions()])
+          .finally(() => { void drainPendingQueue(); });
         break;
       }
 
@@ -2973,13 +3231,13 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       tokenBuffer.clear();
       reasoningBuffer.clear();
       thinkingBuffer.clear();
+      if (serverRunning.value) activeTurnEpoch += 1;
       serverRunning.value = false;
       stopRequested.value = false;
       replyFailure.value = null;
       replyFailureProjection.value = null;
       notice.value = "Response completed. Refreshing the server transcript…";
-      void refreshTranscript(true);
-      void drainPendingQueue();
+      void refreshTranscript(true).finally(() => { void drainPendingQueue(); });
       break;
     }
 
@@ -2992,17 +3250,19 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
         reasoningText.value = "";
         sealedReasoning.value = [];
         thinkingText.value = "";
+        if (serverRunning.value) activeTurnEpoch += 1;
         serverRunning.value = false;
         stopRequested.value = false;
+        void refreshTranscript(false).finally(() => { void drainPendingQueue(); });
         break;
       }
       if (streamingText.value || reasoningText.value) sealCurrentSegment();
       sealedReasoning.value = [];
+      if (serverRunning.value) activeTurnEpoch += 1;
       serverRunning.value = false;
       stopRequested.value = false;
       notice.value = "Response finished. Refreshing the server transcript…";
-      void refreshTranscript(true);
-      void drainPendingQueue();
+      void refreshTranscript(true).finally(() => { void drainPendingQueue(); });
       break;
   }
 }
@@ -3026,6 +3286,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  replyPauseLifecycle.dispose();
   projectionLoadGeneration += 1;
   localProjectionStore.close();
   transcriptRequestGeneration += 1;
@@ -3588,7 +3849,7 @@ onUnmounted(() => {
       </div>
       <div class="chat-composer-footer">
         <span class="muted">
-          {{ serverRunning ? "Assistant turn is active; wait for completion" : runtimeSessionId ? "Connected to runtime session" : "Resume a session to enable chat" }}
+          {{ serverRunning ? "Assistant turn is active; choose how this message should be applied" : replyPaused ? "The gateway paused this turn; new messages will wait in the local queue" : hasPendingSubmission || acceptedTurnPending ? "A previous send is waiting for its turn to start" : runtimeSessionId ? "Connected to runtime session" : "Resume a session to enable chat" }}
         </span>
         <button class="control" type="button" :disabled="sending || voiceRecording || voiceTranscribing || dictating || gateway.status !== 'ready' || !runtimeSessionId" @click="startDictation">
           Dictate
@@ -3603,14 +3864,23 @@ onUnmounted(() => {
         <button class="control" type="button" :disabled="sending || gateway.status !== 'ready' || !runtimeSessionId" @click="fileInput?.click()">
           Attach files
         </button>
-        <button v-if="serverRunning" class="control" type="button" :disabled="stopRequested || gateway.status !== 'ready'" @click="stopCurrentTurn">
+        <label v-if="serverRunning || replyPaused || hasPendingSubmission || acceptedTurnPending" class="chat-busy-mode-control">
+          <span>When busy</span>
+          <select v-model="busySendMode" class="field-input" :disabled="sending || stopRequested">
+            <option value="CORRECT">Replace current direction</option>
+            <option value="GUIDE">Guide current turn</option>
+            <option value="QUEUE">Queue after current turn</option>
+            <option value="INTERRUPT">Interrupt then replace</option>
+          </select>
+        </label>
+        <button v-if="serverRunning || replyPaused" class="control" type="button" :disabled="stopRequested || gateway.status !== 'ready'" @click="stopCurrentTurn">
           {{ stopRequested ? "Stopping…" : "Stop" }}
         </button>
-        <button v-if="serverRunning" class="primary-button" type="button" :disabled="!canQueue && !canSubmitSlashCommand" @click="queuePrompt">
+        <button v-if="serverRunning || replyPaused || hasPendingSubmission || acceptedTurnPending" class="control" type="button" :disabled="!canQueue && !canSubmitSlashCommand" @click="queuePrompt">
           {{ sending ? "Queueing…" : "Queue" }}
         </button>
-        <button v-else class="primary-button" type="submit" :disabled="!canSend && !canSubmitSlashCommand">
-          {{ sending ? "Sending…" : "Send" }}
+        <button class="primary-button" type="submit" :disabled="!canSend && !canSubmitSlashCommand">
+          {{ sending ? "Sending…" : (serverRunning || replyPaused || acceptedTurnPending || hasPendingSubmission) && (replyPaused || busySendMode === "QUEUE") ? "Queue locally" : serverRunning && busySendMode === "INTERRUPT" ? "Interrupt & replace" : serverRunning && busySendMode === "GUIDE" ? "Guide" : serverRunning && busySendMode === "CORRECT" ? "Replace" : acceptedTurnPending || hasPendingSubmission ? "Queue locally" : "Send" }}
         </button>
       </div>
     </form>
@@ -3710,6 +3980,8 @@ onUnmounted(() => {
 .chat-composer label { font-size: 12px; font-weight: 600; }
 .chat-composer textarea { width: 100%; resize: vertical; }
 .chat-composer-footer { justify-content: space-between; }
+.chat-busy-mode-control { display: inline-flex; align-items: center; gap: 7px; font-size: 11px; color: var(--md-sys-color-on-surface-variant); }
+.chat-busy-mode-control .field-input { width: auto; min-width: 180px; max-width: min(48vw, 280px); padding: 7px 10px; font-size: 11px; }
 @media (max-width: 600px) {
   .chat-toolbar { align-items: stretch; }
   .chat-toolbar label { flex-basis: 100%; }

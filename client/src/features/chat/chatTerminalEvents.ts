@@ -7,6 +7,7 @@ export interface ReplyFailure {
 export const REPETITION_LOOP_INTERRUPTED =
   "[the reply degenerated into a repetition loop and was interrupted]";
 export const CONTINUING_NOTICE = "Continuing…";
+export const OPERATION_INTERRUPTED_NOTICE = "Operation interrupted.";
 
 const OPERATION_INTERRUPTED = /^Operation interrupted(?:\.|(?::| during) [^\n]*\.)$/;
 
