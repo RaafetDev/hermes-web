@@ -234,10 +234,10 @@ let previousGatewayEventHandler: ((event: ParsedGatewayEvent) => void) | undefin
 let previousGatewayFrameHandler: ((frame: IncomingGatewayFrame) => void) | undefined;
 
 watch(
-  () => [selectedSessionId.value, runtimeSessionId.value, resuming.value] as const,
-  ([storedSessionId, runtimeId, isResuming]) => {
+  () => [props.gateway, selectedSessionId.value, runtimeSessionId.value, resuming.value] as const,
+  ([gateway, storedSessionId, runtimeId, isResuming]) => {
     if (storedSessionId && runtimeId && !isResuming) {
-      props.gateway.registerSessionAlias(storedSessionId, runtimeId);
+      gateway.registerSessionAlias(storedSessionId, runtimeId);
     }
   }
 );
