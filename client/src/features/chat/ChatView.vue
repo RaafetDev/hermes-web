@@ -637,7 +637,7 @@ async function drainPendingQueue(): Promise<void> {
         const fullText = fileRefs.length
           ? fileRefs.join("\n") + (next.text.trim() ? `\n\n${next.text}` : "")
           : next.text;
-        let result: Awaited<ReturnType<typeof submitPrompt>>;
+        let result: { status?: string; user_row_id?: number };
 
         if (files.length === 0 && (next.mode === "INTERRUPT" || next.mode === "CORRECT")) {
           correctionRoute = true;
@@ -692,7 +692,7 @@ async function drainPendingQueue(): Promise<void> {
         refreshPendingSends();
 
         if (state === "ACCEPTED") {
-          if (!serverRunning.value) acceptedTurnPending.value = true;
+          if (result.status === "queued" || !serverRunning.value) acceptedTurnPending.value = true;
           notice.value = "Hermes accepted the queued prompt. Waiting for the next turn and exact transcript reconciliation.";
           await Promise.all([refreshTranscript(), loadSessions()]);
           continue;
@@ -976,7 +976,7 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
     if (nextState === "ACCEPTED") {
       draft.value = "";
       removePendingAttachments(files);
-      if (!serverRunning.value) acceptedTurnPending.value = true;
+      if (result.status === "queued" || !serverRunning.value) acceptedTurnPending.value = true;
       notice.value = route === "REDIRECT"
         ? "Hermes accepted the correction for the active turn."
         : route === "STEER"
@@ -2489,10 +2489,10 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
     }
 
     case "message.start": {
-      activeTurnEpoch += 1;
-      acceptedTurnPending.value = false;
       const admission = streamGate.evaluate(event);
       if (admission.kind !== "accept") return;
+      activeTurnEpoch += 1;
+      acceptedTurnPending.value = false;
       currentTurnNoticeTexts.clear();
       liveRows.value = liveRows.value.filter(row => row.status !== "Failed partial");
       replyFailure.value = null;
