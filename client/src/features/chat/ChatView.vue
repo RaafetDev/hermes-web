@@ -2229,6 +2229,12 @@ function toggleClarifyChoice(qid: string, choice: string, multiSelect: boolean):
   clarifyAnswers.value = { ...clarifyAnswers.value, [qid]: { ...current, selected } };
 }
 
+function setClarifyCustom(qid: string, event: Event): void {
+  const value = (event.target as HTMLInputElement | null)?.value ?? "";
+  const current = clarifyAnswers.value[qid] ?? { selected: [], custom: "" };
+  clarifyAnswers.value = { ...clarifyAnswers.value, [qid]: { ...current, custom: value } };
+}
+
 function dismissClarifyPrompt(): void {
   clearClarifyPrompt(true);
   notice.value = "Clarification dismissed.";
@@ -3306,7 +3312,8 @@ onUnmounted(() => {
             <label class="chat-clarify-custom">
               <span>{{ question.choices.length ? "Other (optional)" : "Your response" }}</span>
               <input
-                v-model="clarifyAnswers[question.qid].custom"
+                :value="clarifyAnswers[question.qid]?.custom ?? ''"
+                @input="setClarifyCustom(question.qid, $event)"
                 class="field-input"
                 type="text"
                 :disabled="clarifyBusy"
