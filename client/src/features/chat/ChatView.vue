@@ -638,6 +638,7 @@ async function drainPendingQueue(): Promise<void> {
         const fullText = fileRefs.length
           ? fileRefs.join("\n") + (next.text.trim() ? `\n\n${next.text}` : "")
           : next.text;
+        const turnEpochBeforeSend = activeTurnEpoch;
         let result: { status?: string; user_row_id?: number };
 
         if (files.length === 0 && (next.mode === "INTERRUPT" || next.mode === "CORRECT")) {
@@ -693,7 +694,9 @@ async function drainPendingQueue(): Promise<void> {
         refreshPendingSends();
 
         if (state === "ACCEPTED") {
-          if (result.status === "queued" || !serverRunning.value) acceptedTurnPending.value = true;
+          if (activeTurnEpoch === turnEpochBeforeSend && (result.status === "queued" || !serverRunning.value)) {
+            acceptedTurnPending.value = true;
+          }
           notice.value = "Hermes accepted the queued prompt. Waiting for the next turn and exact transcript reconciliation.";
           await Promise.all([refreshTranscript(), loadSessions()]);
           continue;
@@ -926,6 +929,7 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
     const fullText = fileRefs.length
       ? fileRefs.join("\n") + (text.trim() ? `\n\n${text}` : "")
       : text;
+    const turnEpochBeforeSend = activeTurnEpoch;
     promptStarted = true;
     const result = route === "REDIRECT"
       ? await redirectSession(props.gateway, runtimeId, fullText)
@@ -977,7 +981,9 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
     if (nextState === "ACCEPTED") {
       draft.value = "";
       removePendingAttachments(files);
-      if (result.status === "queued" || !serverRunning.value) acceptedTurnPending.value = true;
+      if (activeTurnEpoch === turnEpochBeforeSend && (result.status === "queued" || !serverRunning.value)) {
+        acceptedTurnPending.value = true;
+      }
       notice.value = route === "REDIRECT"
         ? "Hermes accepted the correction for the active turn."
         : route === "STEER"
@@ -3330,7 +3336,7 @@ onUnmounted(() => {
       </div>
       <div class="chat-composer-footer">
         <span class="muted">
-          {{ serverRunning ? "Assistant turn is active; wait for completion" : runtimeSessionId ? "Connected to runtime session" : "Resume a session to enable chat" }}
+          {{ serverRunning ? "Assistant turn is active; choose how this message should be applied" : hasPendingSubmission ? "A previous send is still being confirmed" : runtimeSessionId ? "Connected to runtime session" : "Resume a session to enable chat" }}
         </span>
         <button class="control" type="button" :disabled="sending || voiceRecording || voiceTranscribing || dictating || gateway.status !== 'ready' || !runtimeSessionId" @click="startDictation">
           Dictate
