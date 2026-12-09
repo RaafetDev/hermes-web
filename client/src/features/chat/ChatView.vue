@@ -233,6 +233,15 @@ let outboxInitPromise: Promise<boolean> | null = null;
 let previousGatewayEventHandler: ((event: ParsedGatewayEvent) => void) | undefined;
 let previousGatewayFrameHandler: ((frame: IncomingGatewayFrame) => void) | undefined;
 
+watch(
+  () => [selectedSessionId.value, runtimeSessionId.value] as const,
+  ([storedSessionId, runtimeId]) => {
+    if (storedSessionId && runtimeId) {
+      props.gateway.registerSessionAlias(storedSessionId, runtimeId);
+    }
+  }
+);
+
 watch(() => runtimeSessionId.value, () => {
   activeTurnEpoch += 1;
   turnStartEpoch += 1;
