@@ -58,6 +58,7 @@ const selectedSessionId = ref("");
 const runtimeSessionId = ref("");
 const transcript = ref<SessionMessage[]>([]);
 const transcriptLoading = ref(false);
+const transcriptSyncReady = ref(false);
 const sessionsLoading = ref(false);
 const resuming = ref(false);
 const sending = ref(false);
@@ -229,6 +230,7 @@ watch(() => runtimeSessionId.value, () => {
   acceptedTurnPending.value = false;
   serverRunning.value = false;
   stopRequested.value = false;
+  transcriptSyncReady.value = false;
   projectionLoadGeneration += 1;
   auxiliary.value = createInitialChatAuxiliaryState();
   messageReactions.value = {};
@@ -555,6 +557,7 @@ async function drainPendingQueue(): Promise<void> {
     props.gateway.status !== "ready" ||
     serverRunning.value ||
     acceptedTurnPending.value ||
+    !transcriptSyncReady.value ||
     transcriptLoading.value ||
     hasUncertainReceipt.value ||
     sending.value
@@ -574,6 +577,7 @@ async function drainPendingQueue(): Promise<void> {
       props.gateway.status === "ready" &&
       !serverRunning.value &&
       !acceptedTurnPending.value &&
+      transcriptSyncReady.value &&
       !transcriptLoading.value &&
       !hasUncertainReceipt.value &&
       props.gateway.capabilities.sessionAuthority === sessionAuthority
@@ -961,11 +965,12 @@ async function loadSessions(): Promise<void> {
   }
 }
 
-async function refreshTranscript(clearLive = false): Promise<void> {
+async function refreshTranscript(clearLive = false): Promise<boolean> {
   const sessionId = selectedSessionId.value;
-  if (!sessionId) return;
+  if (!sessionId) return false;
   const requestGeneration = ++transcriptRequestGeneration;
   transcriptLoading.value = true;
+  transcriptSyncReady.value = false;
   try {
     const page = await props.service.getSessionMessages(sessionId, {
       limit: 50,
@@ -973,22 +978,29 @@ async function refreshTranscript(clearLive = false): Promise<void> {
       order: "latest",
       includeCompacted: true
     });
-    if (requestGeneration === transcriptRequestGeneration && selectedSessionId.value === sessionId) {
-      transcript.value = page.messages ?? [];
-      await reconcilePendingSends(page.messages ?? [], sessionId);
-      if (requestGeneration !== transcriptRequestGeneration || selectedSessionId.value !== sessionId) return;
-      // The REST transcript is authoritative after a terminal gateway event.
-      if (clearLive) {
-        // Keep reducer-owned system rows and an interrupted partial while discarding completed stream fragments.
-        clearLiveTurn(true);
-      }
+    if (requestGeneration !== transcriptRequestGeneration || selectedSessionId.value !== sessionId) return false;
+    transcript.value = page.messages ?? [];
+    await reconcilePendingSends(page.messages ?? [], sessionId);
+    if (requestGeneration !== transcriptRequestGeneration || selectedSessionId.value !== sessionId) return false;
+    if (clearLive) {
+      // Keep reducer-owned system rows and an interrupted partial while discarding completed stream fragments.
+      clearLiveTurn(true);
     }
+    transcriptSyncReady.value = true;
+    return true;
   } catch (cause) {
     if (requestGeneration === transcriptRequestGeneration && selectedSessionId.value === sessionId) {
       error.value = cause instanceof Error ? cause.message : "Could not refresh the transcript.";
+      transcriptSyncReady.value = false;
     }
+    return false;
   } finally {
-    if (requestGeneration === transcriptRequestGeneration) transcriptLoading.value = false;
+    if (requestGeneration === transcriptRequestGeneration) {
+      transcriptLoading.value = false;
+      if (transcriptSyncReady.value && !serverRunning.value && !acceptedTurnPending.value) {
+        void drainPendingQueue();
+      }
+    }
   }
 }
 
