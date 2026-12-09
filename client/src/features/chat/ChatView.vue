@@ -23,6 +23,7 @@ import { createBrowserPendingAttachmentStore } from "./pendingAttachmentStore";
 import { canOptimizeImage, prepareImageUpload } from "./imageUploadPreparation";
 import { StreamingBuffer } from "./streamingBuffer";
 import { applyToolOutputRisk } from "./toolRisk";
+import { reduceChatToolEvent } from "./chatToolEvents";
 import { CONTINUING_NOTICE, isGatewayInterruptSentinel, isTitleGenerationFailure, replyFailureFromPayload, REPETITION_LOOP_INTERRUPTED } from "./chatTerminalEvents";
 import { createInitialChatAuxiliaryState, reduceChatAuxiliaryEvent } from "./chatEventReducer";
 import { createBrowserChatLocalProjectionStore, type ChatLocalProjection } from "./chatProjectionStore";
@@ -145,6 +146,7 @@ const liveRows = ref<Array<{
   risk?: string;
   findings?: string[];
   redacted?: boolean;
+  progressPreview?: string;
   pluginCard?: { pluginId: string; cardId: string; directiveName: string | null; directiveAttrs: Record<string, string> };
   pluginCardSummary?: string;
   createdAt?: number;
@@ -185,14 +187,6 @@ const gatewayEventListener = (event: ParsedGatewayEvent) => {
   previousGatewayEventHandler?.(event);
   handleGatewayEvent(event);
 };
-
-function findLastToolRowIndex(matches: (row: typeof liveRows.value[number]) => boolean): number {
-  for (let index = liveRows.value.length - 1; index >= 0; index -= 1) {
-    const row = liveRows.value[index];
-    if (row && matches(row)) return index;
-  }
-  return -1;
-}
 
 const selectedSession = computed(() =>
   sessions.value.find((session) => session.id === selectedSessionId.value) ?? null
@@ -2520,50 +2514,21 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       if (event.text) reasoningText.value = event.text;
       break;
 
-    case "tool.start": {
+    case "tool.start":
+      // Match Android's transition barrier: drain pending text/reasoning before
+      // sealing the segment and appending the tool invocation.
+      tokenBuffer.flushPending();
+      reasoningBuffer.flushPending();
+      thinkingBuffer.flushPending();
       if (streamingText.value || reasoningText.value) sealCurrentSegment();
-      liveRows.value.push({
-        id: nextLiveId(),
-        role: "tool",
-        content: event.payload ? JSON.stringify(event.payload, null, 2) : "",
-        toolName: event.name ?? "Tool",
-        toolId: event.toolId ?? undefined,
-        status: "running"
-      });
+      liveRows.value = reduceChatToolEvent(liveRows.value, event, nextLiveId);
       break;
-    }
 
-    case "tool.complete": {
-      const index = findLastToolRowIndex((row) =>
-        row.role === "tool" &&
-        (event.toolId ? row.toolId === event.toolId : row.toolName === event.name) &&
-        row.status === "running"
-      );
-      if (index >= 0) {
-        const row = liveRows.value[index];
-        if (row) {
-          liveRows.value[index] = {
-            ...row,
-            content: event.payload ? JSON.stringify(event.payload, null, 2) : row.content,
-            status: "completed"
-          };
-        }
-      }
+    case "tool.complete":
+    case "tool.progress":
+    case "tool.generating":
+      liveRows.value = reduceChatToolEvent(liveRows.value, event, nextLiveId);
       break;
-    }
-
-    case "tool.progress": {
-      const index = findLastToolRowIndex((row) =>
-        row.role === "tool" && (event.toolId ? row.toolId === event.toolId : row.toolName === event.name)
-      );
-      if (index >= 0 && liveRows.value[index]) {
-        liveRows.value[index] = {
-          ...liveRows.value[index]!,
-          content: event.preview ?? liveRows.value[index]!.content
-        };
-      }
-      break;
-    }
 
     case "tool.output_risk": {
       liveRows.value = applyToolOutputRisk(liveRows.value, event);
@@ -3146,6 +3111,7 @@ onUnmounted(() => {
             <template v-if="row.source.redacted && (row.source.risk === 'high' || row.source.risk === 'medium')"> · Redacted</template>
           </span>
           <pre v-if="row.source.role === 'tool'">{{ row.text }}</pre>
+          <small v-if="row.source.role === 'tool' && row.source.progressPreview" class="chat-tool-progress">{{ row.source.progressPreview }}</small>
           <div v-else-if="row.source.role === 'system' && row.source.pluginCard" class="chat-plugin-card"><p>{{ row.source.content }}</p><small v-if="row.source.pluginCardSummary">{{ row.source.pluginCardSummary }}</small></div>
           <p v-else-if="row.source.role === 'system'">{{ row.source.content }}</p>
           <template v-else-if="row.source.role === 'assistant'" v-for="segment in row.segments" :key="segment.key">
@@ -3321,6 +3287,7 @@ onUnmounted(() => {
 .chat-tool-risk { display: inline-flex; align-items: center; width: fit-content; margin-top: 8px; font-size: 11px; font-weight: 600; }
 .chat-tool-risk-high { color: var(--md-sys-color-error); }
 .chat-tool-risk-medium, .chat-tool-risk-redacted { color: var(--md-sys-color-tertiary); }
+.chat-tool-progress { display: block; margin-top: 6px; color: var(--md-sys-color-on-surface-variant); font-size: 11px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-message header { display: flex; align-items: center; gap: 8px; font-size: 11px; }
 .chat-message header .muted { margin-inline-start: auto; }
 .chat-message p, .chat-message pre { margin: 9px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 13px; line-height: 1.55; }

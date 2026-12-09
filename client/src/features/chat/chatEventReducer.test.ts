@@ -108,4 +108,27 @@ describe("chat auxiliary gateway event reducer", () => {
     expect(state.subagents[0]).toMatchObject({ status: "completed", summary: "Finished" });
     expect(state.subagents[0]?.logs.at(-1)).toMatchObject({ text: "Finished", isSummary: true });
   });
+  it("hydrates todos from the todo tool payload when no todo.updated event was sent", () => {
+    const next = reduceChatAuxiliaryEvent(createInitialChatAuxiliaryState(), {
+      type: "tool.start",
+      name: "todo",
+      sessionId: "runtime-1",
+      payload: { args: { todos: [{ id: "t1", text: "Review source", status: "in_progress" }] } }
+    }, "runtime-1");
+    expect(next.todos).toEqual([
+      { id: "t1", content: "Review source", status: "in_progress", parent: null }
+    ]);
+  });
+
+  it("does not erase an existing todo plan when a todo tool payload is empty or malformed", () => {
+    const existing = {
+      ...createInitialChatAuxiliaryState(),
+      todos: [{ id: "t1", content: "Keep this", status: "pending", parent: null }]
+    };
+    const next = reduceChatAuxiliaryEvent(existing, {
+      type: "tool.complete", name: "todo", sessionId: "runtime-1", payload: { result: { todos: [] } }
+    }, "runtime-1");
+    expect(next.todos).toEqual(existing.todos);
+  });
+
 });
