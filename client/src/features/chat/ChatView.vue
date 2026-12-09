@@ -235,7 +235,7 @@ const gatewayFrameListener = (frame: IncomingGatewayFrame) => {
     server_request_id: frame.id,
     payload: { ...frame.params, server_request_id: frame.id }
   });
-  if (event) surfaceClarifyEvent(event);
+  if (event) handleGatewayEvent(event);
 };
 
 const selectedSession = computed(() =>
