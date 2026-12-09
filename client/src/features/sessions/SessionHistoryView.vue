@@ -12,8 +12,9 @@ import {
   type SessionTreeItem
 } from "@hermes-web/shared";
 import { HermesSessionService } from "../../services/sessions/sessionService";
+import type { HermesGatewaySocket } from "../../services/gateway/gatewaySocket";
 
-const props = defineProps<{ service: HermesSessionService }>();
+const props = defineProps<{ service: HermesSessionService; gateway?: HermesGatewaySocket | null }>();
 const PAGE_SIZE = 50;
 const SEARCH_PAGE_SIZE = 20;
 const sessions = ref<SessionInfo[]>([]);
@@ -219,6 +220,7 @@ async function deleteSession(session: SessionInfo): Promise<void> {
   error.value = "";
   try {
     await props.service.deleteSession(session.id);
+    props.gateway?.forgetDeletedSessions(new Set([session.id]));
     if (selectedSession.value?.id === session.id) closeTranscript();
     await loadSessions(true);
   } catch (cause) {

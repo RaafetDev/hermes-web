@@ -233,6 +233,15 @@ let outboxInitPromise: Promise<boolean> | null = null;
 let previousGatewayEventHandler: ((event: ParsedGatewayEvent) => void) | undefined;
 let previousGatewayFrameHandler: ((frame: IncomingGatewayFrame) => void) | undefined;
 
+watch(
+  () => [props.gateway, selectedSessionId.value, runtimeSessionId.value, resuming.value] as const,
+  ([gateway, storedSessionId, runtimeId, isResuming]) => {
+    if (storedSessionId && runtimeId && !isResuming) {
+      gateway.registerSessionAlias(storedSessionId, runtimeId);
+    }
+  }
+);
+
 watch(() => runtimeSessionId.value, () => {
   activeTurnEpoch += 1;
   turnStartEpoch += 1;

@@ -302,6 +302,38 @@ describe("HermesGatewaySocket", () => {
     expect(messageEvents.map((event) => event.token)).toEqual(["live-12", "replayed-13", "live-14"]);
   });
 
+  it("forgets the runtime replay watermark when its stored History session is deleted", async () => {
+    let fake!: FakeWebSocket;
+    const client = new HermesGatewaySocket((url) => {
+      fake = new FakeWebSocket(url);
+      return fake as unknown as WebSocket;
+    });
+    const opening = client.connect(ServerEndpoint.parse("https://dashboard.test/"), "ticket", "ticket-value");
+    fake.open();
+    await opening;
+    const onEvent = vi.fn();
+    client.onEvent = onEvent;
+
+    client.registerSessionAlias("stored-session", "runtime-session");
+    const notification = {
+      method: "event",
+      params: {
+        type: "message.delta",
+        session_id: "runtime-session",
+        seq: 1,
+        payload: { text: "first", turn_id: "turn-1", segment: 0, offset: 0 }
+      }
+    };
+    fake.receive(notification);
+    expect(onEvent.mock.calls.filter(([event]) => event.type === "message.delta")).toHaveLength(1);
+
+    client.forgetDeletedSessions(new Set(["stored-session"]));
+    fake.receive(notification);
+
+    // A stale runtime watermark must not survive deletion of its persisted History alias.
+    expect(onEvent.mock.calls.filter(([event]) => event.type === "message.delta")).toHaveLength(2);
+  });
+
   it("emits typed upstream chat events alongside the raw notification frame", async () => {
     let fake!: FakeWebSocket;
     const client = new HermesGatewaySocket((url) => { fake = new FakeWebSocket(url); return fake as unknown as WebSocket; });
