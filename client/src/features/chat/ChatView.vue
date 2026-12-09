@@ -834,7 +834,7 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
       mode: plan.mode,
       state: queueLocally ? "QUEUED" : "SENDING",
       createdAt: nextPendingSendCreatedAt(),
-      attempts: 1,
+      attempts: queueLocally ? 0 : 1,
       requiresAttachmentRecovery: false,
       userRowId: null,
       requiresExactReconciliation: false,
