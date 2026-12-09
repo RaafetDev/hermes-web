@@ -237,6 +237,7 @@ let currentTurnLiveRowStart = 0;
 const currentTurnNoticeTexts = new Set<string>();
 let transcriptRequestGeneration = 0;
 let resumeRequestGeneration = 0;
+let activeResumeRequestGeneration: number | null = null;
 let projectionLoadGeneration = 0;
 let sendStore: ChatSendStore = createBrowserChatSendStore();
 const attachmentStore = createBrowserPendingAttachmentStore();
@@ -257,7 +258,10 @@ watch(
 
 watch(() => selectedSessionId.value, () => {
   resumeRequestGeneration += 1;
-  resuming.value = false;
+  if (activeResumeRequestGeneration !== null) {
+    activeResumeRequestGeneration = null;
+    resuming.value = false;
+  }
   currentSessionTitle.value = null;
 });
 
@@ -1103,8 +1107,12 @@ async function createNewSession(): Promise<void> {
 
 async function resumeSession(): Promise<void> {
   const requestGeneration = ++resumeRequestGeneration;
+  activeResumeRequestGeneration = requestGeneration;
   compressRequestGeneration += 1;
-  if (!await initializeOutbox() || requestGeneration !== resumeRequestGeneration) return;
+  if (!await initializeOutbox() || requestGeneration !== resumeRequestGeneration) {
+    if (activeResumeRequestGeneration === requestGeneration) activeResumeRequestGeneration = null;
+    return;
+  }
   const sessionId = selectedSessionId.value;
   if (!sessionId) return;
   if (props.gateway.status !== "ready") {
@@ -1157,7 +1165,10 @@ async function resumeSession(): Promise<void> {
     runtimeSessionId.value = "";
     error.value = cause instanceof Error ? cause.message : "Could not resume this session.";
   } finally {
-    if (requestGeneration === resumeRequestGeneration) resuming.value = false;
+    if (requestGeneration === resumeRequestGeneration) {
+      if (activeResumeRequestGeneration === requestGeneration) activeResumeRequestGeneration = null;
+      resuming.value = false;
+    }
   }
 }
 
@@ -2937,6 +2948,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       )) break;
       // Fence a late session.resume response so it cannot rebind the reclaimed runtime.
       resumeRequestGeneration += 1;
+      activeResumeRequestGeneration = null;
       transcriptRequestGeneration += 1;
       activeTurnEpoch += 1;
       turnStartEpoch += 1;
