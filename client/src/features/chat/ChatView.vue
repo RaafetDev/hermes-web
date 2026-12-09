@@ -2196,10 +2196,15 @@ function surfaceClarifyEvent(event: ParsedGatewayEvent): void {
     executionGeneration: event.executionGeneration ?? null,
     lockedAnswers: event.lockedAnswers ?? {}
   };
-  if (id && clarifyPrompt.value?.clarifyId === id) {
+  const activePrompt = clarifyPrompt.value;
+  const isSameRequest = Boolean(activePrompt && (
+    (id && activePrompt.clarifyId === id) ||
+    (prompt.serverRequestId && activePrompt.serverRequestId === prompt.serverRequestId)
+  ));
+  if (isSameRequest && activePrompt) {
     clarifyPrompt.value = {
       ...prompt,
-      lockedAnswers: { ...clarifyPrompt.value.lockedAnswers, ...prompt.lockedAnswers }
+      lockedAnswers: { ...activePrompt.lockedAnswers, ...prompt.lockedAnswers }
     };
     return;
   }
@@ -2260,7 +2265,7 @@ async function submitClarifyResponse(): Promise<void> {
     generation === clarifyRequestGeneration &&
     runtimeSessionId.value === sessionId &&
     props.scope === scope &&
-    (!requestId || !settledClarifyIds.has(requestId));
+    requestIds.every(value => !settledClarifyIds.has(value));
 
   try {
     if (prompt.serverRequestId && props.gateway.capabilities.canonicalClarifyBatch && isBatchPayload) {
@@ -2657,9 +2662,13 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
     case "clarify.expire":
     case "clarify.settled":
       if (event.clarifyId) markClarifySettled(event.clarifyId);
-      if (!event.clarifyId || clarifyPrompt.value?.clarifyId === event.clarifyId) {
+      if (
+        !event.clarifyId ||
+        clarifyPrompt.value?.clarifyId === event.clarifyId ||
+        clarifyPrompt.value?.serverRequestId === event.clarifyId
+      ) {
         if (event.type === "clarify.expire") notice.value = "Clarification request expired.";
-        clearClarifyPrompt(false);
+        clearClarifyPrompt(true);
       }
       break;
     case "request.cancel":
