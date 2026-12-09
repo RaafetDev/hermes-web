@@ -239,7 +239,8 @@ export function parseGatewayEvent(params: unknown): ParsedGatewayEvent | null {
       event.choices = primary?.choices ?? legacyOptions ?? [];
       event.questionId = primary?.qid
         ?? stringValue(payload?.qid)
-        ?? stringValue(payload?.question_id);
+        ?? stringValue(payload?.question_id)
+        ?? null;
       event.multiSelect = primary?.multiSelect ?? (payload?.multi_select === true);
       if (isRecord(payload?.locked_answers)) {
         event.lockedAnswers = Object.fromEntries(
