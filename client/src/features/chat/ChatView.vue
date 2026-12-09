@@ -1107,12 +1107,8 @@ async function createNewSession(): Promise<void> {
 
 async function resumeSession(): Promise<void> {
   const requestGeneration = ++resumeRequestGeneration;
-  activeResumeRequestGeneration = requestGeneration;
   compressRequestGeneration += 1;
-  if (!await initializeOutbox() || requestGeneration !== resumeRequestGeneration) {
-    if (activeResumeRequestGeneration === requestGeneration) activeResumeRequestGeneration = null;
-    return;
-  }
+  if (!await initializeOutbox() || requestGeneration !== resumeRequestGeneration) return;
   const sessionId = selectedSessionId.value;
   if (!sessionId) return;
   if (props.gateway.status !== "ready") {
@@ -1122,6 +1118,7 @@ async function resumeSession(): Promise<void> {
 
   transcriptRequestGeneration += 1;
   transcriptLoading.value = false;
+  activeResumeRequestGeneration = requestGeneration;
   resuming.value = true;
   error.value = "";
   notice.value = "";
