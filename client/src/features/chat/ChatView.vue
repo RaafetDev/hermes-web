@@ -78,7 +78,8 @@ const busySendMode = ref<BusySendMode>(loadBusySendMode());
 let activeTurnEpoch = 0;
 let lastPendingSendCreatedAt = 0;
 function nextPendingSendCreatedAt(): number {
-  lastPendingSendCreatedAt = Math.max(Date.now(), lastPendingSendCreatedAt + 1);
+  const persistedMaximum = sendStore.all().reduce((maximum, row) => Math.max(maximum, row.createdAt), 0);
+  lastPendingSendCreatedAt = Math.max(Date.now(), lastPendingSendCreatedAt + 1, persistedMaximum + 1);
   return lastPendingSendCreatedAt;
 }
 watch(busySendMode, mode => {
