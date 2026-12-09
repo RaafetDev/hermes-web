@@ -558,6 +558,7 @@ async function drainPendingQueue(): Promise<void> {
     !selectedSessionId.value ||
     props.gateway.status !== "ready" ||
     serverRunning.value ||
+    replyPaused.value ||
     acceptedTurnPending.value ||
     !transcriptSyncReady.value ||
     transcriptLoading.value ||
@@ -578,6 +579,7 @@ async function drainPendingQueue(): Promise<void> {
       runtimeSessionId.value === runtimeId &&
       props.gateway.status === "ready" &&
       !serverRunning.value &&
+      !replyPaused.value &&
       !acceptedTurnPending.value &&
       transcriptSyncReady.value &&
       !transcriptLoading.value &&
@@ -964,7 +966,7 @@ async function refreshTranscript(clearLive = false): Promise<boolean> {
   } finally {
     if (requestGeneration === transcriptRequestGeneration) {
       transcriptLoading.value = false;
-      if (transcriptSyncReady.value && !serverRunning.value && !acceptedTurnPending.value) {
+      if (transcriptSyncReady.value && !serverRunning.value && !replyPaused.value && !acceptedTurnPending.value) {
         void drainPendingQueue();
       }
     }
