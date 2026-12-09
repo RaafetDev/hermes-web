@@ -257,6 +257,7 @@ watch(
 
 watch(() => selectedSessionId.value, () => {
   resumeRequestGeneration += 1;
+  resuming.value = false;
   currentSessionTitle.value = null;
 });
 
