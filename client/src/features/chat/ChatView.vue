@@ -2222,6 +2222,10 @@ function surfaceClarifyEvent(event: ParsedGatewayEvent): void {
     };
     return;
   }
+  if (activePrompt) {
+    markClarifySettled(activePrompt.clarifyId);
+    markClarifySettled(activePrompt.serverRequestId);
+  }
   const resolved = prompt.questions.length > 0
     ? prompt.questions
     : [{ qid: prompt.questionId || "q0", question: prompt.question, choices: prompt.choices, multiSelect: prompt.multiSelect }];
@@ -2693,7 +2697,8 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
     case "request.cancel":
       if (
         event.requestMethod === "clarify" &&
-        clarifyPrompt.value?.serverRequestId === event.requestId
+        (clarifyPrompt.value?.serverRequestId === event.requestId ||
+          clarifyPrompt.value?.clarifyId === event.requestId)
       ) {
         clearClarifyPrompt(true);
       }
