@@ -27,11 +27,11 @@ import { createBrowserPendingAttachmentStore } from "./pendingAttachmentStore";
 import { canOptimizeImage, prepareImageUpload } from "./imageUploadPreparation";
 import { StreamingBuffer } from "./streamingBuffer";
 import { ChatStreamingController } from "./chatStreamingController";
-import { isCurrentSessionReclaimed, shortSessionTitle } from "./chatSessionEvents";
+import { isCurrentSessionReclaimed, shouldApplySessionTitle, shortSessionTitle } from "./chatSessionEvents";
 import { projectReasoningAvailable, stripSealedReasoning } from "./chatSealedReasoning";
 import { applyToolOutputRisk } from "./toolRisk";
 import { reduceChatToolEvent } from "./chatToolEvents";
-import { CONTINUING_NOTICE, OPERATION_INTERRUPTED_NOTICE, isGatewayInterruptSentinel, isTitleGenerationFailure, replyFailureFromPayload, REPETITION_LOOP_INTERRUPTED } from "./chatTerminalEvents";
+import { CONTINUING_NOTICE, OPERATION_INTERRUPTED_NOTICE, isGatewayInterruptSentinel, isTitleGenerationFailure, replyFailureFromPayload, REPETITION_LOOP_INTERRUPTED, sanitizeReplyErrorDetails } from "./chatTerminalEvents";
 import { createInitialChatAuxiliaryState, reduceChatAuxiliaryEvent } from "./chatEventReducer";
 import { createBrowserChatLocalProjectionStore, type ChatLocalProjection } from "./chatProjectionStore";
 import { classifySlashCommand, parseReasoningSlashArgs } from "./slashCommands";
@@ -58,6 +58,7 @@ const props = defineProps<{
 const DESKTOP_SESSION_SOURCE = "desktop";
 const sessions = ref<SessionInfo[]>([]);
 const selectedSessionId = ref("");
+const currentSessionTitle = ref<string | null>(null);
 const runtimeSessionId = ref("");
 const transcript = ref<SessionMessage[]>([]);
 const transcriptLoading = ref(false);
@@ -235,6 +236,7 @@ let liveRowCounter = 0;
 let currentTurnLiveRowStart = 0;
 const currentTurnNoticeTexts = new Set<string>();
 let transcriptRequestGeneration = 0;
+let resumeRequestGeneration = 0;
 let projectionLoadGeneration = 0;
 let sendStore: ChatSendStore = createBrowserChatSendStore();
 const attachmentStore = createBrowserPendingAttachmentStore();
@@ -252,6 +254,11 @@ watch(
     }
   }
 );
+
+watch(() => selectedSessionId.value, () => {
+  resumeRequestGeneration += 1;
+  currentSessionTitle.value = null;
+});
 
 watch(() => runtimeSessionId.value, () => {
   activeTurnEpoch += 1;
@@ -303,9 +310,14 @@ const gatewayFrameListener = (frame: IncomingGatewayFrame) => {
   if (event) handleGatewayEvent(event);
 };
 
-const selectedSession = computed(() =>
-  sessions.value.find((session) => session.id === selectedSessionId.value) ?? null
-);
+const selectedSession = computed(() => {
+  const session = sessions.value.find((item) => item.id === selectedSessionId.value) ?? null;
+  if (session && currentSessionTitle.value) return { ...session, title: currentSessionTitle.value };
+  if (!session && selectedSessionId.value && currentSessionTitle.value) {
+    return { id: selectedSessionId.value, title: currentSessionTitle.value } as SessionInfo;
+  }
+  return session;
+});
 const renderedTranscript = computed(() => transcript.value.map((original, index) => {
   const originalText = sessionMessageVisibleText(original);
   const source = original.role === "assistant" && isGatewayInterruptSentinel(originalText)
@@ -1089,8 +1101,9 @@ async function createNewSession(): Promise<void> {
 }
 
 async function resumeSession(): Promise<void> {
+  const requestGeneration = ++resumeRequestGeneration;
   compressRequestGeneration += 1;
-  if (!await initializeOutbox()) return;
+  if (!await initializeOutbox() || requestGeneration !== resumeRequestGeneration) return;
   const sessionId = selectedSessionId.value;
   if (!sessionId) return;
   if (props.gateway.status !== "ready") {
@@ -1122,6 +1135,7 @@ async function resumeSession(): Promise<void> {
       omit_messages: true
     });
 
+    if (requestGeneration !== resumeRequestGeneration || selectedSessionId.value !== sessionId) return;
     const runtimeId = typeof result.session_id === "string" ? result.session_id.trim() : "";
     if (!runtimeId) throw new Error("The gateway did not return a runtime session ID.");
     if (typeof result.resumed === "string" && result.resumed !== sessionId) {
@@ -1135,12 +1149,14 @@ async function resumeSession(): Promise<void> {
       ? "Session resumed. The gateway reports an active turn."
       : "Session resumed. You can send a prompt.";
     await refreshTranscript();
+    if (requestGeneration !== resumeRequestGeneration || runtimeSessionId.value !== runtimeId) return;
     void replayPendingApprovals(runtimeId);
   } catch (cause) {
+    if (requestGeneration !== resumeRequestGeneration) return;
     runtimeSessionId.value = "";
     error.value = cause instanceof Error ? cause.message : "Could not resume this session.";
   } finally {
-    resuming.value = false;
+    if (requestGeneration === resumeRequestGeneration) resuming.value = false;
   }
 }
 
@@ -2862,7 +2878,7 @@ function appendGatewayNotice(
 }
 
 function handleGatewayEvent(event: ParsedGatewayEvent): void {
-  const isGlobalEvent = event.type === "background.complete" || event.type === "session.updated" || event.type === "session.title" || event.type === "session.reclaimed";
+  const isGlobalEvent = event.type === "background.complete" || event.type === "session.updated" || event.type === "session.title" || event.type === "session.reclaimed" || event.type === "error";
   if (!isGlobalEvent && (!runtimeSessionId.value || event.sessionId !== runtimeSessionId.value)) return;
 
   if (runtimeSessionId.value) {
@@ -2901,8 +2917,9 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
     case "session.title": {
       const storedId = event.storedSessionId;
       const title = shortSessionTitle(event.title ?? "");
-      const rowKnown = storedId ? sessions.value.some(session => session.id === storedId) : false;
-      if (storedId && title && (storedId === selectedSessionId.value || rowKnown)) {
+      const knownSessionIds = sessions.value.map(session => session.id);
+      if (shouldApplySessionTitle(storedId, title, selectedSessionId.value, knownSessionIds)) {
+        if (storedId === selectedSessionId.value) currentSessionTitle.value = title;
         sessions.value = sessions.value.map(session =>
           session.id === storedId ? { ...session, title } : session
         );
@@ -2917,7 +2934,14 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
         event.runtimeSessionId,
         event.storedSessionId
       )) break;
+      // Fence a late session.resume response so it cannot rebind the reclaimed runtime.
+      resumeRequestGeneration += 1;
       transcriptRequestGeneration += 1;
+      activeTurnEpoch += 1;
+      turnStartEpoch += 1;
+      acceptedTurnStartTarget = null;
+      acceptedTurnPending.value = false;
+      replyPauseLifecycle.reset();
       runtimeSessionId.value = "";
       resuming.value = false;
       transcriptLoading.value = false;
@@ -2925,6 +2949,23 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       stopRequested.value = false;
       notice.value = "";
       error.value = "Live session was reclaimed by the server. Retry to reconnect.";
+      break;
+    }
+
+    case "error": {
+      const message = typeof event.payload?.message === "string"
+        ? event.payload.message
+        : typeof event.payload?.error === "string" ? event.payload.error : "Unknown gateway error";
+      if (serverRunning.value) activeTurnEpoch += 1;
+      serverRunning.value = false;
+      sending.value = false;
+      stopRequested.value = false;
+      replyPauseLifecycle.reset();
+      streamingController.resetStreaming();
+      streamingText.value = "";
+      reasoningText.value = "";
+      thinkingText.value = "";
+      error.value = "Backend error: " + sanitizeReplyErrorDetails(message);
       break;
     }
 
