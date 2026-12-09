@@ -2999,6 +2999,9 @@ onUnmounted(() => {
   compressRequestGeneration += 1;
   modelPickerRequestGeneration += 1;
   btwRequestGeneration += 1;
+  clarifyRequestGeneration += 1;
+  submittingClarifyIds.clear();
+  inFlightClarifyBatches.clear();
   tokenBuffer.clear();
   thinkingBuffer.clear();
   reasoningBuffer.clear();
@@ -3617,11 +3620,11 @@ onUnmounted(() => {
 .chat-clarify-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .chat-clarify-header > div { display: grid; gap: 3px; }
 .chat-clarify-header .muted, .chat-clarify-count { font-size: 12px; color: var(--md-sys-color-on-surface-variant); }
-.chat-clarify-count { padding: 4px 9px; border-radius: var(--hermes-shape-full); background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.chat-clarify-count { padding: 4px 9px; border-radius: 999px; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
 .chat-clarify-question { display: grid; gap: 9px; padding-top: 10px; border-top: 1px solid var(--md-sys-color-outline-variant); }
 .chat-clarify-question > p { margin: 0; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-clarify-choices { display: flex; flex-wrap: wrap; gap: 7px; }
-.chat-clarify-choice { min-height: 36px; padding: 7px 12px; border: 1px solid var(--md-sys-color-outline); border-radius: var(--hermes-shape-full); background: var(--md-sys-color-surface-container); color: var(--md-sys-color-on-surface); cursor: pointer; }
+.chat-clarify-choice { min-height: 36px; padding: 7px 12px; border: 1px solid var(--md-sys-color-outline); border-radius: 999px; background: var(--md-sys-color-surface-container); color: var(--md-sys-color-on-surface); cursor: pointer; }
 .chat-clarify-choice-selected { border-color: var(--md-sys-color-primary); background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
 .chat-clarify-choice:disabled { opacity: .55; cursor: wait; }
 .chat-clarify-custom { display: grid; gap: 5px; font-size: 12px; color: var(--md-sys-color-on-surface-variant); }
