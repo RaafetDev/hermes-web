@@ -24,3 +24,13 @@ export function isCurrentSessionReclaimed(
   }
   return true;
 }
+
+export function shouldApplySessionTitle(
+  storedSessionId: string | null | undefined,
+  title: string | null | undefined,
+  selectedSessionId: string,
+  knownSessionIds: readonly string[]
+): boolean {
+  const id = storedSessionId?.trim();
+  return Boolean(id && title?.trim() && (id === selectedSessionId || knownSessionIds.includes(id)));
+}
