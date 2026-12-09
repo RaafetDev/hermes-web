@@ -27,6 +27,7 @@ import { createBrowserPendingAttachmentStore } from "./pendingAttachmentStore";
 import { canOptimizeImage, prepareImageUpload } from "./imageUploadPreparation";
 import { StreamingBuffer } from "./streamingBuffer";
 import { ChatStreamingController } from "./chatStreamingController";
+import { isCurrentSessionReclaimed, shortSessionTitle } from "./chatSessionEvents";
 import { projectReasoningAvailable, stripSealedReasoning } from "./chatSealedReasoning";
 import { applyToolOutputRisk } from "./toolRisk";
 import { reduceChatToolEvent } from "./chatToolEvents";
@@ -2861,7 +2862,7 @@ function appendGatewayNotice(
 }
 
 function handleGatewayEvent(event: ParsedGatewayEvent): void {
-  const isGlobalEvent = event.type === "background.complete";
+  const isGlobalEvent = event.type === "background.complete" || event.type === "session.updated" || event.type === "session.title" || event.type === "session.reclaimed";
   if (!isGlobalEvent && (!runtimeSessionId.value || event.sessionId !== runtimeSessionId.value)) return;
 
   if (runtimeSessionId.value) {
@@ -2892,6 +2893,41 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
     case "background.complete":
       notice.value = event.label?.trim() ? "Background job finished: " + event.label.trim() : "Background job finished";
       break;
+
+    case "session.updated":
+      void loadSessions();
+      break;
+
+    case "session.title": {
+      const storedId = event.storedSessionId;
+      const title = shortSessionTitle(event.title ?? "");
+      const rowKnown = storedId ? sessions.value.some(session => session.id === storedId) : false;
+      if (storedId && title && (storedId === selectedSessionId.value || rowKnown)) {
+        sessions.value = sessions.value.map(session =>
+          session.id === storedId ? { ...session, title } : session
+        );
+      }
+      break;
+    }
+
+    case "session.reclaimed": {
+      if (!isCurrentSessionReclaimed(
+        runtimeSessionId.value,
+        selectedSessionId.value,
+        event.runtimeSessionId,
+        event.storedSessionId
+      )) break;
+      transcriptRequestGeneration += 1;
+      runtimeSessionId.value = "";
+      resuming.value = false;
+      transcriptLoading.value = false;
+      serverRunning.value = false;
+      stopRequested.value = false;
+      notice.value = "";
+      error.value = "Live session was reclaimed by the server. Retry to reconnect.";
+      break;
+    }
+
     case "status.update": {
       const kind = typeof event.payload?.kind === "string" ? event.payload.kind : "";
       const text = typeof event.payload?.text === "string" ? event.payload.text.trim() : "";
