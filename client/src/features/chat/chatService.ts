@@ -95,6 +95,40 @@ export async function interruptSession(
   );
 }
 
+export interface SessionCorrectionResult {
+  status?: string;
+  text?: string;
+  user_row_id?: number;
+}
+
+/** Redirect the active turn with a corrective replacement, matching SessionCorrectionParams. */
+export async function redirectSession(
+  gateway: GatewayRpcSender,
+  runtimeSessionId: string,
+  text: string
+): Promise<SessionCorrectionResult> {
+  if (!runtimeSessionId.trim()) throw new TypeError("A runtime session ID is required");
+  if (!text.trim()) throw new TypeError("A correction prompt is required");
+  return gateway.sendRpc<SessionCorrectionResult>(mobileGatewayMethods.SESSION_REDIRECT, {
+    session_id: runtimeSessionId,
+    text
+  });
+}
+
+/** Steer the active turn without replacing its current instruction. */
+export async function steerSession(
+  gateway: GatewayRpcSender,
+  runtimeSessionId: string,
+  text: string
+): Promise<SessionCorrectionResult> {
+  if (!runtimeSessionId.trim()) throw new TypeError("A runtime session ID is required");
+  if (!text.trim()) throw new TypeError("A steering instruction is required");
+  return gateway.sendRpc<SessionCorrectionResult>(mobileGatewayMethods.SESSION_STEER, {
+    session_id: runtimeSessionId,
+    text
+  });
+}
+
 /** Generate the exact per-submit identity used on the session-authority route. */
 export function createSubmissionId(): string {
   if (typeof crypto === "undefined" || typeof crypto.randomUUID !== "function") {
