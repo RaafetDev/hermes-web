@@ -2368,8 +2368,7 @@ async function submitClarifyResponse(): Promise<void> {
     }
 
     if (!isCurrent()) return;
-    markClarifySettled(requestId);
-    clearClarifyPrompt(false);
+    clearClarifyPrompt(true);
     serverRunning.value = true;
     notice.value = "Clarification response submitted.";
     void refreshTranscript();
