@@ -29,7 +29,7 @@ import { StreamingBuffer } from "./streamingBuffer";
 import { projectReasoningAvailable, stripSealedReasoning } from "./chatSealedReasoning";
 import { applyToolOutputRisk } from "./toolRisk";
 import { reduceChatToolEvent } from "./chatToolEvents";
-import { CONTINUING_NOTICE, isGatewayInterruptSentinel, isTitleGenerationFailure, replyFailureFromPayload, REPETITION_LOOP_INTERRUPTED } from "./chatTerminalEvents";
+import { CONTINUING_NOTICE, OPERATION_INTERRUPTED_NOTICE, isGatewayInterruptSentinel, isTitleGenerationFailure, replyFailureFromPayload, REPETITION_LOOP_INTERRUPTED } from "./chatTerminalEvents";
 import { createInitialChatAuxiliaryState, reduceChatAuxiliaryEvent } from "./chatEventReducer";
 import { createBrowserChatLocalProjectionStore, type ChatLocalProjection } from "./chatProjectionStore";
 import { classifySlashCommand, parseReasoningSlashArgs } from "./slashCommands";
@@ -68,6 +68,7 @@ const replyPaused = ref(false);
 const replyPauseLifecycle = new ReplyPauseLifecycle(
   paused => { replyPaused.value = paused; },
   () => {
+    settleContinuingNotice(true);
     notice.value = "The gateway did not resume the paused turn before the 120-second limit; queued sends may proceed.";
     void refreshTranscript(false).finally(() => { void drainPendingQueue(); });
   }
@@ -1136,6 +1137,7 @@ async function stopCurrentTurn(): Promise<void> {
   }
 
   replyPauseLifecycle.stop();
+  settleContinuingNotice(true);
   stopRequested.value = true;
   error.value = "";
   notice.value = "Interrupt request sent. Waiting for the gateway's terminal event…";
@@ -2811,6 +2813,15 @@ function persistLocalProjection(row: ChatLocalProjection): void {
   });
 }
 
+function settleContinuingNotice(restoreStopped: boolean): void {
+  liveRows.value = liveRows.value.flatMap(row => {
+    if (row.role !== "system" || row.content !== CONTINUING_NOTICE) return [row];
+    return restoreStopped ? [{ ...row, content: OPERATION_INTERRUPTED_NOTICE }] : [];
+  });
+  currentTurnNoticeTexts.delete(CONTINUING_NOTICE);
+  if (restoreStopped) currentTurnNoticeTexts.add(OPERATION_INTERRUPTED_NOTICE);
+}
+
 function appendGatewayNotice(
   text: string | null | undefined,
   persist = true,
@@ -2988,7 +2999,10 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       if (admission.kind !== "accept") return;
       activeTurnEpoch += 1;
       turnStartEpoch += 1;
-      if (replyPaused.value) replyPauseLifecycle.continue();
+      if (replyPaused.value) {
+        settleContinuingNotice(false);
+        replyPauseLifecycle.continue();
+      }
       if (acceptedTurnStartTarget !== null && turnStartEpoch >= acceptedTurnStartTarget) {
         acceptedTurnStartTarget = null;
         acceptedTurnPending.value = false;
@@ -3104,7 +3118,10 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
 
     case "message.complete": {
       if (event.paused) replyPauseLifecycle.pause();
-      else if (replyPaused.value) replyPauseLifecycle.complete();
+      else if (replyPaused.value) {
+        replyPauseLifecycle.complete();
+        settleContinuingNotice(false);
+      }
       tokenBuffer.flushPending();
       reasoningBuffer.flushPending();
       thinkingBuffer.flushPending();
