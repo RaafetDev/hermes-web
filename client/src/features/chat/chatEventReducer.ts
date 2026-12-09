@@ -42,6 +42,7 @@ export interface AuxiliaryGatewayEvent {
   type: string;
   sessionId: string | null;
   payload: Record<string, unknown> | null;
+  name?: string | null;
   revision?: number | null;
   todos?: unknown;
 }
@@ -149,6 +150,13 @@ export function reduceChatAuxiliaryEvent(
       todos: parseTodos(event.payload, event),
       todoRevision: typeof event.revision === "number" ? event.revision : null
     };
+  }
+
+  // Android also hydrates the current plan from the todo tool's start/complete
+  // payload. Empty or malformed tool payloads must not erase a known plan.
+  if ((event.type === "tool.start" || event.type === "tool.complete") && event.name === "todo") {
+    const todos = parseTodos(event.payload, event);
+    if (todos.length > 0) return { ...state, todos };
   }
 
   if (event.type === "session.usage") {
