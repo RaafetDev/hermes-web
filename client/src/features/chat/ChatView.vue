@@ -2521,13 +2521,13 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       reasoningBuffer.flushPending();
       thinkingBuffer.flushPending();
       if (streamingText.value || reasoningText.value) sealCurrentSegment();
-      liveRows.value = reduceChatToolEvent(liveRows.value, event);
+      liveRows.value = reduceChatToolEvent(liveRows.value, event, nextLiveId);
       break;
 
     case "tool.complete":
     case "tool.progress":
     case "tool.generating":
-      liveRows.value = reduceChatToolEvent(liveRows.value, event);
+      liveRows.value = reduceChatToolEvent(liveRows.value, event, nextLiveId);
       break;
 
     case "tool.output_risk": {
@@ -3287,6 +3287,7 @@ onUnmounted(() => {
 .chat-tool-risk { display: inline-flex; align-items: center; width: fit-content; margin-top: 8px; font-size: 11px; font-weight: 600; }
 .chat-tool-risk-high { color: var(--md-sys-color-error); }
 .chat-tool-risk-medium, .chat-tool-risk-redacted { color: var(--md-sys-color-tertiary); }
+.chat-tool-progress { display: block; margin-top: 6px; color: var(--md-sys-color-on-surface-variant); font-size: 11px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-message header { display: flex; align-items: center; gap: 8px; font-size: 11px; }
 .chat-message header .muted { margin-inline-start: auto; }
 .chat-message p, .chat-message pre { margin: 9px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 13px; line-height: 1.55; }
