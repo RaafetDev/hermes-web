@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isCurrentSessionReclaimed, shortSessionTitle } from "./chatSessionEvents";
+import { isCurrentSessionReclaimed, shortSessionTitle, shouldApplySessionTitle } from "./chatSessionEvents";
 
 describe("chat session lifecycle events", () => {
   it("trims short titles and preserves titles at the 40-character boundary", () => {
@@ -16,6 +16,14 @@ describe("chat session lifecycle events", () => {
   it("falls back to the 40-character cut when the last word boundary is too early", () => {
     expect(shortSessionTitle("short " + "x".repeat(50)))
       .toBe("short " + "x".repeat(34) + "…");
+  });
+
+  it("updates a title only for the selected or known stored session", () => {
+    expect(shouldApplySessionTitle("stored-1", "A title", "stored-2", ["stored-1"])).toBe(true);
+    expect(shouldApplySessionTitle("stored-2", "A title", "stored-2", [])).toBe(true);
+    expect(shouldApplySessionTitle("unknown", "A title", "stored-2", ["stored-1"])).toBe(false);
+    expect(shouldApplySessionTitle("stored-1", " ", "stored-1", [])).toBe(false);
+    expect(shouldApplySessionTitle(null, "A title", "stored-1", ["stored-1"])).toBe(false);
   });
 
   it("only reclaims the currently bound runtime and matching stored session", () => {
