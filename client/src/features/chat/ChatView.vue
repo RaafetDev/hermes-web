@@ -220,6 +220,10 @@ let previousGatewayEventHandler: ((event: ParsedGatewayEvent) => void) | undefin
 let previousGatewayFrameHandler: ((frame: IncomingGatewayFrame) => void) | undefined;
 
 watch(() => runtimeSessionId.value, () => {
+  activeTurnEpoch += 1;
+  acceptedTurnPending.value = false;
+  serverRunning.value = false;
+  stopRequested.value = false;
   projectionLoadGeneration += 1;
   auxiliary.value = createInitialChatAuxiliaryState();
   messageReactions.value = {};
@@ -2485,6 +2489,8 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
     }
 
     case "message.start": {
+      activeTurnEpoch += 1;
+      acceptedTurnPending.value = false;
       const admission = streamGate.evaluate(event);
       if (admission.kind !== "accept") return;
       currentTurnNoticeTexts.clear();
@@ -2655,12 +2661,13 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
         tokenBuffer.clear();
         reasoningBuffer.clear();
         thinkingBuffer.clear();
-        serverRunning.value = false;
+        if (serverRunning.value) activeTurnEpoch += 1;
+        if (serverRunning.value) activeTurnEpoch += 1;
+      serverRunning.value = false;
         stopRequested.value = false;
         notice.value = "The response failed. Sensitive diagnostic values have been redacted.";
-        void refreshTranscript(false);
-        void loadSessions();
-        void drainPendingQueue();
+        void Promise.all([refreshTranscript(false), loadSessions()])
+          .finally(() => { void drainPendingQueue(); });
         break;
       }
 
@@ -2684,14 +2691,14 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
         tokenBuffer.clear();
         reasoningBuffer.clear();
         thinkingBuffer.clear();
+        if (serverRunning.value) activeTurnEpoch += 1;
         serverRunning.value = false;
         stopRequested.value = false;
         notice.value = event.paused
           ? "The gateway paused this turn; continuation is pending."
           : "The assistant turn was interrupted.";
-        void refreshTranscript(false);
-        void loadSessions();
-        void drainPendingQueue();
+        void Promise.all([refreshTranscript(false), loadSessions()])
+          .finally(() => { void drainPendingQueue(); });
         break;
       }
 
@@ -2711,8 +2718,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       replyFailure.value = null;
       replyFailureProjection.value = null;
       notice.value = "Response completed. Refreshing the server transcript…";
-      void refreshTranscript(true);
-      void drainPendingQueue();
+      void refreshTranscript(true).finally(() => { void drainPendingQueue(); });
       break;
     }
 
@@ -2725,8 +2731,11 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
         reasoningText.value = "";
         sealedReasoning.value = [];
         thinkingText.value = "";
-        serverRunning.value = false;
+        if (serverRunning.value) activeTurnEpoch += 1;
+        if (serverRunning.value) activeTurnEpoch += 1;
+      serverRunning.value = false;
         stopRequested.value = false;
+        void refreshTranscript(false).finally(() => { void drainPendingQueue(); });
         break;
       }
       if (streamingText.value || reasoningText.value) sealCurrentSegment();
@@ -2734,8 +2743,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       serverRunning.value = false;
       stopRequested.value = false;
       notice.value = "Response finished. Refreshing the server transcript…";
-      void refreshTranscript(true);
-      void drainPendingQueue();
+      void refreshTranscript(true).finally(() => { void drainPendingQueue(); });
       break;
   }
 }
