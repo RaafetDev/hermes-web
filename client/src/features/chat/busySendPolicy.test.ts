@@ -31,7 +31,7 @@ describe("busy send policy", () => {
       { mode: "INTERRUPT", route: "INTERRUPT" }, true, true
     )).toEqual({ mode: "QUEUE", route: "QUEUE_LOCAL" });
     expect(fenceBusySendPlanAfterTurnChange(
-      { mode: "REDIRECT", route: "REDIRECT" }, true, false
+      { mode: "CORRECT", route: "REDIRECT" }, true, false
     )).toEqual({ mode: "CORRECT", route: "SUBMIT" });
   });
 });
