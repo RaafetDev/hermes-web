@@ -1180,9 +1180,10 @@ async function prepareChatAttachments(
 }
 
 async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<void> {
-  if (mode === "QUEUE"
-    ? !(canQueue.value || (allowIdleQueue && canSend.value))
-    : !canSend.value) return;
+  const queueAllowed = canQueue.value ||
+    (!serverRunning.value && !hasPendingSubmission.value && canSend.value) ||
+    (allowIdleQueue && canSend.value);
+  if (mode === "QUEUE" ? !queueAllowed : !canSend.value) return;
 
   const text = draft.value;
   const files = [...pendingAttachments.value];
@@ -1190,6 +1191,11 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
   const storedSessionId = selectedSessionId.value;
   const runtimeId = runtimeSessionId.value;
   const sessionAuthority = props.gateway.capabilities.sessionAuthority;
+  const wasStreaming = serverRunning.value;
+  const hadOutstandingDelivery = hasPendingSubmission.value;
+  const turnEpochAtClick = activeTurnEpoch;
+  let plan = resolveBusySendPlan(mode, wasStreaming, hadOutstandingDelivery, files.length);
+  let route = plan.route;
   let receiptId = "";
   let receiptStored = false;
   let attachmentRpcStarted = false;
@@ -1218,15 +1224,28 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
       }
       await attachmentStore.save(receiptId, files);
     }
+
+    plan = fenceBusySendPlanAfterTurnChange(
+      plan,
+      activeTurnEpoch !== turnEpochAtClick,
+      serverRunning.value || hasPendingSubmission.value
+    );
+    route = plan.route;
+    if (route === "INTERRUPT" && !serverRunning.value) {
+      plan = { mode: "CORRECT", route: "SUBMIT" };
+      route = "SUBMIT";
+    }
+
+    const queueLocally = route === "QUEUE_LOCAL";
     const receipt: PendingSend = {
       id: receiptId,
       scope: props.scope,
       sessionId: storedSessionId,
       text,
       attachments: attachmentMetadata,
-      mode,
-      state: "SENDING",
-      createdAt: Date.now(),
+      mode: plan.mode,
+      state: queueLocally ? "QUEUED" : "SENDING",
+      createdAt: nextPendingSendCreatedAt(),
       attempts: 1,
       requiresAttachmentRecovery: false,
       userRowId: null,
@@ -1237,6 +1256,55 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
     await sendStore.put(receipt);
     receiptStored = true;
     refreshPendingSends();
+
+    if (queueLocally) {
+      draft.value = "";
+      removePendingAttachments(files);
+      notice.value = "Saved to the local send queue. It will be dispatched after the active turn and transcript refresh finish.";
+      return;
+    }
+
+    if (route === "INTERRUPT") {
+      promptStarted = true;
+      stopRequested.value = true;
+      notice.value = "Interrupt requested. The replacement will be sent after the current turn reaches a terminal event.";
+      const interruptResult = await interruptSession(props.gateway, runtimeId);
+      const targetTurnChanged = activeTurnEpoch !== turnEpochAtClick;
+      let queuedMode: BusySendMode;
+      if (interruptResult.status === "not_interrupted") {
+        queuedMode = "QUEUE";
+      } else if (interruptResult.status === "interrupted") {
+        queuedMode = targetTurnChanged && serverRunning.value ? "QUEUE" : "INTERRUPT";
+      } else {
+        await sendStore.update(receiptId, current => ({
+          ...current,
+          state: "UNKNOWN",
+          requiresExactReconciliation: true
+        }));
+        draft.value = "";
+        removePendingAttachments(files);
+        stopRequested.value = false;
+        refreshPendingSends();
+        error.value = "The interrupt result was not recognized. The replacement is preserved as an uncertain receipt and will not be sent automatically.";
+        return;
+      }
+      await sendStore.update(receiptId, current => ({
+        ...current,
+        state: "QUEUED",
+        mode: queuedMode,
+        requiresExactReconciliation: false,
+        requiresAttachmentRecovery: false,
+        refusalReason: null
+      }));
+      draft.value = "";
+      removePendingAttachments(files);
+      if (!serverRunning.value) stopRequested.value = false;
+      refreshPendingSends();
+      notice.value = queuedMode === "INTERRUPT"
+        ? "The turn was interrupted. The replacement is reserved for dispatch after transcript refresh."
+        : "The turn could not be interrupted safely. The replacement is queued behind the current work.";
+      return;
+    }
 
     const { fileRefs, imageRefs } = await prepareChatAttachments(
       files,
@@ -1257,18 +1325,59 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
       throw new Error("The active session or gateway route changed while attachments were being prepared. The prompt was not submitted.");
     }
 
+    if (route === "REDIRECT" || route === "STEER") {
+      const turnChanged = activeTurnEpoch !== turnEpochAtClick;
+      if (!serverRunning.value || turnChanged) {
+        if (serverRunning.value || hasPendingSubmission.value) {
+          await sendStore.update(receiptId, current => ({
+            ...current,
+            state: "QUEUED",
+            mode: "QUEUE",
+            requiresExactReconciliation: false
+          }));
+          draft.value = "";
+          removePendingAttachments(files);
+          refreshPendingSends();
+          notice.value = "The active turn changed while preparing the correction. It was moved to the local FIFO queue instead of affecting a newer turn.";
+          return;
+        }
+        route = "SUBMIT";
+        plan = { mode: "CORRECT", route: "SUBMIT" };
+        await sendStore.update(receiptId, current => ({ ...current, mode: "CORRECT" }));
+      }
+    }
+
     const fullText = fileRefs.length
       ? fileRefs.join("\n") + (text.trim() ? `\n\n${text}` : "")
       : text;
     promptStarted = true;
-    const result = await submitPrompt(props.gateway, {
-      sessionId: runtimeId,
-      text: fullText,
-      queued: mode === "QUEUE" ? true : undefined,
-      submissionId,
-      attachments: sessionAuthority && imageRefs.length > 0 ? imageRefs : undefined,
-      allowEmptyText: files.length > 0
-    });
+    const result = route === "REDIRECT"
+      ? await redirectSession(props.gateway, runtimeId, fullText)
+      : route === "STEER"
+        ? await steerSession(props.gateway, runtimeId, fullText)
+        : await submitPrompt(props.gateway, {
+            sessionId: runtimeId,
+            text: fullText,
+            submissionId,
+            attachments: sessionAuthority && imageRefs.length > 0 ? imageRefs : undefined,
+            allowEmptyText: files.length > 0
+          });
+
+    if ((route === "REDIRECT" || route === "STEER") && result.status === "rejected") {
+      await sendStore.update(receiptId, current => ({
+        ...current,
+        state: "QUEUED",
+        mode: "QUEUE",
+        requiresExactReconciliation: false,
+        refusalReason: null
+      }));
+      draft.value = "";
+      removePendingAttachments(files);
+      refreshPendingSends();
+      notice.value = "The gateway could not apply the correction to the active turn. The prompt was moved to the local queue.";
+      return;
+    }
+
     const accepted = new Set(["streaming", "queued", "redirected", "steered"]);
     const nextState: PendingSend["state"] = result.status && accepted.has(result.status)
       ? "ACCEPTED"
@@ -1278,8 +1387,9 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
       ? result.user_row_id
       : null;
 
-    await sendStore.update(receiptId, (current) => ({
+    await sendStore.update(receiptId, current => ({
       ...current,
+      mode: plan.mode,
       state: nextState,
       userRowId,
       requiresExactReconciliation: nextState !== "REJECTED",
@@ -1291,9 +1401,12 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
     if (nextState === "ACCEPTED") {
       draft.value = "";
       removePendingAttachments(files);
-      notice.value = mode === "QUEUE"
-        ? `Gateway accepted the queued prompt (${result.status}).`
-        : `Gateway accepted the prompt (${result.status}). Waiting for the live response.`;
+      if (!serverRunning.value) acceptedTurnPending.value = true;
+      notice.value = route === "REDIRECT"
+        ? "Hermes accepted the correction for the active turn."
+        : route === "STEER"
+          ? "Hermes accepted the steering instruction."
+          : `Gateway accepted the prompt (${result.status}). Waiting for the live response.`;
       await Promise.all([refreshTranscript(), loadSessions()]);
     } else if (nextState === "REJECTED") {
       if (files.length > 0) {
@@ -1314,9 +1427,35 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
     if (!receiptStored && files.length > 0) {
       try { await attachmentStore.remove(receiptId); } catch { /* Preserve the original send error. */ }
     }
+    const code = typeof cause === "object" && cause !== null && "code" in cause
+      ? (cause as { code?: unknown }).code
+      : null;
+    if (
+      receiptStored &&
+      (route === "REDIRECT" || route === "STEER") &&
+      [4001, 4009, 4010].includes(Number(code))
+    ) {
+      await sendStore.update(receiptId, current => ({
+        ...current,
+        state: "QUEUED",
+        mode: "QUEUE",
+        requiresExactReconciliation: false,
+        refusalReason: null
+      }));
+      draft.value = "";
+      removePendingAttachments(files);
+      refreshPendingSends();
+      notice.value = "The active turn changed before the correction was accepted. The prompt is safely queued for normal submission.";
+      return;
+    }
     if (receiptStored) {
+      if (route === "INTERRUPT") {
+        draft.value = "";
+        removePendingAttachments(files);
+        stopRequested.value = false;
+      }
       try {
-        await sendStore.update(receiptId, (current) => ({
+        await sendStore.update(receiptId, current => ({
           ...current,
           state: promptStarted ? "UNKNOWN" : "REJECTED",
           requiresExactReconciliation: promptStarted,
@@ -1332,9 +1471,7 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
           : "The prompt was not submitted, but its local recovery receipt could not be updated.";
       }
     }
-    if (files.length > 0 && attachmentRpcStarted) {
-      removePendingAttachments(files);
-    }
+    if (files.length > 0 && attachmentRpcStarted) removePendingAttachments(files);
     if (!error.value) {
       error.value = cause instanceof Error
         ? cause.message
@@ -1342,6 +1479,7 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
     }
   } finally {
     sending.value = false;
+    refreshPendingSends();
     for (const path of cleanupPaths) {
       if (retainedCleanupPaths.has(path)) continue;
       try {
@@ -1350,9 +1488,9 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
         // Best-effort cleanup; a retained file is never deleted while the gateway references it.
       }
     }
+    void drainPendingQueue();
   }
 }
-
 
 async function openModelPicker(): Promise<void> {
   if (!props.modelService) {
