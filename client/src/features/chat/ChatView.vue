@@ -2941,6 +2941,9 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       break;
 
     case "clarify.request":
+      streamingController.resetStreaming();
+      streamingText.value = "";
+      thinkingText.value = "";
       surfaceClarifyEvent(event);
       break;
     case "clarify.expire":
