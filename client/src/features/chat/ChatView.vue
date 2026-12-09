@@ -344,7 +344,7 @@ const canQueue = computed(() =>
   !sending.value &&
   !resuming.value &&
   !stopRequested.value &&
-  (serverRunning.value || hasPendingSubmission.value) &&
+  (serverRunning.value || hasPendingSubmission.value || acceptedTurnPending.value) &&
   (draft.value.trim().length > 0 || pendingAttachments.value.length > 0)
 );
 const canSubmitSlashCommand = computed(() =>
@@ -760,7 +760,7 @@ async function drainPendingQueue(): Promise<void> {
 
 async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<void> {
   const queueAllowed = canQueue.value ||
-    (!serverRunning.value && !hasPendingSubmission.value && canSend.value) ||
+    (!serverRunning.value && !hasPendingSubmission.value && !acceptedTurnPending.value && canSend.value) ||
     (allowIdleQueue && canSend.value);
   if (mode === "QUEUE" ? !queueAllowed : !canSend.value) return;
 
@@ -771,7 +771,7 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
   const runtimeId = runtimeSessionId.value;
   const sessionAuthority = props.gateway.capabilities.sessionAuthority;
   const wasStreaming = serverRunning.value;
-  const hadOutstandingDelivery = hasPendingSubmission.value;
+  const hadOutstandingDelivery = hasPendingSubmission.value || acceptedTurnPending.value;
   const turnEpochAtClick = activeTurnEpoch;
   let plan = resolveBusySendPlan(mode, wasStreaming, hadOutstandingDelivery, files.length);
   let route = plan.route;
@@ -807,7 +807,7 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
     plan = fenceBusySendPlanAfterTurnChange(
       plan,
       activeTurnEpoch !== turnEpochAtClick,
-      serverRunning.value || hasPendingSubmission.value
+      serverRunning.value || hasPendingSubmission.value || acceptedTurnPending.value
     );
     route = plan.route;
     if (route === "INTERRUPT" && !serverRunning.value) {
@@ -907,7 +907,7 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
     if (route === "REDIRECT" || route === "STEER") {
       const turnChanged = activeTurnEpoch !== turnEpochAtClick;
       if (!serverRunning.value || turnChanged) {
-        if (serverRunning.value || hasPendingSubmission.value) {
+        if (serverRunning.value || hasPendingSubmission.value || acceptedTurnPending.value) {
           await sendStore.update(receiptId, current => ({
             ...current,
             state: "QUEUED",
@@ -3336,7 +3336,7 @@ onUnmounted(() => {
       </div>
       <div class="chat-composer-footer">
         <span class="muted">
-          {{ serverRunning ? "Assistant turn is active; choose how this message should be applied" : hasPendingSubmission ? "A previous send is still being confirmed" : runtimeSessionId ? "Connected to runtime session" : "Resume a session to enable chat" }}
+          {{ serverRunning ? "Assistant turn is active; choose how this message should be applied" : hasPendingSubmission || acceptedTurnPending ? "A previous send is waiting for its turn to start" : runtimeSessionId ? "Connected to runtime session" : "Resume a session to enable chat" }}
         </span>
         <button class="control" type="button" :disabled="sending || voiceRecording || voiceTranscribing || dictating || gateway.status !== 'ready' || !runtimeSessionId" @click="startDictation">
           Dictate
@@ -3351,7 +3351,7 @@ onUnmounted(() => {
         <button class="control" type="button" :disabled="sending || gateway.status !== 'ready' || !runtimeSessionId" @click="fileInput?.click()">
           Attach files
         </button>
-        <label v-if="serverRunning || hasPendingSubmission" class="chat-busy-mode-control">
+        <label v-if="serverRunning || hasPendingSubmission || acceptedTurnPending" class="chat-busy-mode-control">
           <span>When busy</span>
           <select v-model="busySendMode" class="field-input" :disabled="sending || stopRequested">
             <option value="CORRECT">Replace current direction</option>
@@ -3363,11 +3363,11 @@ onUnmounted(() => {
         <button v-if="serverRunning" class="control" type="button" :disabled="stopRequested || gateway.status !== 'ready'" @click="stopCurrentTurn">
           {{ stopRequested ? "Stopping…" : "Stop" }}
         </button>
-        <button v-if="serverRunning || hasPendingSubmission" class="control" type="button" :disabled="!canQueue && !canSubmitSlashCommand" @click="queuePrompt">
+        <button v-if="serverRunning || hasPendingSubmission || acceptedTurnPending" class="control" type="button" :disabled="!canQueue && !canSubmitSlashCommand" @click="queuePrompt">
           {{ sending ? "Queueing…" : "Queue" }}
         </button>
         <button class="primary-button" type="submit" :disabled="!canSend && !canSubmitSlashCommand">
-          {{ sending ? "Sending…" : serverRunning && busySendMode === "QUEUE" ? "Queue locally" : serverRunning && busySendMode === "INTERRUPT" ? "Interrupt & replace" : serverRunning && busySendMode === "GUIDE" ? "Guide" : serverRunning && busySendMode === "CORRECT" ? "Replace" : hasPendingSubmission ? "Queue locally" : "Send" }}
+          {{ sending ? "Sending…" : (serverRunning || acceptedTurnPending || hasPendingSubmission) && busySendMode === "QUEUE" ? "Queue locally" : serverRunning && busySendMode === "INTERRUPT" ? "Interrupt & replace" : serverRunning && busySendMode === "GUIDE" ? "Guide" : serverRunning && busySendMode === "CORRECT" ? "Replace" : acceptedTurnPending || hasPendingSubmission ? "Queue locally" : "Send" }}
         </button>
       </div>
     </form>
