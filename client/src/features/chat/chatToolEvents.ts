@@ -44,12 +44,13 @@ function payloadText(payload: Record<string, unknown> | null): string | null {
 /** Source-aligned tool row lifecycle from ChatWsEventReducer. */
 export function reduceChatToolEvent<T extends ChatToolRow>(
   rows: readonly T[],
-  event: ChatToolGatewayEvent
+  event: ChatToolGatewayEvent,
+  createId: () => string = () => "tool-live-" + (rows.length + 1)
 ): T[] {
   if (event.type === "tool.start") {
     const content = payloadText(event.payload) ?? "";
     return [...rows, {
-      id: "tool-" + (event.toolId || "live-" + (rows.length + 1)),
+      id: event.toolId ? "tool-" + event.toolId : createId(),
       role: "tool",
       content,
       toolName: event.name || "Tool",
