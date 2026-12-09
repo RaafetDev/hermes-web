@@ -12,8 +12,10 @@ export function resolveBusySendPlan(
   selectedMode: BusySendMode,
   wasStreaming: boolean,
   hasOutstandingDelivery: boolean,
-  attachmentCount: number
+  attachmentCount: number,
+  replyPaused = false
 ): BusySendPlan {
+  if (replyPaused) return { mode: "QUEUE", route: "QUEUE_LOCAL" };
   const busy = wasStreaming || hasOutstandingDelivery;
   let mode = selectedMode;
 
