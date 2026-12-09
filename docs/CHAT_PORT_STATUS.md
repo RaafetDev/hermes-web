@@ -61,7 +61,7 @@ The upstream `ui/chat/` package contains 189 Kotlin source files. The 8,899-line
 
 ## Next engineering steps
 
-1. Port the remaining `ChatStreamingController` lifecycle and transition behavior around the now-ported `StreamingBuffer`.
+1. Verify the new source-aligned `ChatStreamingController` transition layer against a live Gateway; unit tests now cover reasoning/token flush ordering, thinking-buffer clearing, reset and begin-message lifecycle.
 2. Port `ChatWsEventReducer` in bounded event groups, using the upstream reducer tests as behavioral fixtures.
 3. Verify deleted-session replay cleanup and reconnect/replay against a live Hermes Gateway with real short-lived tickets; History-delete watermark cleanup is now wired, but live Gateway verification remains outstanding.
 4. Complete exact outgoing-request correlation and durable-alias reconciliation for redirect/steer and interrupt receipts; keep UNKNOWN receipts non-retryable.

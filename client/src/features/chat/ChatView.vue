@@ -26,6 +26,7 @@ import { hydrateChatMessageAttachments } from "../../services/sessions/messageAt
 import { createBrowserPendingAttachmentStore } from "./pendingAttachmentStore";
 import { canOptimizeImage, prepareImageUpload } from "./imageUploadPreparation";
 import { StreamingBuffer } from "./streamingBuffer";
+import { ChatStreamingController } from "./chatStreamingController";
 import { projectReasoningAvailable, stripSealedReasoning } from "./chatSealedReasoning";
 import { applyToolOutputRisk } from "./toolRisk";
 import { reduceChatToolEvent } from "./chatToolEvents";
@@ -220,6 +221,15 @@ const streamGate = new StreamSegmentGate();
 const tokenBuffer = new StreamingBuffer(33, (content) => { streamingText.value = content; });
 const thinkingBuffer = new StreamingBuffer(33, (content) => { thinkingText.value = content; });
 const reasoningBuffer = new StreamingBuffer(33, (content) => { reasoningText.value = content; });
+const streamingController = new ChatStreamingController(
+  tokenBuffer,
+  thinkingBuffer,
+  reasoningBuffer,
+  () => {
+    reasoningText.value = "";
+    sealedReasoning.value = [];
+  }
+);
 let liveRowCounter = 0;
 let currentTurnLiveRowStart = 0;
 const currentTurnNoticeTexts = new Set<string>();
@@ -907,23 +917,18 @@ function rememberSealedReasoning(reasoning: string): void {
 }
 
 function sealCurrentSegment(fallbackText = ""): void {
-  tokenBuffer.flushPending();
-  reasoningBuffer.flushPending();
+  streamingController.flushPendingTransition();
   const text = streamingText.value.trim() ? streamingText.value : fallbackText;
   rememberSealedReasoning(reasoningText.value);
   addAssistantSegment(text, reasoningText.value);
   streamingText.value = "";
   reasoningText.value = "";
   thinkingText.value = "";
-  tokenBuffer.clear();
-  reasoningBuffer.clear();
-  thinkingBuffer.clear();
+  streamingController.clearStreamingBuffers();
 }
 
 function clearLiveTurn(preserveTerminalRows = false): void {
-  tokenBuffer.clear();
-  reasoningBuffer.clear();
-  thinkingBuffer.clear();
+  streamingController.clearStreamingBuffers();
   streamingText.value = "";
   reasoningText.value = "";
   sealedReasoning.value = [];
@@ -2863,6 +2868,10 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
     auxiliary.value = reduceChatAuxiliaryEvent(auxiliary.value, event, runtimeSessionId.value);
   }
 
+  if (event.type === "message.start" || event.type === "message.interim" || event.type === "message.complete" || event.type === "message.done" || event.type === "tool.start") {
+    streamingController.flushPendingTransition();
+  }
+
   switch (event.type) {
     case "review.summary": {
       const text = event.text?.trim();
@@ -2932,6 +2941,9 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       break;
 
     case "clarify.request":
+      streamingController.resetStreaming();
+      streamingText.value = "";
+      thinkingText.value = "";
       surfaceClarifyEvent(event);
       break;
     case "clarify.expire":
@@ -3022,11 +3034,8 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       replyFailureProjection.value = null;
       // Upstream seals a non-empty orphan segment before a new turn starts.
       if (streamingText.value || reasoningText.value) sealCurrentSegment();
-      sealedReasoning.value = [];
       currentTurnLiveRowStart = liveRows.value.length;
-      tokenBuffer.clear();
-      reasoningBuffer.clear();
-      thinkingBuffer.clear();
+      streamingController.beginStreamingMessage();
       streamingText.value = "";
       reasoningText.value = "";
       thinkingText.value = "";
@@ -3040,8 +3049,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
     case "message.token": {
       const admission = streamGate.evaluate(event);
       if (admission.kind === "gap") {
-        tokenBuffer.flushPending();
-        reasoningBuffer.flushPending();
+        streamingController.flushPendingTransition();
         error.value = "A gap was detected in the streamed response. Reloading the authoritative transcript.";
         void refreshTranscript(true);
         return;
@@ -3055,8 +3063,6 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
     case "message.interim": {
       const admission = streamGate.evaluate(event);
       if (admission.kind !== "accept") return;
-      tokenBuffer.flushPending();
-      reasoningBuffer.flushPending();
       const fallback = event.text ?? "";
       const resolved = streamingText.value.trim() ? streamingText.value : fallback;
       if (resolved.trim()) {
@@ -3069,9 +3075,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       streamingText.value = "";
       reasoningText.value = "";
       thinkingText.value = "";
-      tokenBuffer.clear();
-      reasoningBuffer.clear();
-      thinkingBuffer.clear();
+      streamingController.clearStreamingBuffers();
       break;
     }
 
@@ -3105,12 +3109,10 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
     }
 
     case "tool.start":
-      // Match Android's transition barrier: drain pending text/reasoning before
-      // sealing the segment and appending the tool invocation.
-      tokenBuffer.flushPending();
-      reasoningBuffer.flushPending();
-      thinkingBuffer.flushPending();
+      // Match Android: flush text/reasoning before reduction, then clear all
+      // throttled channels even when the preceding segment contained no text.
       if (streamingText.value || reasoningText.value) sealCurrentSegment();
+      streamingController.clearStreamingBuffers();
       liveRows.value = reduceChatToolEvent(liveRows.value, event, nextLiveId);
       break;
 
@@ -3131,9 +3133,6 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
         replyPauseLifecycle.complete();
         settleContinuingNotice(false);
       }
-      tokenBuffer.flushPending();
-      reasoningBuffer.flushPending();
-      thinkingBuffer.flushPending();
       const fullText = event.text ?? "";
       if (runtimeSessionId.value) {
         auxiliary.value = reduceChatAuxiliaryEvent(auxiliary.value, {
@@ -3186,9 +3185,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
         streamingText.value = "";
         reasoningText.value = "";
         thinkingText.value = "";
-        tokenBuffer.clear();
-        reasoningBuffer.clear();
-        thinkingBuffer.clear();
+        streamingController.resetStreaming();
         if (serverRunning.value) activeTurnEpoch += 1;
         serverRunning.value = false;
         stopRequested.value = false;
@@ -3215,9 +3212,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
         streamingText.value = "";
         reasoningText.value = "";
         thinkingText.value = "";
-        tokenBuffer.clear();
-        reasoningBuffer.clear();
-        thinkingBuffer.clear();
+        streamingController.resetStreaming();
         if (serverRunning.value) activeTurnEpoch += 1;
         serverRunning.value = false;
         stopRequested.value = false;
@@ -3237,9 +3232,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       streamingText.value = "";
       reasoningText.value = "";
       thinkingText.value = "";
-      tokenBuffer.clear();
-      reasoningBuffer.clear();
-      thinkingBuffer.clear();
+      streamingController.resetStreaming();
       if (serverRunning.value) activeTurnEpoch += 1;
       serverRunning.value = false;
       stopRequested.value = false;
@@ -3252,9 +3245,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
 
     case "message.done":
       if (replyFailure.value) {
-        tokenBuffer.clear();
-        reasoningBuffer.clear();
-        thinkingBuffer.clear();
+        streamingController.resetStreaming();
         streamingText.value = "";
         reasoningText.value = "";
         sealedReasoning.value = [];
@@ -3266,7 +3257,8 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
         break;
       }
       if (streamingText.value || reasoningText.value) sealCurrentSegment();
-      sealedReasoning.value = [];
+      streamingController.resetStreaming();
+      thinkingText.value = "";
       if (serverRunning.value) activeTurnEpoch += 1;
       serverRunning.value = false;
       stopRequested.value = false;
@@ -3307,9 +3299,7 @@ onUnmounted(() => {
   clarifyRequestGeneration += 1;
   submittingClarifyIds.clear();
   inFlightClarifyBatches.clear();
-  tokenBuffer.clear();
-  thinkingBuffer.clear();
-  reasoningBuffer.clear();
+  streamingController.clearStreamingBuffers();
   stopDictation(true);
   stopVoiceRecording(true);
   releaseVoiceStream();
