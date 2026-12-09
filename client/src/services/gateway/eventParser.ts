@@ -2,6 +2,13 @@ import type { SegmentStamp } from "./streamSegmentGate.js";
 
 export type GatewayRecord = Record<string, unknown>;
 
+export interface ParsedClarifyQuestion {
+  qid: string;
+  question: string;
+  choices: string[];
+  multiSelect: boolean;
+}
+
 export interface ParsedGatewayEvent {
   type: string;
   sessionId: string | null;
@@ -58,6 +65,13 @@ export interface ParsedGatewayEvent {
   label?: string | null;
   approvalRisk?: string | null;
   question?: string | null;
+  questionId?: string | null;
+  clarifyId?: string | null;
+  questions?: ParsedClarifyQuestion[];
+  multiSelect?: boolean;
+  executionGeneration?: number | null;
+  lockedAnswers?: Record<string, string>;
+  settled?: boolean;
   reason?: string | null;
   roomIds?: string[] | null;
   broadcastId?: string | null;
@@ -189,6 +203,60 @@ export function parseGatewayEvent(params: unknown): ParsedGatewayEvent | null {
       event.reason = reason ? reason : null;
       return event;
     }
+
+    case "clarify.request": {
+      const rawQuestions = Array.isArray(payload?.questions) ? payload.questions : [];
+      const questions = rawQuestions.flatMap((item, index): ParsedClarifyQuestion[] => {
+        if (!isRecord(item) || typeof item.question !== "string") return [];
+        return [{
+          qid: typeof item.qid === "string" ? item.qid : "q" + index,
+          question: item.question,
+          choices: Array.isArray(item.choices)
+            ? item.choices.filter((choice): choice is string => typeof choice === "string")
+            : [],
+          multiSelect: item.multi_select === true
+        }];
+      });
+      const primary = questions[0];
+      const rawOptions = payload?.choices ?? payload?.options;
+      const legacyOptions = Array.isArray(rawOptions)
+        ? rawOptions.filter((option): option is string => typeof option === "string")
+        : null;
+      const rawGeneration = payload?.execution_generation;
+      event.clarifyId = nonEmptyString(payload?.clarify_id)
+        ?? nonEmptyString(payload?.request_id)
+        ?? nonEmptyString(payload?.prompt_id);
+      event.executionGeneration = typeof rawGeneration === "number" && Number.isFinite(rawGeneration)
+        ? Math.trunc(rawGeneration)
+        : null;
+      event.serverRequestId = nonEmptyString(payload?.server_request_id)
+        ?? nonEmptyString(params.server_request_id);
+      event.questions = questions;
+      event.question = questions.length > 1
+        ? questions.map((question, index) => (index + 1) + ". " + question.question).join("\n\n")
+        : primary?.question ?? stringValue(payload?.question) ?? stringValue(payload?.text);
+      event.choices = primary?.choices ?? legacyOptions ?? [];
+      event.questionId = primary?.qid
+        ?? stringValue(payload?.qid)
+        ?? stringValue(payload?.question_id);
+      event.multiSelect = primary?.multiSelect ?? (payload?.multi_select === true);
+      if (isRecord(payload?.locked_answers)) {
+        event.lockedAnswers = Object.fromEntries(
+          Object.entries(payload.locked_answers).filter((entry): entry is [string, string] => typeof entry[1] === "string")
+        );
+      } else {
+        event.lockedAnswers = {};
+      }
+      return event;
+    }
+
+    case "clarify.expire":
+    case "clarify.settled":
+      event.clarifyId = nonEmptyString(payload?.request_id)
+        ?? nonEmptyString(payload?.clarify_id)
+        ?? nonEmptyString(payload?.prompt_id);
+      event.settled = type === "clarify.settled";
+      return event;
 
     case "approval.request": {
       if (!payload) return null;
