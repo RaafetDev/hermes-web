@@ -19,7 +19,8 @@ import type { HermesModelService } from "../../services/models/modelService";
 import type { HermesSystemService } from "../../services/system/systemService";
 import type { HermesAudioService } from "../../services/audio/audioService";
 import { appendSpeechDraft, getSpeechRecognitionConstructor, type SpeechRecognitionLike } from "./speechInput";
-import { compressSessionContext, createSessionBranch, createSubmissionId, dispatchSlashCommand, interruptSession, submitPrompt, submitSideQuestion, switchSessionModel, type PromptImageRef } from "./chatService";
+import { compressSessionContext, createSessionBranch, createSubmissionId, dispatchSlashCommand, interruptSession, redirectSession, steerSession, submitPrompt, submitSideQuestion, switchSessionModel, type PromptImageRef } from "./chatService";
+import { fenceBusySendPlanAfterTurnChange, resolveBusySendPlan } from "./busySendPolicy";
 import { hydrateChatMessageAttachments } from "../../services/sessions/messageAttachments";
 import { createBrowserPendingAttachmentStore } from "./pendingAttachmentStore";
 import { canOptimizeImage, prepareImageUpload } from "./imageUploadPreparation";
@@ -62,6 +63,23 @@ const resuming = ref(false);
 const sending = ref(false);
 const serverRunning = ref(false);
 const stopRequested = ref(false);
+const BUSY_SEND_MODE_STORAGE_KEY = "hermes-web:busy-send-mode";
+const BUSY_SEND_MODES = new Set<BusySendMode>(["CORRECT", "QUEUE", "GUIDE", "INTERRUPT"]);
+function loadBusySendMode(): BusySendMode {
+  try {
+    const stored = typeof localStorage === "undefined" ? null : localStorage.getItem(BUSY_SEND_MODE_STORAGE_KEY);
+    return stored && BUSY_SEND_MODES.has(stored as BusySendMode) ? stored as BusySendMode : "CORRECT";
+  } catch {
+    return "CORRECT";
+  }
+}
+const busySendMode = ref<BusySendMode>(loadBusySendMode());
+let activeTurnEpoch = 0;
+let lastPendingSendCreatedAt = 0;
+watch(busySendMode, mode => {
+  try { localStorage.setItem(BUSY_SEND_MODE_STORAGE_KEY, mode); }
+  catch { /* The preference remains available for this mounted chat. */ }
+});
 const outboxReady = ref(false);
 const pendingSends = ref<PendingSend[]>([]);
 const draft = ref("");
@@ -305,7 +323,7 @@ const canSend = computed(() =>
   !hasUncertainReceipt.value &&
   !sending.value &&
   !resuming.value &&
-  !serverRunning.value &&
+  !stopRequested.value &&
   (draft.value.trim().length > 0 || pendingAttachments.value.length > 0)
 );
 const canQueue = computed(() =>
@@ -315,7 +333,8 @@ const canQueue = computed(() =>
   !hasUncertainReceipt.value &&
   !sending.value &&
   !resuming.value &&
-  serverRunning.value &&
+  !stopRequested.value &&
+  (serverRunning.value || hasPendingSubmission.value) &&
   (draft.value.trim().length > 0 || pendingAttachments.value.length > 0)
 );
 const canSubmitSlashCommand = computed(() =>
@@ -1905,7 +1924,7 @@ async function queuePrompt(): Promise<void> {
 }
 
 async function send(): Promise<void> {
-  await handleComposerSubmit("CORRECT");
+  await handleComposerSubmit(busySendMode.value);
 }
 
 
