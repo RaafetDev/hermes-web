@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { mobileGatewayMethods, type MobileGatewayMethod } from "../../services/gateway/methods";
-import { compressSessionContext, createSessionBranch, createSubmissionId, dispatchSlashCommand, interruptSession, submitPrompt, submitSideQuestion, switchSessionModel, type GatewayRpcSender } from "./chatService";
+import { compressSessionContext, createSessionBranch, createSubmissionId, dispatchSlashCommand, interruptSession, redirectSession, steerSession, submitPrompt, submitSideQuestion, switchSessionModel, type GatewayRpcSender } from "./chatService";
 
 function gatewayReturning<T>(result: T) {
   const sendRpc = vi.fn(async () => result);
@@ -115,6 +115,35 @@ describe("interruptSession", () => {
     const { gateway, sendRpc } = gatewayReturning({});
 
     await expect(interruptSession(gateway, "  ")).rejects.toThrow("runtime session ID");
+    expect(sendRpc).not.toHaveBeenCalled();
+  });
+});
+
+describe("session correction routes", () => {
+  it("sends session.redirect with only session_id and text", async () => {
+    const response = { status: "redirected", text: "replace" };
+    const { gateway, sendRpc } = gatewayReturning(response);
+    await expect(redirectSession(gateway, "runtime-redirect", "replace")).resolves.toBe(response);
+    expect(sendRpc).toHaveBeenCalledOnce();
+    expect(sendRpc).toHaveBeenCalledWith(mobileGatewayMethods.SESSION_REDIRECT, {
+      session_id: "runtime-redirect", text: "replace"
+    });
+  });
+
+  it("sends session.steer with only session_id and text", async () => {
+    const response = { status: "steered", text: "guide" };
+    const { gateway, sendRpc } = gatewayReturning(response);
+    await expect(steerSession(gateway, "runtime-steer", "guide")).resolves.toBe(response);
+    expect(sendRpc).toHaveBeenCalledOnce();
+    expect(sendRpc).toHaveBeenCalledWith(mobileGatewayMethods.SESSION_STEER, {
+      session_id: "runtime-steer", text: "guide"
+    });
+  });
+
+  it("rejects blank session IDs or correction text before sending", async () => {
+    const { gateway, sendRpc } = gatewayReturning({});
+    await expect(redirectSession(gateway, "", "text")).rejects.toThrow("runtime session ID");
+    await expect(steerSession(gateway, "runtime-1", "  ")).rejects.toThrow("steering instruction");
     expect(sendRpc).not.toHaveBeenCalled();
   });
 });
