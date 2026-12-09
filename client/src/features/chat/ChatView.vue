@@ -2168,8 +2168,11 @@ function markClarifySettled(id: string | null | undefined): void {
 }
 
 function clearClarifyPrompt(settled = false): void {
-  const id = clarifyPrompt.value?.clarifyId;
-  if (settled) markClarifySettled(id);
+  const active = clarifyPrompt.value;
+  if (settled && active) {
+    markClarifySettled(active.clarifyId);
+    markClarifySettled(active.serverRequestId);
+  }
   clarifyRequestGeneration += 1;
   clarifyPrompt.value = null;
   clarifyAnswers.value = {};
@@ -2179,7 +2182,8 @@ function clearClarifyPrompt(settled = false): void {
 
 function surfaceClarifyEvent(event: ParsedGatewayEvent): void {
   const id = event.clarifyId ?? null;
-  if (id && (settledClarifyIds.has(id) || submittingClarifyIds.has(id))) return;
+  const requestIds = [id, event.serverRequestId ?? null].filter((value): value is string => Boolean(value));
+  if (requestIds.some(value => settledClarifyIds.has(value) || submittingClarifyIds.has(value))) return;
   const prompt: ClarifyPromptState = {
     sessionId: event.sessionId,
     clarifyId: id,
@@ -2236,10 +2240,11 @@ async function submitClarifyResponse(): Promise<void> {
   const generation = ++clarifyRequestGeneration;
   const scope = props.scope;
   const requestId = prompt.clarifyId;
+  const requestIds = [prompt.clarifyId, prompt.serverRequestId].filter((value): value is string => Boolean(value));
   const batchKey = prompt.serverRequestId ? `${scope}|${sessionId}|${prompt.serverRequestId}` : null;
-  if (requestId && (settledClarifyIds.has(requestId) || submittingClarifyIds.has(requestId))) return;
+  if (requestIds.some(value => settledClarifyIds.has(value) || submittingClarifyIds.has(value))) return;
   if (batchKey && inFlightClarifyBatches.has(batchKey)) return;
-  if (requestId) submittingClarifyIds.add(requestId);
+  requestIds.forEach(value => submittingClarifyIds.add(value));
   if (batchKey) inFlightClarifyBatches.add(batchKey);
   clarifyBusy.value = true;
   clarifyError.value = "";
@@ -2286,7 +2291,7 @@ async function submitClarifyResponse(): Promise<void> {
         if (!isCurrent()) return;
         if (result.status === "expired") {
           clearClarifyPrompt(true);
-          clarifyError.value = "Clarification request expired.";
+          notice.value = "Clarification request expired.";
           return;
         }
         if (result.status !== "ok") throw new Error("The gateway returned an unexpected clarify.lock response.");
@@ -2315,7 +2320,7 @@ async function submitClarifyResponse(): Promise<void> {
         if (!isCurrent()) return;
         if (probe.status === "expired") {
           clearClarifyPrompt(true);
-          clarifyError.value = "Clarification request expired.";
+          notice.value = "Clarification request expired.";
           return;
         }
         if (probe.status !== "ok") throw new Error("The gateway could not confirm the clarification state.");
@@ -2366,7 +2371,7 @@ async function submitClarifyResponse(): Promise<void> {
   } catch (cause) {
     if (isCurrent()) clarifyError.value = cause instanceof Error ? cause.message : "Could not submit the clarification.";
   } finally {
-    if (requestId) submittingClarifyIds.delete(requestId);
+    requestIds.forEach(value => submittingClarifyIds.delete(value));
     if (batchKey) inFlightClarifyBatches.delete(batchKey);
     if (generation === clarifyRequestGeneration) clarifyBusy.value = false;
   }
@@ -2653,6 +2658,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
     case "clarify.settled":
       if (event.clarifyId) markClarifySettled(event.clarifyId);
       if (!event.clarifyId || clarifyPrompt.value?.clarifyId === event.clarifyId) {
+        if (event.type === "clarify.expire") notice.value = "Clarification request expired.";
         clearClarifyPrompt(false);
       }
       break;
@@ -2661,8 +2667,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
         event.requestMethod === "clarify" &&
         clarifyPrompt.value?.serverRequestId === event.requestId
       ) {
-        markClarifySettled(clarifyPrompt.value.clarifyId);
-        clearClarifyPrompt(false);
+        clearClarifyPrompt(true);
       }
       break;
     case "approval.request":
