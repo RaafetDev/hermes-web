@@ -9,7 +9,7 @@ describe("chat session lifecycle events", () => {
   });
 
   it("cuts long titles at a sufficiently late word boundary", () => {
-    expect(shortSessionTitle("123456789012345678901234567890 long suffix"))
+    expect(shortSessionTitle("123456789012345678901234567890 " + "x".repeat(20)))
       .toBe("123456789012345678901234567890…");
   });
 
