@@ -205,6 +205,9 @@ export function parseGatewayEvent(params: unknown): ParsedGatewayEvent | null {
       return event;
     }
 
+    case "session.updated":
+      return event;
+
     case "clarify.request": {
       const rawQuestions = Array.isArray(payload?.questions) ? payload.questions : [];
       const questions = rawQuestions.flatMap((item, index): ParsedClarifyQuestion[] => {
