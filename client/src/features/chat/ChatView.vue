@@ -2878,7 +2878,7 @@ function appendGatewayNotice(
 }
 
 function handleGatewayEvent(event: ParsedGatewayEvent): void {
-  const isGlobalEvent = event.type === "background.complete" || event.type === "session.updated" || event.type === "session.title" || event.type === "session.reclaimed" || event.type === "error";
+  const isGlobalEvent = event.type === "background.complete" || event.type === "session.updated" || event.type === "session.title" || event.type === "session.reclaimed" || (event.type === "error" && !event.sessionId);
   if (!isGlobalEvent && (!runtimeSessionId.value || event.sessionId !== runtimeSessionId.value)) return;
 
   if (runtimeSessionId.value) {
