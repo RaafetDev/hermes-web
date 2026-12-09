@@ -249,4 +249,17 @@ describe("upstream gateway event parser", () => {
     })).toMatchObject({ type: "clarify.settled", clarifyId: "prompt-9", settled: true });
   });
 
+  it("parses cancellation of an outstanding clarify server request", () => {
+    expect(parseGatewayEvent({
+      type: "request.cancel",
+      session_id: "s1",
+      payload: { id: "server-request-1", method: "clarify", reason: "expired" }
+    })).toMatchObject({
+      type: "request.cancel",
+      requestId: "server-request-1",
+      requestMethod: "clarify",
+      reason: "expired"
+    });
+  });
+
 });
