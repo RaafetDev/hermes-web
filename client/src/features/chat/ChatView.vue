@@ -64,6 +64,8 @@ const sending = ref(false);
 const serverRunning = ref(false);
 const stopRequested = ref(false);
 const acceptedTurnPending = ref(false);
+let turnStartEpoch = 0;
+let acceptedTurnStartTarget: number | null = null;
 const BUSY_SEND_MODE_STORAGE_KEY = "hermes-web:busy-send-mode";
 const BUSY_SEND_MODES = new Set<BusySendMode>(["CORRECT", "QUEUE", "GUIDE", "INTERRUPT"]);
 function loadBusySendMode(): BusySendMode {
@@ -222,6 +224,8 @@ let previousGatewayFrameHandler: ((frame: IncomingGatewayFrame) => void) | undef
 
 watch(() => runtimeSessionId.value, () => {
   activeTurnEpoch += 1;
+  turnStartEpoch += 1;
+  acceptedTurnStartTarget = null;
   acceptedTurnPending.value = false;
   serverRunning.value = false;
   stopRequested.value = false;
@@ -639,6 +643,7 @@ async function drainPendingQueue(): Promise<void> {
           ? fileRefs.join("\n") + (next.text.trim() ? `\n\n${next.text}` : "")
           : next.text;
         const turnEpochBeforeSend = activeTurnEpoch;
+        const turnStartEpochBeforeSend = turnStartEpoch;
         let result: { status?: string; user_row_id?: number };
 
         if (files.length === 0 && (next.mode === "INTERRUPT" || next.mode === "CORRECT")) {
@@ -694,7 +699,12 @@ async function drainPendingQueue(): Promise<void> {
         refreshPendingSends();
 
         if (state === "ACCEPTED") {
-          if (activeTurnEpoch === turnEpochBeforeSend && (result.status === "queued" || !serverRunning.value)) {
+          const targetTurnStart = turnStartEpochBeforeSend + 1;
+          if (
+            turnStartEpoch < targetTurnStart &&
+            (result.status === "queued" || !serverRunning.value)
+          ) {
+            acceptedTurnStartTarget = Math.max(acceptedTurnStartTarget ?? 0, targetTurnStart);
             acceptedTurnPending.value = true;
           }
           notice.value = "Hermes accepted the queued prompt. Waiting for the next turn and exact transcript reconciliation.";
@@ -930,6 +940,7 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
       ? fileRefs.join("\n") + (text.trim() ? `\n\n${text}` : "")
       : text;
     const turnEpochBeforeSend = activeTurnEpoch;
+    const turnStartEpochBeforeSend = turnStartEpoch;
     promptStarted = true;
     const result = route === "REDIRECT"
       ? await redirectSession(props.gateway, runtimeId, fullText)
@@ -981,7 +992,12 @@ async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<
     if (nextState === "ACCEPTED") {
       draft.value = "";
       removePendingAttachments(files);
-      if (activeTurnEpoch === turnEpochBeforeSend && (result.status === "queued" || !serverRunning.value)) {
+      const targetTurnStart = turnStartEpochBeforeSend + (!wasStreaming && hadOutstandingDelivery ? 2 : 1);
+      if (
+        turnStartEpoch < targetTurnStart &&
+        (result.status === "queued" || !serverRunning.value)
+      ) {
+        acceptedTurnStartTarget = Math.max(acceptedTurnStartTarget ?? 0, targetTurnStart);
         acceptedTurnPending.value = true;
       }
       notice.value = route === "REDIRECT"
@@ -2499,7 +2515,11 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       const admission = streamGate.evaluate(event);
       if (admission.kind !== "accept") return;
       activeTurnEpoch += 1;
-      acceptedTurnPending.value = false;
+      turnStartEpoch += 1;
+      if (acceptedTurnStartTarget !== null && turnStartEpoch >= acceptedTurnStartTarget) {
+        acceptedTurnStartTarget = null;
+        acceptedTurnPending.value = false;
+      }
       currentTurnNoticeTexts.clear();
       liveRows.value = liveRows.value.filter(row => row.status !== "Failed partial");
       replyFailure.value = null;
