@@ -10,6 +10,7 @@ import {
 } from "@hermes-web/shared";
 import { mobileGatewayMethods } from "../../services/gateway/methods";
 import type { HermesGatewaySocket } from "../../services/gateway/gatewaySocket";
+import type { IncomingGatewayFrame } from "../../services/gateway/jsonRpc";
 import { parseGatewayEvent, type ParsedGatewayEvent, type ParsedClarifyQuestion } from "../../services/gateway/eventParser";
 import { buildLegacyClarifyBatchResponses, canonicalClarifyRespondParams, combineClarifyAnswer, legacyClarifyRespondParams, type ClarifyPromptState } from "./clarifyProtocol";
 import { StreamSegmentGate } from "../../services/gateway/streamSegmentGate";
@@ -193,6 +194,7 @@ const localProjectionStore = createBrowserChatLocalProjectionStore();
 const outboxDurable = typeof indexedDB !== "undefined";
 let outboxInitPromise: Promise<boolean> | null = null;
 let previousGatewayEventHandler: ((event: ParsedGatewayEvent) => void) | undefined;
+let previousGatewayFrameHandler: ((frame: IncomingGatewayFrame) => void) | undefined;
 
 watch(() => runtimeSessionId.value, () => {
   projectionLoadGeneration += 1;
@@ -222,6 +224,18 @@ watch(() => runtimeSessionId.value, () => {
 const gatewayEventListener = (event: ParsedGatewayEvent) => {
   previousGatewayEventHandler?.(event);
   handleGatewayEvent(event);
+};
+
+const gatewayFrameListener = (frame: IncomingGatewayFrame) => {
+  previousGatewayFrameHandler?.(frame);
+  if (frame.kind !== "server-request" || frame.method !== "clarify") return;
+  const event = parseGatewayEvent({
+    type: "clarify.request",
+    session_id: frame.params.session_id,
+    server_request_id: frame.id,
+    payload: { ...frame.params, server_request_id: frame.id }
+  });
+  if (event) surfaceClarifyEvent(event);
 };
 
 const selectedSession = computed(() =>
@@ -2997,6 +3011,8 @@ function formatTimestamp(value: unknown): string {
 onMounted(() => {
   previousGatewayEventHandler = props.gateway.onEvent;
   props.gateway.onEvent = gatewayEventListener;
+  previousGatewayFrameHandler = props.gateway.onFrame;
+  props.gateway.onFrame = gatewayFrameListener;
   const runtimeId = runtimeSessionId.value;
   const projectionSessionId = runtimeId ? selectedSessionId.value || runtimeId : "";
   if (projectionSessionId) void restoreLocalProjections(projectionSessionId);
@@ -3024,6 +3040,9 @@ onUnmounted(() => {
   releaseVoiceStream();
   if (props.gateway.onEvent === gatewayEventListener) {
     props.gateway.onEvent = previousGatewayEventHandler;
+  }
+  if (props.gateway.onFrame === gatewayFrameListener) {
+    props.gateway.onFrame = previousGatewayFrameHandler;
   }
 });
 </script>
