@@ -3344,14 +3344,23 @@ onUnmounted(() => {
         <button class="control" type="button" :disabled="sending || gateway.status !== 'ready' || !runtimeSessionId" @click="fileInput?.click()">
           Attach files
         </button>
+        <label v-if="serverRunning || hasPendingSubmission" class="chat-busy-mode-control">
+          <span>When busy</span>
+          <select v-model="busySendMode" class="field-input" :disabled="sending || stopRequested">
+            <option value="CORRECT">Replace current direction</option>
+            <option value="GUIDE">Guide current turn</option>
+            <option value="QUEUE">Queue after current turn</option>
+            <option value="INTERRUPT">Interrupt then replace</option>
+          </select>
+        </label>
         <button v-if="serverRunning" class="control" type="button" :disabled="stopRequested || gateway.status !== 'ready'" @click="stopCurrentTurn">
           {{ stopRequested ? "Stopping…" : "Stop" }}
         </button>
-        <button v-if="serverRunning" class="primary-button" type="button" :disabled="!canQueue && !canSubmitSlashCommand" @click="queuePrompt">
+        <button v-if="serverRunning || hasPendingSubmission" class="control" type="button" :disabled="!canQueue && !canSubmitSlashCommand" @click="queuePrompt">
           {{ sending ? "Queueing…" : "Queue" }}
         </button>
-        <button v-else class="primary-button" type="submit" :disabled="!canSend && !canSubmitSlashCommand">
-          {{ sending ? "Sending…" : "Send" }}
+        <button class="primary-button" type="submit" :disabled="!canSend && !canSubmitSlashCommand">
+          {{ sending ? "Sending…" : serverRunning && busySendMode === "QUEUE" ? "Queue locally" : serverRunning && busySendMode === "INTERRUPT" ? "Interrupt & replace" : serverRunning && busySendMode === "GUIDE" ? "Guide" : serverRunning && busySendMode === "CORRECT" ? "Replace" : hasPendingSubmission ? "Queue locally" : "Send" }}
         </button>
       </div>
     </form>
@@ -3451,6 +3460,8 @@ onUnmounted(() => {
 .chat-composer label { font-size: 12px; font-weight: 600; }
 .chat-composer textarea { width: 100%; resize: vertical; }
 .chat-composer-footer { justify-content: space-between; }
+.chat-busy-mode-control { display: inline-flex; align-items: center; gap: 7px; font-size: 11px; color: var(--md-sys-color-on-surface-variant); }
+.chat-busy-mode-control .field-input { width: auto; min-width: 180px; max-width: min(48vw, 280px); padding: 7px 10px; font-size: 11px; }
 @media (max-width: 600px) {
   .chat-toolbar { align-items: stretch; }
   .chat-toolbar label { flex-basis: 100%; }
