@@ -22,6 +22,7 @@ import { hydrateChatMessageAttachments } from "../../services/sessions/messageAt
 import { createBrowserPendingAttachmentStore } from "./pendingAttachmentStore";
 import { canOptimizeImage, prepareImageUpload } from "./imageUploadPreparation";
 import { StreamingBuffer } from "./streamingBuffer";
+import { projectReasoningAvailable, stripSealedReasoning } from "./chatSealedReasoning";
 import { applyToolOutputRisk } from "./toolRisk";
 import { reduceChatToolEvent } from "./chatToolEvents";
 import { CONTINUING_NOTICE, isGatewayInterruptSentinel, isTitleGenerationFailure, replyFailureFromPayload, REPETITION_LOOP_INTERRUPTED } from "./chatTerminalEvents";
@@ -134,6 +135,7 @@ const gatewayCompressing = ref(false);
 const gatewayCompressionStatus = ref("");
 const streamingText = ref("");
 const reasoningText = ref("");
+const sealedReasoning = ref<string[]>([]);
 const thinkingText = ref("");
 const liveRows = ref<Array<{
   id: string;
@@ -171,6 +173,7 @@ watch(() => runtimeSessionId.value, () => {
   projectionLoadGeneration += 1;
   auxiliary.value = createInitialChatAuxiliaryState();
   messageReactions.value = {};
+  sealedReasoning.value = [];
   replyFailure.value = null;
   replyFailureProjection.value = null;
   gatewayCompressing.value = false;
@@ -774,10 +777,15 @@ function upsertFailedPartial(id: string, content: string, reasoning: string): vo
   else liveRows.value.push(row);
 }
 
+function rememberSealedReasoning(reasoning: string): void {
+  if (reasoning.trim()) sealedReasoning.value = [...sealedReasoning.value, reasoning];
+}
+
 function sealCurrentSegment(fallbackText = ""): void {
   tokenBuffer.flushPending();
   reasoningBuffer.flushPending();
   const text = streamingText.value.trim() ? streamingText.value : fallbackText;
+  rememberSealedReasoning(reasoningText.value);
   addAssistantSegment(text, reasoningText.value);
   streamingText.value = "";
   reasoningText.value = "";
@@ -793,6 +801,7 @@ function clearLiveTurn(preserveTerminalRows = false): void {
   thinkingBuffer.clear();
   streamingText.value = "";
   reasoningText.value = "";
+  sealedReasoning.value = [];
   thinkingText.value = "";
   liveRows.value = preserveTerminalRows
     ? liveRows.value.filter(row => row.role === "system" || row.status === "Interrupted partial" || row.status === "Failed partial")
@@ -2445,6 +2454,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       replyFailureProjection.value = null;
       // Upstream seals a non-empty orphan segment before a new turn starts.
       if (streamingText.value || reasoningText.value) sealCurrentSegment();
+      sealedReasoning.value = [];
       currentTurnLiveRowStart = liveRows.value.length;
       tokenBuffer.clear();
       reasoningBuffer.clear();
@@ -2484,6 +2494,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       if (resolved.trim()) {
         const previous = liveRows.value.at(-1);
         if (previous?.role !== "assistant" || previous.content.trim() !== resolved.trim()) {
+          rememberSealedReasoning(reasoningText.value);
           addAssistantSegment(resolved, reasoningText.value);
         }
       }
@@ -2509,10 +2520,21 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       reasoningBuffer.append(event.token ?? "", false);
       break;
 
-    case "reasoning.available":
+    case "reasoning.available": {
       reasoningBuffer.clear();
-      if (event.text) reasoningText.value = event.text;
+      const currentTurnAssistantRows = liveRows.value
+        .slice(currentTurnLiveRowStart)
+        .filter(row => row.role === "assistant");
+      const lastSealedText = currentTurnAssistantRows.at(-1)?.content ?? "";
+      const projected = projectReasoningAvailable(
+        event.text,
+        sealedReasoning.value,
+        streamingText.value,
+        lastSealedText
+      );
+      if (projected !== null) reasoningText.value = projected;
       break;
+    }
 
     case "tool.start":
       // Match Android's transition barrier: drain pending text/reasoning before
@@ -2557,7 +2579,14 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
         .filter((row) => row.role === "assistant" && row.status !== "Failed partial")
         .map((row) => row.content)
         .join("");
-      const currentReasoning = event.reasoning?.trim() ? event.reasoning : reasoningText.value;
+      const rawReasoning = event.reasoning?.trim() ? event.reasoning : reasoningText.value;
+      const strippedReasoning = stripSealedReasoning(rawReasoning, sealedReasoning.value);
+      const sealedAssistantContents = new Set(currentTurnRows
+        .filter(row => row.role === "assistant" && row.status !== "Failed partial")
+        .map(row => row.content.trim())
+        .filter(Boolean));
+      const currentReasoning = sealedAssistantContents.has(strippedReasoning.trim()) ? "" : strippedReasoning;
+      sealedReasoning.value = [];
 
       if (failure) {
         const partialText = event.payload?.partial === true
@@ -2655,12 +2684,14 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
         thinkingBuffer.clear();
         streamingText.value = "";
         reasoningText.value = "";
+        sealedReasoning.value = [];
         thinkingText.value = "";
         serverRunning.value = false;
         stopRequested.value = false;
         break;
       }
       if (streamingText.value || reasoningText.value) sealCurrentSegment();
+      sealedReasoning.value = [];
       serverRunning.value = false;
       stopRequested.value = false;
       notice.value = "Response finished. Refreshing the server transcript…";
