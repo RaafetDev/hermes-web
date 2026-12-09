@@ -1049,6 +1049,11 @@ async function createNewSession(): Promise<void> {
 
   transcriptRequestGeneration += 1;
   transcriptLoading.value = false;
+  activeTurnEpoch += 1;
+  turnStartEpoch += 1;
+  acceptedTurnStartTarget = null;
+  acceptedTurnPending.value = false;
+  transcriptSyncReady.value = false;
   resuming.value = true;
   error.value = "";
   notice.value = "";
