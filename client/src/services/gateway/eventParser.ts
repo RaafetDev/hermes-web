@@ -242,9 +242,10 @@ export function parseGatewayEvent(params: unknown): ParsedGatewayEvent | null {
         ?? stringValue(payload?.question_id)
         ?? null;
       event.multiSelect = primary?.multiSelect ?? (payload?.multi_select === true);
-      if (isRecord(payload?.locked_answers)) {
+      const rawLockedAnswers = payload?.locked_answers;
+      if (isRecord(rawLockedAnswers)) {
         event.lockedAnswers = Object.fromEntries(
-          Object.entries(payload.locked_answers).filter((entry): entry is [string, string] => typeof entry[1] === "string")
+          Object.entries(rawLockedAnswers).filter((entry): entry is [string, string] => typeof entry[1] === "string")
         );
       } else {
         event.lockedAnswers = {};
