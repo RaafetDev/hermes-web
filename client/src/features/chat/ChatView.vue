@@ -10,7 +10,9 @@ import {
 } from "@hermes-web/shared";
 import { mobileGatewayMethods } from "../../services/gateway/methods";
 import type { HermesGatewaySocket } from "../../services/gateway/gatewaySocket";
-import { parseGatewayEvent, type ParsedGatewayEvent } from "../../services/gateway/eventParser";
+import type { IncomingGatewayFrame } from "../../services/gateway/jsonRpc";
+import { parseGatewayEvent, type ParsedGatewayEvent, type ParsedClarifyQuestion } from "../../services/gateway/eventParser";
+import { buildLegacyClarifyBatchResponses, canonicalClarifyRespondParams, combineClarifyAnswer, legacyClarifyRespondParams, type ClarifyPromptState } from "./clarifyProtocol";
 import { StreamSegmentGate } from "../../services/gateway/streamSegmentGate";
 import type { HermesSessionService, StagedChatAttachment } from "../../services/sessions/sessionService";
 import type { HermesModelService } from "../../services/models/modelService";
@@ -97,6 +99,30 @@ type ApprovalPrompt = { key: string; sessionId: string | null; requestId: string
 let nextApprovalPromptKey = 0;
 const approvalPrompts = ref<ApprovalPrompt[]>([]);
 const approvalBusyKey = ref<string | null>(null);
+const clarifyPrompt = ref<ClarifyPromptState | null>(null);
+const clarifyAnswers = ref<Record<string, { selected: string[]; custom: string }>>({});
+const clarifyBusy = ref(false);
+const clarifyError = ref("");
+const settledClarifyIds = new Set<string>();
+const submittingClarifyIds = new Set<string>();
+const inFlightClarifyBatches = new Set<string>();
+let clarifyRequestGeneration = 0;
+const activeClarifyQuestions = computed<ParsedClarifyQuestion[]>(() => {
+  const prompt = clarifyPrompt.value;
+  if (!prompt) return [];
+  if (prompt.questions.length > 0) return prompt.questions;
+  return [{
+    qid: prompt.questionId || "q0",
+    question: prompt.question,
+    choices: prompt.choices,
+    multiSelect: prompt.multiSelect
+  }];
+});
+const canSubmitClarify = computed(() => activeClarifyQuestions.value.some(question => {
+  if (clarifyPrompt.value?.lockedAnswers[question.qid] !== undefined) return false;
+  const answer = clarifyAnswers.value[question.qid];
+  return Boolean(answer?.selected.length || answer?.custom.trim());
+}));
 const approvalDenyReason = ref("");
 const approvalAlwaysConfirmKey = ref<string | null>(null);
 type VaultPrompt = { requestId: string | null; sessionId: string | null; serverRequestId: string | null; backend?: string | null; displayName?: string | null; origin?: string | null; site?: string | null; hint?: string | null };
@@ -168,11 +194,20 @@ const localProjectionStore = createBrowserChatLocalProjectionStore();
 const outboxDurable = typeof indexedDB !== "undefined";
 let outboxInitPromise: Promise<boolean> | null = null;
 let previousGatewayEventHandler: ((event: ParsedGatewayEvent) => void) | undefined;
+let previousGatewayFrameHandler: ((frame: IncomingGatewayFrame) => void) | undefined;
 
 watch(() => runtimeSessionId.value, () => {
   projectionLoadGeneration += 1;
   auxiliary.value = createInitialChatAuxiliaryState();
   messageReactions.value = {};
+  clarifyRequestGeneration += 1;
+  clarifyPrompt.value = null;
+  clarifyAnswers.value = {};
+  clarifyBusy.value = false;
+  clarifyError.value = "";
+  settledClarifyIds.clear();
+  submittingClarifyIds.clear();
+  inFlightClarifyBatches.clear();
   sealedReasoning.value = [];
   replyFailure.value = null;
   replyFailureProjection.value = null;
@@ -189,6 +224,18 @@ watch(() => runtimeSessionId.value, () => {
 const gatewayEventListener = (event: ParsedGatewayEvent) => {
   previousGatewayEventHandler?.(event);
   handleGatewayEvent(event);
+};
+
+const gatewayFrameListener = (frame: IncomingGatewayFrame) => {
+  previousGatewayFrameHandler?.(frame);
+  if (frame.kind !== "server-request" || frame.method !== "clarify") return;
+  const event = parseGatewayEvent({
+    type: "clarify.request",
+    session_id: frame.params.session_id,
+    server_request_id: frame.id,
+    payload: { ...frame.params, server_request_id: frame.id }
+  });
+  if (event) handleGatewayEvent(event);
 };
 
 const selectedSession = computed(() =>
@@ -2123,6 +2170,241 @@ function requestAlwaysApproval(prompt: ApprovalPrompt): void {
   approvalAlwaysConfirmKey.value = prompt.key;
 }
 
+function markClarifySettled(id: string | null | undefined): void {
+  if (!id) return;
+  settledClarifyIds.delete(id);
+  settledClarifyIds.add(id);
+  while (settledClarifyIds.size > 256) {
+    const oldest = settledClarifyIds.values().next().value as string | undefined;
+    if (!oldest) break;
+    settledClarifyIds.delete(oldest);
+  }
+}
+
+function clearClarifyPrompt(settled = false): void {
+  const active = clarifyPrompt.value;
+  if (settled && active) {
+    markClarifySettled(active.clarifyId);
+    markClarifySettled(active.serverRequestId);
+  }
+  clarifyRequestGeneration += 1;
+  clarifyPrompt.value = null;
+  clarifyAnswers.value = {};
+  clarifyBusy.value = false;
+  clarifyError.value = "";
+}
+
+function surfaceClarifyEvent(event: ParsedGatewayEvent): void {
+  const id = event.clarifyId ?? null;
+  const requestIds = [id, event.serverRequestId ?? null].filter((value): value is string => Boolean(value));
+  if (requestIds.some(value => settledClarifyIds.has(value) || submittingClarifyIds.has(value))) return;
+  const prompt: ClarifyPromptState = {
+    sessionId: event.sessionId,
+    clarifyId: id,
+    question: event.question ?? "",
+    choices: event.choices ?? [],
+    questionId: event.questionId ?? null,
+    multiSelect: event.multiSelect === true,
+    questions: event.questions ?? [],
+    serverRequestId: event.serverRequestId ?? null,
+    executionGeneration: event.executionGeneration ?? null,
+    lockedAnswers: event.lockedAnswers ?? {}
+  };
+  const activePrompt = clarifyPrompt.value;
+  const isSameRequest = Boolean(activePrompt && (
+    (id && activePrompt.clarifyId === id) ||
+    (prompt.serverRequestId && activePrompt.serverRequestId === prompt.serverRequestId)
+  ));
+  if (isSameRequest && activePrompt) {
+    clarifyPrompt.value = {
+      ...prompt,
+      lockedAnswers: { ...activePrompt.lockedAnswers, ...prompt.lockedAnswers }
+    };
+    return;
+  }
+  if (activePrompt) {
+    markClarifySettled(activePrompt.clarifyId);
+    markClarifySettled(activePrompt.serverRequestId);
+  }
+  const resolved = prompt.questions.length > 0
+    ? prompt.questions
+    : [{ qid: prompt.questionId || "q0", question: prompt.question, choices: prompt.choices, multiSelect: prompt.multiSelect }];
+  if (!resolved.some(question => question.question.trim() || question.choices.length > 0)) return;
+  clarifyRequestGeneration += 1;
+  clarifyPrompt.value = prompt;
+  clarifyAnswers.value = Object.fromEntries(resolved.map(question => [
+    question.qid,
+    { selected: [], custom: "" }
+  ]));
+  clarifyError.value = "";
+}
+
+function toggleClarifyChoice(qid: string, choice: string, multiSelect: boolean): void {
+  const current = clarifyAnswers.value[qid] ?? { selected: [], custom: "" };
+  const selected = current.selected.includes(choice)
+    ? current.selected.filter(item => item !== choice)
+    : multiSelect ? [...current.selected, choice] : [choice];
+  clarifyAnswers.value = { ...clarifyAnswers.value, [qid]: { ...current, selected } };
+}
+
+function setClarifyCustom(qid: string, event: Event): void {
+  const value = (event.target as HTMLInputElement | null)?.value ?? "";
+  const current = clarifyAnswers.value[qid] ?? { selected: [], custom: "" };
+  clarifyAnswers.value = { ...clarifyAnswers.value, [qid]: { ...current, custom: value } };
+}
+
+function dismissClarifyPrompt(): void {
+  clearClarifyPrompt(true);
+  notice.value = "Clarification dismissed.";
+}
+
+async function submitClarifyResponse(): Promise<void> {
+  const prompt = clarifyPrompt.value;
+  if (!prompt || clarifyBusy.value || !canSubmitClarify.value) return;
+  const sessionId = prompt.sessionId || runtimeSessionId.value;
+  if (!sessionId) {
+    clarifyError.value = "The clarification is not linked to an active session.";
+    return;
+  }
+  const generation = ++clarifyRequestGeneration;
+  const scope = props.scope;
+  const requestId = prompt.clarifyId;
+  const requestIds = [prompt.clarifyId, prompt.serverRequestId].filter((value): value is string => Boolean(value));
+  const batchKey = prompt.serverRequestId ? `${scope}|${sessionId}|${prompt.serverRequestId}` : null;
+  if (requestIds.some(value => settledClarifyIds.has(value) || submittingClarifyIds.has(value))) return;
+  if (batchKey && inFlightClarifyBatches.has(batchKey)) return;
+  requestIds.forEach(value => submittingClarifyIds.add(value));
+  if (batchKey) inFlightClarifyBatches.add(batchKey);
+  clarifyBusy.value = true;
+  clarifyError.value = "";
+
+  const answers: Record<string, string> = {};
+  for (const question of activeClarifyQuestions.value) {
+    const draft = clarifyAnswers.value[question.qid] ?? { selected: [], custom: "" };
+    answers[question.qid] = combineClarifyAnswer(draft.selected, draft.custom);
+  }
+  const questions = activeClarifyQuestions.value;
+  const isBatchPayload = prompt.questions.length > 0;
+  const isCurrent = (): boolean =>
+    generation === clarifyRequestGeneration &&
+    runtimeSessionId.value === sessionId &&
+    props.scope === scope &&
+    requestIds.every(value => !settledClarifyIds.has(value));
+
+  try {
+    if (prompt.serverRequestId && props.gateway.capabilities.canonicalClarifyBatch && isBatchPayload) {
+      let card: ClarifyPromptState = prompt;
+      let lastRemaining: string[] | null = null;
+      let callsMade = 0;
+      const finalAnswers: Record<string, string> = { ...prompt.lockedAnswers };
+      for (const [qid, answer] of Object.entries(answers)) {
+        if (answer.trim()) finalAnswers[qid] = answer.trim();
+      }
+
+      for (const question of prompt.questions) {
+        if (!isCurrent()) return;
+        const existingLocked = card.lockedAnswers[question.qid];
+        const rawAnswer = finalAnswers[question.qid];
+        const hasNewNonBlank = Boolean(answers[question.qid]?.trim());
+        if (existingLocked !== undefined && (!hasNewNonBlank || rawAnswer === existingLocked)) continue;
+
+        callsMade += 1;
+        const result = await props.gateway.sendRpc<{ status?: string; remaining?: string[] }>(
+          mobileGatewayMethods.CLARIFY_LOCK,
+          {
+            request_id: prompt.serverRequestId,
+            question_id: question.qid,
+            answer: rawAnswer ?? null
+          }
+        );
+        if (!isCurrent()) return;
+        if (result.status === "expired") {
+          clearClarifyPrompt(true);
+          notice.value = "Clarification request expired.";
+          return;
+        }
+        if (result.status !== "ok") throw new Error("The gateway returned an unexpected clarify.lock response.");
+        lastRemaining = Array.isArray(result.remaining) ? result.remaining : null;
+        card = {
+          ...card,
+          lockedAnswers: { ...card.lockedAnswers, [question.qid]: rawAnswer ?? "" }
+        };
+        clarifyPrompt.value = card;
+      }
+
+      if (lastRemaining?.length) {
+        clarifyError.value = `Questions still remaining: ${lastRemaining.join(", ")}`;
+        return;
+      }
+
+      if (callsMade === 0 && prompt.questions[0]) {
+        const probe = await props.gateway.sendRpc<{ status?: string; remaining?: string[] }>(
+          mobileGatewayMethods.CLARIFY_LOCK,
+          {
+            request_id: prompt.serverRequestId,
+            question_id: prompt.questions[0].qid,
+            answer: finalAnswers[prompt.questions[0].qid] ?? null
+          }
+        );
+        if (!isCurrent()) return;
+        if (probe.status === "expired") {
+          clearClarifyPrompt(true);
+          notice.value = "Clarification request expired.";
+          return;
+        }
+        if (probe.status !== "ok") throw new Error("The gateway could not confirm the clarification state.");
+        if (probe.remaining?.length) {
+          clarifyError.value = `Questions still remaining: ${probe.remaining.join(", ")}`;
+          return;
+        }
+      }
+    } else if (prompt.serverRequestId) {
+      const finalAnswers: Record<string, string> = { ...prompt.lockedAnswers };
+      for (const [qid, answer] of Object.entries(answers)) {
+        if (answer.trim()) finalAnswers[qid] = answer.trim();
+      }
+      props.gateway.respondToServerRequest(
+        prompt.serverRequestId,
+        isBatchPayload ? { answers: finalAnswers } : { answer: Object.values(answers)[0] ?? "" }
+      );
+    } else if (isBatchPayload) {
+      for (const [qid, answer] of buildLegacyClarifyBatchResponses(prompt.questions, answers, prompt.lockedAnswers)) {
+        if (!isCurrent()) return;
+        await props.gateway.sendRpc(
+          mobileGatewayMethods.CLARIFY_RESPOND,
+          legacyClarifyRespondParams(sessionId, prompt, answer, qid)
+        );
+        if (!isCurrent()) return;
+        if (answer) {
+          const updated = {
+            ...prompt,
+            lockedAnswers: { ...prompt.lockedAnswers, [qid]: answer }
+          };
+          if (clarifyPrompt.value?.clarifyId === prompt.clarifyId) clarifyPrompt.value = updated;
+        }
+      }
+    } else {
+      const question = questions[0];
+      const answer = question ? answers[question.qid] ?? "" : Object.values(answers)[0] ?? "";
+      const canonical = canonicalClarifyRespondParams(sessionId, prompt, answer);
+      const params = canonical ?? legacyClarifyRespondParams(sessionId, prompt, answer, prompt.questionId);
+      await props.gateway.sendRpc(mobileGatewayMethods.CLARIFY_RESPOND, params);
+    }
+
+    if (!isCurrent()) return;
+    clearClarifyPrompt(true);
+    serverRunning.value = true;
+    notice.value = "Clarification response submitted.";
+    void refreshTranscript();
+  } catch (cause) {
+    if (isCurrent()) clarifyError.value = cause instanceof Error ? cause.message : "Could not submit the clarification.";
+  } finally {
+    requestIds.forEach(value => submittingClarifyIds.delete(value));
+    if (batchKey) inFlightClarifyBatches.delete(batchKey);
+    if (generation === clarifyRequestGeneration) clarifyBusy.value = false;
+  }
+}
+
 async function respondToApproval(prompt: ApprovalPrompt, choice: string, reason = ""): Promise<void> {
   const sessionId = prompt.sessionId || runtimeSessionId.value;
   if (!sessionId || approvalBusyKey.value) return;
@@ -2397,6 +2679,30 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       void refreshTranscript(true);
       break;
 
+    case "clarify.request":
+      surfaceClarifyEvent(event);
+      break;
+    case "clarify.expire":
+    case "clarify.settled":
+      if (event.clarifyId) markClarifySettled(event.clarifyId);
+      if (
+        !event.clarifyId ||
+        clarifyPrompt.value?.clarifyId === event.clarifyId ||
+        clarifyPrompt.value?.serverRequestId === event.clarifyId
+      ) {
+        if (event.type === "clarify.expire") notice.value = "Clarification request expired.";
+        clearClarifyPrompt(true);
+      }
+      break;
+    case "request.cancel":
+      if (
+        event.requestMethod === "clarify" &&
+        (clarifyPrompt.value?.serverRequestId === event.requestId ||
+          clarifyPrompt.value?.clarifyId === event.requestId)
+      ) {
+        clearClarifyPrompt(true);
+      }
+      break;
     case "approval.request":
       surfaceApprovalEvent(event);
       break;
@@ -2710,6 +3016,8 @@ function formatTimestamp(value: unknown): string {
 onMounted(() => {
   previousGatewayEventHandler = props.gateway.onEvent;
   props.gateway.onEvent = gatewayEventListener;
+  previousGatewayFrameHandler = props.gateway.onFrame;
+  props.gateway.onFrame = gatewayFrameListener;
   const runtimeId = runtimeSessionId.value;
   const projectionSessionId = runtimeId ? selectedSessionId.value || runtimeId : "";
   if (projectionSessionId) void restoreLocalProjections(projectionSessionId);
@@ -2726,6 +3034,9 @@ onUnmounted(() => {
   compressRequestGeneration += 1;
   modelPickerRequestGeneration += 1;
   btwRequestGeneration += 1;
+  clarifyRequestGeneration += 1;
+  submittingClarifyIds.clear();
+  inFlightClarifyBatches.clear();
   tokenBuffer.clear();
   thinkingBuffer.clear();
   reasoningBuffer.clear();
@@ -2734,6 +3045,9 @@ onUnmounted(() => {
   releaseVoiceStream();
   if (props.gateway.onEvent === gatewayEventListener) {
     props.gateway.onEvent = previousGatewayEventHandler;
+  }
+  if (props.gateway.onFrame === gatewayFrameListener) {
+    props.gateway.onFrame = previousGatewayFrameHandler;
   }
 });
 </script>
@@ -2990,6 +3304,56 @@ onUnmounted(() => {
       </article>
     </section>
 
+
+      <section v-if="clarifyPrompt" class="chat-clarify-prompt panel" aria-label="Clarification required">
+        <header class="chat-clarify-header">
+          <div>
+            <strong>Hermes needs your input</strong>
+            <span class="muted">{{ clarifyPrompt.questions.length > 1 ? "Answer the questions below to continue." : "Choose an option or write a response." }}</span>
+          </div>
+          <span class="chat-clarify-count">{{ clarifyPrompt.questions.length > 1 ? clarifyPrompt.questions.length + " questions" : "Clarification" }}</span>
+        </header>
+        <p v-if="clarifyError" class="chat-error" role="alert">{{ clarifyError }}</p>
+        <div v-for="(question, index) in activeClarifyQuestions" :key="question.qid" class="chat-clarify-question">
+          <p dir="auto"><strong v-if="clarifyPrompt.questions.length > 1">{{ index + 1 }}. </strong>{{ question.question }}</p>
+          <p v-if="clarifyPrompt.lockedAnswers[question.qid] !== undefined" class="chat-clarify-locked">
+            <span class="muted">Already accepted</span>
+            <strong dir="auto">{{ clarifyPrompt.lockedAnswers[question.qid] || "(Skipped)" }}</strong>
+          </p>
+          <template v-else>
+            <div v-if="question.choices.length" class="chat-clarify-choices">
+              <button
+                v-for="choice in question.choices"
+                :key="choice"
+                class="chat-clarify-choice"
+                :class="{ 'chat-clarify-choice-selected': clarifyAnswers[question.qid]?.selected.includes(choice) }"
+                type="button"
+                :disabled="clarifyBusy"
+                :aria-pressed="clarifyAnswers[question.qid]?.selected.includes(choice) ?? false"
+                @click="toggleClarifyChoice(question.qid, choice, question.multiSelect)"
+              >{{ choice }}</button>
+            </div>
+            <label class="chat-clarify-custom">
+              <span>{{ question.choices.length ? "Other (optional)" : "Your response" }}</span>
+              <input
+                :value="clarifyAnswers[question.qid]?.custom ?? ''"
+                @input="setClarifyCustom(question.qid, $event)"
+                class="field-input"
+                type="text"
+                :disabled="clarifyBusy"
+                :placeholder="question.choices.length ? 'Write a custom answer…' : 'Type your answer…'"
+                dir="auto"
+              />
+            </label>
+          </template>
+        </div>
+        <footer class="chat-clarify-actions">
+          <button class="control" type="button" :disabled="clarifyBusy" @click="dismissClarifyPrompt">Dismiss</button>
+          <button class="primary-button" type="button" :disabled="clarifyBusy || !canSubmitClarify" @click="submitClarifyResponse">
+            {{ clarifyBusy ? "Submitting…" : clarifyPrompt.questions.length > 1 ? "Submit all" : "Send" }}
+          </button>
+        </footer>
+      </section>
 
       <section v-for="prompt in approvalPrompts" :key="prompt.key" class="chat-approval-prompt" aria-label="Approval required">
         <header><strong>{{ prompt.kind === 'access' ? 'Folder access approval' : prompt.kind === 'network' ? 'Network access approval' : 'Approval required' }}</strong><span class="muted">Hermes security request</span></header>
@@ -3291,6 +3655,21 @@ onUnmounted(() => {
 .chat-notice { color: var(--md-sys-color-on-surface-variant); font-size: 12px; }
 .chat-transcript { min-height: 300px; }
 .chat-approval-prompt { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--md-sys-color-outline-variant); border-inline-start: 3px solid var(--md-sys-color-tertiary); border-radius: var(--hermes-shape-large); background: var(--md-sys-color-surface-container-low); }
+.chat-clarify-prompt { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--md-sys-color-outline-variant); border-inline-start: 3px solid var(--md-sys-color-primary); border-radius: var(--hermes-shape-large); background: var(--md-sys-color-surface-container-low); }
+.chat-clarify-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.chat-clarify-header > div { display: grid; gap: 3px; }
+.chat-clarify-header .muted, .chat-clarify-count { font-size: 12px; color: var(--md-sys-color-on-surface-variant); }
+.chat-clarify-count { padding: 4px 9px; border-radius: 999px; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.chat-clarify-question { display: grid; gap: 9px; padding-top: 10px; border-top: 1px solid var(--md-sys-color-outline-variant); }
+.chat-clarify-question > p { margin: 0; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-clarify-choices { display: flex; flex-wrap: wrap; gap: 7px; }
+.chat-clarify-choice { min-height: 36px; padding: 7px 12px; border: 1px solid var(--md-sys-color-outline); border-radius: 999px; background: var(--md-sys-color-surface-container); color: var(--md-sys-color-on-surface); cursor: pointer; }
+.chat-clarify-choice-selected { border-color: var(--md-sys-color-primary); background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.chat-clarify-choice:disabled { opacity: .55; cursor: wait; }
+.chat-clarify-custom { display: grid; gap: 5px; font-size: 12px; color: var(--md-sys-color-on-surface-variant); }
+.chat-clarify-locked { display: grid; gap: 4px; padding: 10px 12px; border-radius: var(--hermes-shape-medium); background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.chat-clarify-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+
 .chat-approval-prompt header { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .chat-approval-prompt p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; line-height: 1.5; }
 .chat-approval-reason { display: grid; gap: 5px; font-size: 12px; }

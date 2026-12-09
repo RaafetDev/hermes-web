@@ -181,4 +181,99 @@ describe("upstream gateway event parser", () => {
     expect(segmentStampOf("t1", -1, 0)).toBeNull();
     expect(segmentStampOf("t1", 0, -1)).toEqual({ turnId: "t1", segment: 0, offset: null });
   });
+  it("parses legacy single clarification fields and request identity", () => {
+    expect(parseGatewayEvent({
+      type: "clarify.request",
+      session_id: "runtime-clarify",
+      payload: { text: "Select an environment?", options: ["staging", "production"], request_id: "clarify-1" }
+    })).toMatchObject({
+      type: "clarify.request",
+      sessionId: "runtime-clarify",
+      clarifyId: "clarify-1",
+      question: "Select an environment?",
+      choices: ["staging", "production"],
+      questionId: null,
+      multiSelect: false,
+      questions: []
+    });
+  });
+
+  it("parses canonical owner single prompts with execution generation", () => {
+    expect(parseGatewayEvent({
+      type: "clarify.request",
+      session_id: "s1",
+      payload: {
+        prompt_id: "prompt-9",
+        execution_generation: 5,
+        question: "Fix now?",
+        choices: ["Yes", "No"],
+        multi_select: false
+      }
+    })).toMatchObject({
+      clarifyId: "prompt-9",
+      executionGeneration: 5,
+      question: "Fix now?",
+      choices: ["Yes", "No"]
+    });
+  });
+
+  it("parses batch questions, multi-select flags and locked answers", () => {
+    expect(parseGatewayEvent({
+      type: "clarify.request",
+      session_id: "s1",
+      payload: {
+        request_id: "batch-1",
+        questions: [
+          { qid: "q0", question: "Pick languages:", choices: ["Python", "Go"], multi_select: true },
+          { qid: "q1", question: "Any comments?", choices: [], multi_select: false }
+        ],
+        locked_answers: { q0: "Python" }
+      }
+    })).toMatchObject({
+      clarifyId: "batch-1",
+      question: "1. Pick languages:\n\n2. Any comments?",
+      questions: [
+        { qid: "q0", question: "Pick languages:", choices: ["Python", "Go"], multiSelect: true },
+        { qid: "q1", question: "Any comments?", choices: [], multiSelect: false }
+      ],
+      lockedAnswers: { q0: "Python" }
+    });
+  });
+
+  it("parses clarify expiry and settled lifecycle events", () => {
+    expect(parseGatewayEvent({
+      type: "clarify.expire", session_id: "s1", payload: { request_id: "clarify-2" }
+    })).toMatchObject({ type: "clarify.expire", clarifyId: "clarify-2", settled: false });
+    expect(parseGatewayEvent({
+      type: "clarify.settled", session_id: "s1", payload: { prompt_id: "prompt-9" }
+    })).toMatchObject({ type: "clarify.settled", clarifyId: "prompt-9", settled: true });
+  });
+
+  it("parses cancellation of an outstanding clarify server request", () => {
+    expect(parseGatewayEvent({
+      type: "request.cancel",
+      session_id: "s1",
+      payload: { id: "server-request-1", method: "clarify", reason: "expired" }
+    })).toMatchObject({
+      type: "request.cancel",
+      requestId: "server-request-1",
+      requestMethod: "clarify",
+      reason: "expired"
+    });
+  });
+
+  it("retains the JSON-RPC server request id for modern clarify prompts", () => {
+    expect(parseGatewayEvent({
+      type: "clarify.request",
+      session_id: "s1",
+      server_request_id: "srq-clarify-1",
+      payload: { prompt_id: "prompt-1", question: "Continue?", choices: ["Yes", "No"] }
+    })).toMatchObject({
+      sessionId: "s1",
+      clarifyId: "prompt-1",
+      serverRequestId: "srq-clarify-1",
+      question: "Continue?"
+    });
+  });
+
 });
