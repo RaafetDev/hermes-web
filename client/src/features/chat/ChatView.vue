@@ -10,7 +10,8 @@ import {
 } from "@hermes-web/shared";
 import { mobileGatewayMethods } from "../../services/gateway/methods";
 import type { HermesGatewaySocket } from "../../services/gateway/gatewaySocket";
-import { parseGatewayEvent, type ParsedGatewayEvent } from "../../services/gateway/eventParser";
+import { parseGatewayEvent, type ParsedGatewayEvent, type ParsedClarifyQuestion } from "../../services/gateway/eventParser";
+import { buildLegacyClarifyBatchResponses, canonicalClarifyRespondParams, combineClarifyAnswer, legacyClarifyRespondParams, type ClarifyPromptState } from "./clarifyProtocol";
 import { StreamSegmentGate } from "../../services/gateway/streamSegmentGate";
 import type { HermesSessionService, StagedChatAttachment } from "../../services/sessions/sessionService";
 import type { HermesModelService } from "../../services/models/modelService";
@@ -97,6 +98,30 @@ type ApprovalPrompt = { key: string; sessionId: string | null; requestId: string
 let nextApprovalPromptKey = 0;
 const approvalPrompts = ref<ApprovalPrompt[]>([]);
 const approvalBusyKey = ref<string | null>(null);
+const clarifyPrompt = ref<ClarifyPromptState | null>(null);
+const clarifyAnswers = ref<Record<string, { selected: string[]; custom: string }>>({});
+const clarifyBusy = ref(false);
+const clarifyError = ref("");
+const settledClarifyIds = new Set<string>();
+const submittingClarifyIds = new Set<string>();
+const inFlightClarifyBatches = new Set<string>();
+let clarifyRequestGeneration = 0;
+const activeClarifyQuestions = computed<ParsedClarifyQuestion[]>(() => {
+  const prompt = clarifyPrompt.value;
+  if (!prompt) return [];
+  if (prompt.questions.length > 0) return prompt.questions;
+  return [{
+    qid: prompt.questionId || "q0",
+    question: prompt.question,
+    choices: prompt.choices,
+    multiSelect: prompt.multiSelect
+  }];
+});
+const canSubmitClarify = computed(() => activeClarifyQuestions.value.some(question => {
+  if (clarifyPrompt.value?.lockedAnswers[question.qid] !== undefined) return false;
+  const answer = clarifyAnswers.value[question.qid];
+  return Boolean(answer?.selected.length || answer?.custom.trim());
+}));
 const approvalDenyReason = ref("");
 const approvalAlwaysConfirmKey = ref<string | null>(null);
 type VaultPrompt = { requestId: string | null; sessionId: string | null; serverRequestId: string | null; backend?: string | null; displayName?: string | null; origin?: string | null; site?: string | null; hint?: string | null };
@@ -173,6 +198,14 @@ watch(() => runtimeSessionId.value, () => {
   projectionLoadGeneration += 1;
   auxiliary.value = createInitialChatAuxiliaryState();
   messageReactions.value = {};
+  clarifyRequestGeneration += 1;
+  clarifyPrompt.value = null;
+  clarifyAnswers.value = {};
+  clarifyBusy.value = false;
+  clarifyError.value = "";
+  settledClarifyIds.clear();
+  submittingClarifyIds.clear();
+  inFlightClarifyBatches.clear();
   sealedReasoning.value = [];
   replyFailure.value = null;
   replyFailureProjection.value = null;
@@ -2121,6 +2154,215 @@ async function replayPendingApprovals(sessionId: string): Promise<void> {
 
 function requestAlwaysApproval(prompt: ApprovalPrompt): void {
   approvalAlwaysConfirmKey.value = prompt.key;
+}
+
+function markClarifySettled(id: string | null | undefined): void {
+  if (!id) return;
+  settledClarifyIds.delete(id);
+  settledClarifyIds.add(id);
+  while (settledClarifyIds.size > 256) {
+    const oldest = settledClarifyIds.values().next().value as string | undefined;
+    if (!oldest) break;
+    settledClarifyIds.delete(oldest);
+  }
+}
+
+function clearClarifyPrompt(settled = false): void {
+  const id = clarifyPrompt.value?.clarifyId;
+  if (settled) markClarifySettled(id);
+  clarifyRequestGeneration += 1;
+  clarifyPrompt.value = null;
+  clarifyAnswers.value = {};
+  clarifyBusy.value = false;
+  clarifyError.value = "";
+}
+
+function surfaceClarifyEvent(event: ParsedGatewayEvent): void {
+  const id = event.clarifyId ?? null;
+  if (id && (settledClarifyIds.has(id) || submittingClarifyIds.has(id))) return;
+  const prompt: ClarifyPromptState = {
+    sessionId: event.sessionId,
+    clarifyId: id,
+    question: event.question ?? "",
+    choices: event.choices ?? [],
+    questionId: event.questionId ?? null,
+    multiSelect: event.multiSelect === true,
+    questions: event.questions ?? [],
+    serverRequestId: event.serverRequestId ?? null,
+    executionGeneration: event.executionGeneration ?? null,
+    lockedAnswers: event.lockedAnswers ?? {}
+  };
+  const resolved = prompt.questions.length > 0
+    ? prompt.questions
+    : [{ qid: prompt.questionId || "q0", question: prompt.question, choices: prompt.choices, multiSelect: prompt.multiSelect }];
+  if (!resolved.some(question => question.question.trim() || question.choices.length > 0)) return;
+  clarifyRequestGeneration += 1;
+  clarifyPrompt.value = prompt;
+  clarifyAnswers.value = Object.fromEntries(resolved.map(question => [
+    question.qid,
+    { selected: [], custom: "" }
+  ]));
+  clarifyError.value = "";
+}
+
+function toggleClarifyChoice(qid: string, choice: string, multiSelect: boolean): void {
+  const current = clarifyAnswers.value[qid] ?? { selected: [], custom: "" };
+  const selected = current.selected.includes(choice)
+    ? current.selected.filter(item => item !== choice)
+    : multiSelect ? [...current.selected, choice] : [choice];
+  clarifyAnswers.value = { ...clarifyAnswers.value, [qid]: { ...current, selected } };
+}
+
+function dismissClarifyPrompt(): void {
+  clearClarifyPrompt(true);
+  notice.value = "Clarification dismissed.";
+}
+
+async function submitClarifyResponse(): Promise<void> {
+  const prompt = clarifyPrompt.value;
+  if (!prompt || clarifyBusy.value || !canSubmitClarify.value) return;
+  const sessionId = prompt.sessionId || runtimeSessionId.value;
+  if (!sessionId) {
+    clarifyError.value = "The clarification is not linked to an active session.";
+    return;
+  }
+  const generation = ++clarifyRequestGeneration;
+  const scope = props.scope;
+  const requestId = prompt.clarifyId;
+  const batchKey = prompt.serverRequestId ? `${scope}|${sessionId}|${prompt.serverRequestId}` : null;
+  if (requestId && (settledClarifyIds.has(requestId) || submittingClarifyIds.has(requestId))) return;
+  if (batchKey && inFlightClarifyBatches.has(batchKey)) return;
+  if (requestId) submittingClarifyIds.add(requestId);
+  if (batchKey) inFlightClarifyBatches.add(batchKey);
+  clarifyBusy.value = true;
+  clarifyError.value = "";
+
+  const answers: Record<string, string> = {};
+  for (const question of activeClarifyQuestions.value) {
+    const draft = clarifyAnswers.value[question.qid] ?? { selected: [], custom: "" };
+    answers[question.qid] = combineClarifyAnswer(draft.selected, draft.custom);
+  }
+  const questions = activeClarifyQuestions.value;
+  const isBatchPayload = prompt.questions.length > 0;
+  const isCurrent = (): boolean =>
+    generation === clarifyRequestGeneration &&
+    runtimeSessionId.value === sessionId &&
+    props.scope === scope &&
+    (!requestId || !settledClarifyIds.has(requestId));
+
+  try {
+    if (prompt.serverRequestId && props.gateway.capabilities.canonicalClarifyBatch && isBatchPayload) {
+      let card: ClarifyPromptState = prompt;
+      let lastRemaining: string[] | null = null;
+      let callsMade = 0;
+      const finalAnswers: Record<string, string> = { ...prompt.lockedAnswers };
+      for (const [qid, answer] of Object.entries(answers)) {
+        if (answer.trim()) finalAnswers[qid] = answer.trim();
+      }
+
+      for (const question of prompt.questions) {
+        if (!isCurrent()) return;
+        const existingLocked = card.lockedAnswers[question.qid];
+        const rawAnswer = finalAnswers[question.qid];
+        const hasNewNonBlank = Boolean(answers[question.qid]?.trim());
+        if (existingLocked !== undefined && (!hasNewNonBlank || rawAnswer === existingLocked)) continue;
+
+        callsMade += 1;
+        const result = await props.gateway.sendRpc<{ status?: string; remaining?: string[] }>(
+          mobileGatewayMethods.CLARIFY_LOCK,
+          {
+            request_id: prompt.serverRequestId,
+            question_id: question.qid,
+            answer: rawAnswer ?? null
+          }
+        );
+        if (!isCurrent()) return;
+        if (result.status === "expired") {
+          clearClarifyPrompt(true);
+          clarifyError.value = "Clarification request expired.";
+          return;
+        }
+        if (result.status !== "ok") throw new Error("The gateway returned an unexpected clarify.lock response.");
+        lastRemaining = Array.isArray(result.remaining) ? result.remaining : null;
+        card = {
+          ...card,
+          lockedAnswers: { ...card.lockedAnswers, [question.qid]: rawAnswer ?? "" }
+        };
+        clarifyPrompt.value = card;
+      }
+
+      if (lastRemaining?.length) {
+        clarifyError.value = `Questions still remaining: ${lastRemaining.join(", ")}`;
+        return;
+      }
+
+      if (callsMade === 0 && prompt.questions[0]) {
+        const probe = await props.gateway.sendRpc<{ status?: string; remaining?: string[] }>(
+          mobileGatewayMethods.CLARIFY_LOCK,
+          {
+            request_id: prompt.serverRequestId,
+            question_id: prompt.questions[0].qid,
+            answer: finalAnswers[prompt.questions[0].qid] ?? null
+          }
+        );
+        if (!isCurrent()) return;
+        if (probe.status === "expired") {
+          clearClarifyPrompt(true);
+          clarifyError.value = "Clarification request expired.";
+          return;
+        }
+        if (probe.status !== "ok") throw new Error("The gateway could not confirm the clarification state.");
+        if (probe.remaining?.length) {
+          clarifyError.value = `Questions still remaining: ${probe.remaining.join(", ")}`;
+          return;
+        }
+      }
+    } else if (prompt.serverRequestId) {
+      const finalAnswers: Record<string, string> = { ...prompt.lockedAnswers };
+      for (const [qid, answer] of Object.entries(answers)) {
+        if (answer.trim()) finalAnswers[qid] = answer.trim();
+      }
+      props.gateway.respondToServerRequest(
+        prompt.serverRequestId,
+        isBatchPayload ? { answers: finalAnswers } : { answer: Object.values(answers)[0] ?? "" }
+      );
+    } else if (isBatchPayload) {
+      for (const [qid, answer] of buildLegacyClarifyBatchResponses(prompt.questions, answers, prompt.lockedAnswers)) {
+        if (!isCurrent()) return;
+        await props.gateway.sendRpc(
+          mobileGatewayMethods.CLARIFY_RESPOND,
+          legacyClarifyRespondParams(sessionId, prompt, answer, qid)
+        );
+        if (!isCurrent()) return;
+        if (answer) {
+          const updated = {
+            ...prompt,
+            lockedAnswers: { ...prompt.lockedAnswers, [qid]: answer }
+          };
+          if (clarifyPrompt.value?.clarifyId === prompt.clarifyId) clarifyPrompt.value = updated;
+        }
+      }
+    } else {
+      const question = questions[0];
+      const answer = question ? answers[question.qid] ?? "" : Object.values(answers)[0] ?? "";
+      const canonical = canonicalClarifyRespondParams(sessionId, prompt, answer);
+      const params = canonical ?? legacyClarifyRespondParams(sessionId, prompt, answer, prompt.questionId);
+      await props.gateway.sendRpc(mobileGatewayMethods.CLARIFY_RESPOND, params);
+    }
+
+    if (!isCurrent()) return;
+    markClarifySettled(requestId);
+    clearClarifyPrompt(false);
+    serverRunning.value = true;
+    notice.value = "Clarification response submitted.";
+    void refreshTranscript();
+  } catch (cause) {
+    if (isCurrent()) clarifyError.value = cause instanceof Error ? cause.message : "Could not submit the clarification.";
+  } finally {
+    if (requestId) submittingClarifyIds.delete(requestId);
+    if (batchKey) inFlightClarifyBatches.delete(batchKey);
+    if (generation === clarifyRequestGeneration) clarifyBusy.value = false;
+  }
 }
 
 async function respondToApproval(prompt: ApprovalPrompt, choice: string, reason = ""): Promise<void> {
