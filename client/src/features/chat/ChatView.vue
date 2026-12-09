@@ -19,6 +19,7 @@ import type { HermesModelService } from "../../services/models/modelService";
 import type { HermesSystemService } from "../../services/system/systemService";
 import type { HermesAudioService } from "../../services/audio/audioService";
 import { appendSpeechDraft, getSpeechRecognitionConstructor, type SpeechRecognitionLike } from "./speechInput";
+import { ReplyPauseLifecycle } from "./replyPauseLifecycle";
 import { compressSessionContext, createSessionBranch, createSubmissionId, dispatchSlashCommand, interruptSession, redirectSession, steerSession, submitPrompt, submitSideQuestion, switchSessionModel, type PromptImageRef } from "./chatService";
 import { fenceBusySendPlanAfterTurnChange, resolveBusySendPlan } from "./busySendPolicy";
 import { hydrateChatMessageAttachments } from "../../services/sessions/messageAttachments";
@@ -64,6 +65,13 @@ const resuming = ref(false);
 const sending = ref(false);
 const serverRunning = ref(false);
 const replyPaused = ref(false);
+const replyPauseLifecycle = new ReplyPauseLifecycle(
+  paused => { replyPaused.value = paused; },
+  () => {
+    notice.value = "The gateway did not resume the paused turn before the 120-second limit; queued sends may proceed.";
+    void refreshTranscript(false).finally(() => { void drainPendingQueue(); });
+  }
+);
 const stopRequested = ref(false);
 const acceptedTurnPending = ref(false);
 let turnStartEpoch = 0;
@@ -230,7 +238,7 @@ watch(() => runtimeSessionId.value, () => {
   acceptedTurnStartTarget = null;
   acceptedTurnPending.value = false;
   serverRunning.value = false;
-  replyPaused.value = false;
+  replyPauseLifecycle.reset();
   stopRequested.value = false;
   transcriptSyncReady.value = false;
   projectionLoadGeneration += 1;
@@ -1121,16 +1129,21 @@ async function resumeSession(): Promise<void> {
 }
 
 async function stopCurrentTurn(): Promise<void> {
-  if (!runtimeSessionId.value || !serverRunning.value || stopRequested.value) return;
+  if (!runtimeSessionId.value || (!serverRunning.value && !replyPaused.value) || stopRequested.value) return;
   if (props.gateway.status !== "ready") {
     error.value = "The gateway connection is not ready; the interrupt request was not sent.";
     return;
   }
 
+  replyPauseLifecycle.stop();
   stopRequested.value = true;
   error.value = "";
   notice.value = "Interrupt request sent. Waiting for the gateway's terminal event…";
   try {
+    if (selectedSessionId.value) {
+      await sendStore.park(props.scope, selectedSessionId.value);
+      refreshPendingSends();
+    }
     const result = await interruptSession(props.gateway, runtimeSessionId.value);
     if (result.status) notice.value = `Gateway interrupt status: ${result.status}. Waiting for the terminal event…`;
   } catch (cause) {
@@ -2975,7 +2988,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       if (admission.kind !== "accept") return;
       activeTurnEpoch += 1;
       turnStartEpoch += 1;
-      replyPaused.value = false;
+      if (replyPaused.value) replyPauseLifecycle.continue();
       if (acceptedTurnStartTarget !== null && turnStartEpoch >= acceptedTurnStartTarget) {
         acceptedTurnStartTarget = null;
         acceptedTurnPending.value = false;
@@ -3090,6 +3103,8 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
     }
 
     case "message.complete": {
+      if (event.paused) replyPauseLifecycle.pause();
+      else if (replyPaused.value) replyPauseLifecycle.complete();
       tokenBuffer.flushPending();
       reasoningBuffer.flushPending();
       thinkingBuffer.flushPending();
@@ -3150,7 +3165,6 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
         thinkingBuffer.clear();
         if (serverRunning.value) activeTurnEpoch += 1;
         serverRunning.value = false;
-        replyPaused.value = false;
         stopRequested.value = false;
         notice.value = "The response failed. Sensitive diagnostic values have been redacted.";
         void Promise.all([refreshTranscript(false), loadSessions()])
@@ -3180,7 +3194,6 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
         thinkingBuffer.clear();
         if (serverRunning.value) activeTurnEpoch += 1;
         serverRunning.value = false;
-        replyPaused.value = event.paused === true;
         stopRequested.value = false;
         notice.value = event.paused
           ? "The gateway paused this turn; continuation is pending."
@@ -3203,7 +3216,6 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       thinkingBuffer.clear();
       if (serverRunning.value) activeTurnEpoch += 1;
       serverRunning.value = false;
-      replyPaused.value = false;
       stopRequested.value = false;
       replyFailure.value = null;
       replyFailureProjection.value = null;
@@ -3223,7 +3235,6 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
         thinkingText.value = "";
         if (serverRunning.value) activeTurnEpoch += 1;
         serverRunning.value = false;
-        replyPaused.value = false;
         stopRequested.value = false;
         void refreshTranscript(false).finally(() => { void drainPendingQueue(); });
         break;
@@ -3232,7 +3243,6 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       sealedReasoning.value = [];
       if (serverRunning.value) activeTurnEpoch += 1;
       serverRunning.value = false;
-      replyPaused.value = false;
       stopRequested.value = false;
       notice.value = "Response finished. Refreshing the server transcript…";
       void refreshTranscript(true).finally(() => { void drainPendingQueue(); });
@@ -3259,6 +3269,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  replyPauseLifecycle.dispose();
   projectionLoadGeneration += 1;
   localProjectionStore.close();
   transcriptRequestGeneration += 1;
@@ -3845,7 +3856,7 @@ onUnmounted(() => {
             <option value="INTERRUPT">Interrupt then replace</option>
           </select>
         </label>
-        <button v-if="serverRunning" class="control" type="button" :disabled="stopRequested || gateway.status !== 'ready'" @click="stopCurrentTurn">
+        <button v-if="serverRunning || replyPaused" class="control" type="button" :disabled="stopRequested || gateway.status !== 'ready'" @click="stopCurrentTurn">
           {{ stopRequested ? "Stopping…" : "Stop" }}
         </button>
         <button v-if="serverRunning || replyPaused || hasPendingSubmission || acceptedTurnPending" class="control" type="button" :disabled="!canQueue && !canSubmitSlashCommand" @click="queuePrompt">
