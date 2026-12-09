@@ -60,6 +60,8 @@ export class HermesGatewaySocket {
   private activeProfile: string | null = null;
   private readonly socketFactory: WebSocketFactory;
   private readonly replayTracker: GatewayReplayTracker<ParsedGatewayEvent>;
+  /** Maps persisted History ids to the runtime ids used by sequenced Gateway events. */
+  private readonly sessionAliases = new Map<string, string>();
 
   status: GatewayConnectionStatus = "disconnected";
   capabilities: GatewayCapabilities = { ...EMPTY_GATEWAY_CAPABILITIES };
@@ -105,7 +107,9 @@ export class HermesGatewaySocket {
     if (!credential) return Promise.reject(new TypeError("Gateway credential is required"));
 
     const url = endpoint.webSocketUrl(authParameter, credential);
-    this.activeProfile = profile?.trim() || null;
+    const nextProfile = profile?.trim() || null;
+    if (this.activeProfile !== nextProfile) this.sessionAliases.clear();
+    this.activeProfile = nextProfile;
     this.gatewayReadyAnnounced = false;
     this.capabilities = { ...EMPTY_GATEWAY_CAPABILITIES };
     this.setStatus("connecting");
@@ -210,8 +214,37 @@ export class HermesGatewaySocket {
     this.sendRaw({ jsonrpc: "2.0", id, error });
   }
 
+  /** Register the storage/runtime identity pair for a resumed chat session. */
+  registerSessionAlias(storedSessionId: string, runtimeSessionId: string): void {
+    const stored = storedSessionId.trim();
+    const runtime = runtimeSessionId.trim();
+    if (!stored || !runtime) return;
+    this.sessionAliases.set(stored, runtime);
+  }
+
+  /**
+   * Stop reconnect replay for deleted History rows. The Gateway watermark is keyed
+   * by runtime session id, which can differ from the persisted History id.
+   */
+  forgetDeletedSessions(sessionIds: ReadonlySet<string>): void {
+    const idsToForget = new Set<string>();
+    for (const id of sessionIds) {
+      const normalized = id.trim();
+      if (normalized) idsToForget.add(normalized);
+    }
+    for (const [storedId, runtimeId] of this.sessionAliases) {
+      if (idsToForget.has(storedId) || idsToForget.has(runtimeId)) {
+        idsToForget.add(storedId);
+        idsToForget.add(runtimeId);
+        this.sessionAliases.delete(storedId);
+      }
+    }
+    this.replayTracker.forget(idsToForget);
+  }
+
   disconnect(): void {
     this.replayTracker.clear();
+    this.sessionAliases.clear();
     const socket = this.socket;
     if (!socket) {
       this.setStatus("disconnected");
