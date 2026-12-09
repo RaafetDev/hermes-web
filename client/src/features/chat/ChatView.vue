@@ -2192,6 +2192,13 @@ function surfaceClarifyEvent(event: ParsedGatewayEvent): void {
     executionGeneration: event.executionGeneration ?? null,
     lockedAnswers: event.lockedAnswers ?? {}
   };
+  if (id && clarifyPrompt.value?.clarifyId === id) {
+    clarifyPrompt.value = {
+      ...prompt,
+      lockedAnswers: { ...clarifyPrompt.value.lockedAnswers, ...prompt.lockedAnswers }
+    };
+    return;
+  }
   const resolved = prompt.questions.length > 0
     ? prompt.questions
     : [{ qid: prompt.questionId || "q0", question: prompt.question, choices: prompt.choices, multiSelect: prompt.multiSelect }];
@@ -2639,6 +2646,25 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       void refreshTranscript(true);
       break;
 
+    case "clarify.request":
+      surfaceClarifyEvent(event);
+      break;
+    case "clarify.expire":
+    case "clarify.settled":
+      if (event.clarifyId) markClarifySettled(event.clarifyId);
+      if (!event.clarifyId || clarifyPrompt.value?.clarifyId === event.clarifyId) {
+        clearClarifyPrompt(false);
+      }
+      break;
+    case "request.cancel":
+      if (
+        event.requestMethod === "clarify" &&
+        clarifyPrompt.value?.serverRequestId === event.requestId
+      ) {
+        markClarifySettled(clarifyPrompt.value.clarifyId);
+        clearClarifyPrompt(false);
+      }
+      break;
     case "approval.request":
       surfaceApprovalEvent(event);
       break;
