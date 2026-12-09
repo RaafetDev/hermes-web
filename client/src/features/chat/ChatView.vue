@@ -2662,8 +2662,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
         reasoningBuffer.clear();
         thinkingBuffer.clear();
         if (serverRunning.value) activeTurnEpoch += 1;
-        if (serverRunning.value) activeTurnEpoch += 1;
-      serverRunning.value = false;
+        serverRunning.value = false;
         stopRequested.value = false;
         notice.value = "The response failed. Sensitive diagnostic values have been redacted.";
         void Promise.all([refreshTranscript(false), loadSessions()])
@@ -2713,6 +2712,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       tokenBuffer.clear();
       reasoningBuffer.clear();
       thinkingBuffer.clear();
+      if (serverRunning.value) activeTurnEpoch += 1;
       serverRunning.value = false;
       stopRequested.value = false;
       replyFailure.value = null;
@@ -2732,14 +2732,14 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
         sealedReasoning.value = [];
         thinkingText.value = "";
         if (serverRunning.value) activeTurnEpoch += 1;
-        if (serverRunning.value) activeTurnEpoch += 1;
-      serverRunning.value = false;
+        serverRunning.value = false;
         stopRequested.value = false;
         void refreshTranscript(false).finally(() => { void drainPendingQueue(); });
         break;
       }
       if (streamingText.value || reasoningText.value) sealCurrentSegment();
       sealedReasoning.value = [];
+      if (serverRunning.value) activeTurnEpoch += 1;
       serverRunning.value = false;
       stopRequested.value = false;
       notice.value = "Response finished. Refreshing the server transcript…";
