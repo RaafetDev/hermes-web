@@ -63,6 +63,7 @@ const resuming = ref(false);
 const sending = ref(false);
 const serverRunning = ref(false);
 const stopRequested = ref(false);
+const acceptedTurnPending = ref(false);
 const BUSY_SEND_MODE_STORAGE_KEY = "hermes-web:busy-send-mode";
 const BUSY_SEND_MODES = new Set<BusySendMode>(["CORRECT", "QUEUE", "GUIDE", "INTERRUPT"]);
 function loadBusySendMode(): BusySendMode {
@@ -76,6 +77,10 @@ function loadBusySendMode(): BusySendMode {
 const busySendMode = ref<BusySendMode>(loadBusySendMode());
 let activeTurnEpoch = 0;
 let lastPendingSendCreatedAt = 0;
+function nextPendingSendCreatedAt(): number {
+  lastPendingSendCreatedAt = Math.max(Date.now(), lastPendingSendCreatedAt + 1);
+  return lastPendingSendCreatedAt;
+}
 watch(busySendMode, mode => {
   try { localStorage.setItem(BUSY_SEND_MODE_STORAGE_KEY, mode); }
   catch { /* The preference remains available for this mounted chat. */ }
