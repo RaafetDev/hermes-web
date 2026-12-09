@@ -114,6 +114,8 @@ function mergeUsage(
   const resolvedModel = resolveUsageModel(previousModel, incomingModel);
   const modelChanged = Boolean(incomingModel?.trim()) &&
     (!previousModel || resolvedModel !== previousModel);
+  const incomingContextMax = finiteNumber(source.context_max ?? source.context_length);
+  const hasIncomingPositiveContextMax = incomingContextMax !== null && incomingContextMax > 0;
   const fields: Record<string, "number" | "string" | "boolean" | "string[]"> = {
     model: "string", provider: "string",
     input_tokens: "number", output_tokens: "number", reasoning_tokens: "number",
@@ -154,7 +156,7 @@ function mergeUsage(
   if (!(typeof next.context_max === "number" && next.context_max > 0)) delete next.context_max;
   const merged = { ...previous, ...next };
   // A model switch invalidates the previous context denominator unless the new snapshot supplies one.
-  if (modelChanged && !(typeof next.context_max === "number" && next.context_max > 0)) {
+  if (modelChanged && !hasIncomingPositiveContextMax) {
     delete merged.context_max;
   }
   return merged;
