@@ -118,6 +118,11 @@ describe("upstream gateway event parser", () => {
       type: "session.reclaimed",
       payload: { session_id: "runtime", stored_session_id: "stored", reason: "idle" }
     })).toMatchObject({ runtimeSessionId: "runtime", storedSessionId: "stored", reason: "idle" });
+
+    expect(parseGatewayEvent({
+      type: "session.updated",
+      payload: { session_id: "stored", updated_fields: ["title"] }
+    })).toMatchObject({ type: "session.updated", payload: { session_id: "stored" } });
   });
 
   it("parses the side-question completion event without treating it as a chat transcript message", () => {
@@ -165,6 +170,22 @@ describe("upstream gateway event parser", () => {
     expect(parseGatewayEvent({
       type: "vault.code.expire", session_id: "runtime-vault", payload: { request_id: "code-1" }
     })).toMatchObject({ type: "vault.code.expire", requestId: "code-1" });
+  });
+
+  it("retains gateway backend error payloads for the chat error surface", () => {
+    expect(parseGatewayEvent({
+      type: "error",
+      payload: { message: "Backend unavailable", error: "gateway unavailable" }
+    })).toMatchObject({
+      type: "error",
+      sessionId: null,
+      payload: { message: "Backend unavailable", error: "gateway unavailable" }
+    });
+    expect(parseGatewayEvent({
+      type: "error",
+      session_id: "runtime-1",
+      payload: { message: "Session-scoped failure" }
+    })).toMatchObject({ type: "error", sessionId: "runtime-1" });
   });
 
   it("retains unknown event types and their payload for future feature reducers", () => {
