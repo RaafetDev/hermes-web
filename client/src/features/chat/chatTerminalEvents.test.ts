@@ -77,7 +77,7 @@ describe("chat terminal gateway outcomes", () => {
       candidateFailureId: "reply-failure-second",
       existing,
       hasPartial: true
-    })).toEqual(existing);
+    })).toEqual({ ...existing, completionId: "second" });
   });
 
   it("falls back to a failure-scoped partial identity only when visible partial content exists", () => {
