@@ -553,7 +553,7 @@ onUnmounted(() => {
         <section v-else-if="activeView === 'skills' && !skillsService" class="panel"><h2>Connect to Hermes first</h2><p class="muted">Authenticate with a dashboard to manage installed skills.</p></section>
         <section v-else-if="activeView === 'memory' && !memoryService" class="panel"><h2>Connect to Hermes first</h2><p class="muted">Authenticate with a dashboard to manage memory providers.</p></section>
         <section v-else-if="activeView === 'localModels' && !localModelsService" class="panel"><h2>Connect to Hermes first</h2><p class="muted">Authenticate with a dashboard to inspect managed local models.</p></section>
-        <SessionHistoryView v-else-if="activeView === 'sessions' && sessionService" :service="sessionService" :gateway="gateway" />
+        <SessionHistoryView v-else-if="activeView === 'sessions' && sessionService" :service="sessionService" :gateway="gatewaySocket" />
         <CronJobsView v-else-if="activeView === 'cron' && cronService" :service="cronService" />
         <WebhooksView v-else-if="activeView === 'webhooks' && webhookService" :service="webhookService" :profile="activeProfileId" />
         <ProfilesView v-else-if="activeView === 'profiles' && profileService" :service="profileService" :active-profile="activeProfileId" :switching-profile="switchingProfileId" @select-profile="switchActiveProfile" />
