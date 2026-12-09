@@ -36,6 +36,7 @@ export interface ParsedGatewayEvent {
   title?: string | null;
   taskId?: string | null;
   requestId?: string | null;
+  requestMethod?: string | null;
   serverRequestId?: string | null;
   backend?: string | null;
   displayName?: string | null;
@@ -256,6 +257,12 @@ export function parseGatewayEvent(params: unknown): ParsedGatewayEvent | null {
         ?? nonEmptyString(payload?.clarify_id)
         ?? nonEmptyString(payload?.prompt_id);
       event.settled = type === "clarify.settled";
+      return event;
+
+    case "request.cancel":
+      event.requestId = nonEmptyString(payload?.id);
+      event.requestMethod = nonEmptyString(payload?.method);
+      event.reason = stringValue(payload?.reason);
       return event;
 
     case "approval.request": {
