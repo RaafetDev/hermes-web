@@ -17,6 +17,11 @@ describe("busy send policy", () => {
     expect(resolveBusySendPlan("INTERRUPT", false, true, 0)).toEqual({ mode: "QUEUE", route: "QUEUE_LOCAL" });
   });
 
+  it("forces local FIFO queuing while the gateway has paused a reply", () => {
+    expect(resolveBusySendPlan("CORRECT", false, false, 0, true)).toEqual({ mode: "QUEUE", route: "QUEUE_LOCAL" });
+    expect(resolveBusySendPlan("INTERRUPT", false, false, 1, true)).toEqual({ mode: "QUEUE", route: "QUEUE_LOCAL" });
+  });
+
   it("interrupts a live turn and preserves attachments for post-terminal submission", () => {
     expect(resolveBusySendPlan("INTERRUPT", true, false, 2)).toEqual({ mode: "INTERRUPT", route: "INTERRUPT" });
   });
