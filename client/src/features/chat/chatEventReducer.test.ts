@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   createInitialChatAuxiliaryState,
-  reduceChatAuxiliaryEvent
+  reduceChatAuxiliaryEvent,
+  resolveUsageModel
 } from "./chatEventReducer";
 
 describe("chat auxiliary gateway event reducer", () => {
@@ -129,6 +130,64 @@ describe("chat auxiliary gateway event reducer", () => {
       type: "tool.complete", name: "todo", sessionId: "runtime-1", payload: { result: { todos: [] } }
     }, "runtime-1");
     expect(next.todos).toEqual(existing.todos);
+  });
+
+  it("preserves a qualified provider model when usage reports only its unchanged model suffix", () => {
+    expect(resolveUsageModel("provider/model-v2", "MODEL-V2")).toBe("provider/model-v2");
+    expect(resolveUsageModel("provider/model-v2", "provider/model-v2")).toBe("provider/model-v2");
+  });
+
+  it("updates a changed session model and invalidates a stale context denominator", () => {
+    const existing = {
+      ...createInitialChatAuxiliaryState(),
+      usage: {
+        model: "provider/old-model",
+        context_max: 64_000,
+        context_used: 12_000,
+        avg_tps: 31
+      }
+    };
+    const next = reduceChatAuxiliaryEvent(existing, {
+      type: "session.usage",
+      sessionId: "runtime-1",
+      payload: { usage: { model: "new-provider/new-model", output_tokens: 80 } }
+    }, "runtime-1");
+    expect(next.usage).toMatchObject({
+      model: "new-provider/new-model",
+      context_used: 12_000,
+      avg_tps: 31,
+      output_tokens: 80
+    });
+    expect(next.usage).not.toHaveProperty("context_max");
+  });
+
+  it("retains the context denominator for an unchanged model when the snapshot omits it", () => {
+    const existing = {
+      ...createInitialChatAuxiliaryState(),
+      usage: { model: "provider/model", context_max: 32_000, context_used: 5_000 }
+    };
+    const next = reduceChatAuxiliaryEvent(existing, {
+      type: "session.usage",
+      sessionId: "runtime-1",
+      payload: { usage: { model: "model", output_tokens: 10 } }
+    }, "runtime-1");
+    expect(next.usage).toMatchObject({
+      model: "provider/model", context_max: 32_000, context_used: 5_000, output_tokens: 10
+    });
+  });
+
+  it("uses the active model label as fallback and ignores blank model updates", () => {
+    const initial = createInitialChatAuxiliaryState();
+    const first = reduceChatAuxiliaryEvent(initial, {
+      type: "session.usage", sessionId: "runtime-1",
+      payload: { usage: { model: "model" } }
+    }, "runtime-1", Date.now(), "provider/model");
+    expect(first.usage.model).toBe("provider/model");
+    const second = reduceChatAuxiliaryEvent(first, {
+      type: "session.usage", sessionId: "runtime-1",
+      payload: { usage: { model: "   ", output_tokens: 4 } }
+    }, "runtime-1");
+    expect(second.usage).toMatchObject({ model: "provider/model", output_tokens: 4 });
   });
 
 });
