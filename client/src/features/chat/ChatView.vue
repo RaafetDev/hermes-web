@@ -545,6 +545,9 @@ async function drainPendingQueue(): Promise<void> {
     !selectedSessionId.value ||
     props.gateway.status !== "ready" ||
     serverRunning.value ||
+    acceptedTurnPending.value ||
+    transcriptLoading.value ||
+    hasUncertainReceipt.value ||
     sending.value
   ) return;
 
@@ -561,13 +564,16 @@ async function drainPendingQueue(): Promise<void> {
       runtimeSessionId.value === runtimeId &&
       props.gateway.status === "ready" &&
       !serverRunning.value &&
+      !acceptedTurnPending.value &&
+      !transcriptLoading.value &&
+      !hasUncertainReceipt.value &&
       props.gateway.capabilities.sessionAuthority === sessionAuthority
     ) {
-      const rows = sendStore.all().filter((row) =>
-        row.scope === props.scope && row.sessionId === storedSessionId
-      );
-      if (rows.some((row) => row.state === "SENDING")) break;
-      const next = rows.find((row) => row.state === "QUEUED");
+      const rows = sendStore.all()
+        .filter(row => row.scope === props.scope && row.sessionId === storedSessionId)
+        .sort((left, right) => left.createdAt - right.createdAt);
+      if (rows.some(row => row.state === "SENDING")) break;
+      const next = rows.find(row => row.state === "QUEUED");
       if (!next) break;
 
       let files: File[] = [];
@@ -594,13 +600,13 @@ async function drainPendingQueue(): Promise<void> {
       }
 
       let promptStarted = false;
+      let correctionRoute = false;
       const cleanupPaths = new Set<string>();
       const retainedCleanupPaths = new Set<string>();
       try {
-        await sendStore.update(next.id, (row) => ({
+        await sendStore.update(next.id, row => ({
           ...row,
           state: "SENDING",
-          mode: "QUEUE",
           attempts: row.attempts + 1,
           userOrderingReleased: false
         }));
@@ -612,7 +618,7 @@ async function drainPendingQueue(): Promise<void> {
           sessionAuthority,
           cleanupPaths,
           retainedCleanupPaths,
-          next.attachments.map((attachment) => attachment.sendOriginal === true),
+          next.attachments.map(attachment => attachment.sendOriginal === true),
           () => undefined
         );
         if (
@@ -627,15 +633,41 @@ async function drainPendingQueue(): Promise<void> {
         const fullText = fileRefs.length
           ? fileRefs.join("\n") + (next.text.trim() ? `\n\n${next.text}` : "")
           : next.text;
-        promptStarted = true;
-        const result = await submitPrompt(props.gateway, {
-          sessionId: runtimeId,
-          text: fullText,
-          queued: true,
-          submissionId: sessionAuthority ? next.id : undefined,
-          attachments: sessionAuthority && imageRefs.length > 0 ? imageRefs : undefined,
-          allowEmptyText: files.length > 0
-        });
+        let result: Awaited<ReturnType<typeof submitPrompt>>;
+
+        if (files.length === 0 && (next.mode === "INTERRUPT" || next.mode === "CORRECT")) {
+          correctionRoute = true;
+          promptStarted = true;
+          result = await redirectSession(props.gateway, runtimeId, fullText);
+        } else if (files.length === 0 && next.mode === "GUIDE") {
+          correctionRoute = true;
+          promptStarted = true;
+          result = await steerSession(props.gateway, runtimeId, fullText);
+        } else {
+          promptStarted = true;
+          result = await submitPrompt(props.gateway, {
+            sessionId: runtimeId,
+            text: fullText,
+            queued: next.mode === "QUEUE" ? true : undefined,
+            submissionId: sessionAuthority ? next.id : undefined,
+            attachments: sessionAuthority && imageRefs.length > 0 ? imageRefs : undefined,
+            allowEmptyText: files.length > 0
+          });
+        }
+
+        if (correctionRoute && result.status === "rejected") {
+          await sendStore.update(next.id, row => ({
+            ...row,
+            state: "QUEUED",
+            mode: "QUEUE",
+            requiresExactReconciliation: false,
+            refusalReason: null
+          }));
+          refreshPendingSends();
+          notice.value = "A correction could not be applied after the turn ended. The prompt was moved to the normal FIFO queue.";
+          continue;
+        }
+
         const accepted = new Set(["streaming", "queued", "redirected", "steered"]);
         const state: PendingSend["state"] = result.status && accepted.has(result.status)
           ? "ACCEPTED"
@@ -645,7 +677,7 @@ async function drainPendingQueue(): Promise<void> {
           ? result.user_row_id
           : null;
 
-        await sendStore.update(next.id, (row) => ({
+        await sendStore.update(next.id, row => ({
           ...row,
           state,
           userRowId,
@@ -656,7 +688,8 @@ async function drainPendingQueue(): Promise<void> {
         refreshPendingSends();
 
         if (state === "ACCEPTED") {
-          notice.value = "Hermes accepted the queued prompt. Waiting for exact transcript reconciliation.";
+          if (!serverRunning.value) acceptedTurnPending.value = true;
+          notice.value = "Hermes accepted the queued prompt. Waiting for the next turn and exact transcript reconciliation.";
           await Promise.all([refreshTranscript(), loadSessions()]);
           continue;
         }
@@ -667,8 +700,23 @@ async function drainPendingQueue(): Promise<void> {
         }
         break;
       } catch (cause) {
+        const code = typeof cause === "object" && cause !== null && "code" in cause
+          ? (cause as { code?: unknown }).code
+          : null;
+        if (correctionRoute && [4001, 4009, 4010].includes(Number(code))) {
+          await sendStore.update(next.id, row => ({
+            ...row,
+            state: "QUEUED",
+            mode: "QUEUE",
+            requiresExactReconciliation: false,
+            refusalReason: null
+          }));
+          refreshPendingSends();
+          notice.value = "The session no longer accepts a correction. The prompt was returned to the FIFO queue.";
+          continue;
+        }
         try {
-          await sendStore.update(next.id, (row) => ({
+          await sendStore.update(next.id, row => ({
             ...row,
             state: promptStarted ? "UNKNOWN" : "REJECTED",
             requiresExactReconciliation: promptStarted,
@@ -683,9 +731,7 @@ async function drainPendingQueue(): Promise<void> {
             ? "The queued prompt may have reached Hermes, but its local receipt could not be updated. Do not assume it was not sent."
             : "The queued prompt was not submitted, but its local recovery receipt could not be updated.";
         }
-        if (!error.value) {
-          error.value = cause instanceof Error ? cause.message : "The queued prompt failed; delivery may be uncertain.";
-        }
+        if (!error.value) error.value = cause instanceof Error ? cause.message : "The queued prompt failed; delivery may be uncertain.";
         break;
       } finally {
         for (const path of cleanupPaths) {
@@ -702,481 +748,6 @@ async function drainPendingQueue(): Promise<void> {
     sending.value = false;
     refreshPendingSends();
   }
-}
-
-async function initializeOutbox(): Promise<boolean> {
-  if (outboxReady.value) return true;
-  if (outboxInitPromise) return outboxInitPromise;
-
-  outboxInitPromise = (async () => {
-    try {
-      await sendStore.initialize();
-      try {
-        await attachmentStore.prune(new Set(sendStore.all().map((row) => row.id)));
-      } catch {
-        notice.value = "Some stale local attachment data could not be cleaned up. New attachment sends will still require a successful IndexedDB write.";
-      }
-      outboxReady.value = true;
-      refreshPendingSends();
-      if (!outboxDurable) {
-        notice.value = "IndexedDB is unavailable; pending sends are kept only for this tab and file attachments are disabled because their bytes cannot be recovered after reload.";
-      }
-      if (selectedSessionId.value && transcript.value.length) {
-        try {
-          await reconcilePendingSends(transcript.value, selectedSessionId.value);
-        } catch (cause) {
-          error.value = cause instanceof Error
-            ? `Could not reconcile existing send receipts: ${cause.message}`
-            : "Could not reconcile existing send receipts.";
-        }
-      }
-      return true;
-    } catch (cause) {
-      error.value = cause instanceof Error
-        ? `Could not initialize the local send outbox: ${cause.message}`
-        : "Could not initialize the local send outbox.";
-      return false;
-    }
-  })();
-
-  return outboxInitPromise;
-}
-
-function submissionIdFromMessage(message: SessionMessage): string | null {
-  const metadata = message.display_metadata;
-  if (typeof metadata !== "object" || metadata === null || Array.isArray(metadata)) return null;
-  const value = (metadata as Record<string, unknown>).submission_id;
-  return typeof value === "string" && value.length > 0 ? value : null;
-}
-
-async function reconcilePendingSends(messages: readonly SessionMessage[], sessionId: string): Promise<void> {
-  if (!outboxReady.value) return;
-  const userMessages = messages.filter((message) => message.role?.toLowerCase() === "user");
-  const rowIds = new Set(userMessages.flatMap((message) =>
-    typeof message.id === "number" && Number.isSafeInteger(message.id) && message.id > 0
-      ? [message.id]
-      : []
-  ));
-  const submissionIds = new Set(userMessages.flatMap((message) => {
-    const submissionId = submissionIdFromMessage(message);
-    return submissionId ? [submissionId] : [];
-  }));
-  const scoped = sendStore.all().filter((row) =>
-    row.scope === props.scope && row.sessionId === sessionId
-  );
-  const confirmed = new Set([
-    ...pendingSendIdsConfirmedByRowIds(rowIds, scoped),
-    ...pendingSendIdsConfirmedBySubmissionIds(submissionIds, scoped)
-  ]);
-
-  // Persist each removal sequentially; attachment bytes are retained until the exact REST row confirms delivery.
-  for (const id of confirmed) {
-    await sendStore.remove(id);
-    await attachmentStore.remove(id);
-  }
-  refreshPendingSends();
-}
-
-function nextLiveId(): string {
-  liveRowCounter += 1;
-  return `live-${liveRowCounter}`;
-}
-
-function addSelectedFiles(event: Event): void {
-  const input = event.currentTarget as HTMLInputElement | null;
-  if (!input?.files?.length) return;
-  pendingAttachments.value = [...pendingAttachments.value, ...Array.from(input.files)];
-  input.value = "";
-}
-
-function sendOriginalFor(file: File): boolean {
-  return pendingAttachmentSendOriginal.value.get(file) === true;
-}
-
-function setSendOriginal(file: File, sendOriginal: boolean): void {
-  if (!canOptimizeImage(file)) return;
-  const choices = new Map(pendingAttachmentSendOriginal.value);
-  choices.set(file, sendOriginal);
-  pendingAttachmentSendOriginal.value = choices;
-}
-
-function removePendingAttachments(files: readonly File[]): void {
-  const removed = new Set(files);
-  pendingAttachments.value = pendingAttachments.value.filter((file) => !removed.has(file));
-  const choices = new Map(pendingAttachmentSendOriginal.value);
-  for (const file of removed) choices.delete(file);
-  pendingAttachmentSendOriginal.value = choices;
-}
-
-function removePendingFile(index: number): void {
-  const file = pendingAttachments.value[index];
-  if (file) removePendingAttachments([file]);
-}
-
-function formatFileSize(size: number): string {
-  if (!Number.isFinite(size) || size < 0) return "Unknown size";
-  if (size < 1024) return `${size} B`;
-  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
-  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-async function fileToDataUrl(file: File): Promise<string> {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  let binary = "";
-  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
-  }
-  return `data:${file.type || "application/octet-stream"};base64,${btoa(binary)}`;
-}
-
-function addAssistantSegment(content: string, reasoning = ""): void {
-  if (!content.trim() && !reasoning.trim()) return;
-  liveRows.value.push({
-    id: nextLiveId(),
-    role: "assistant",
-    content,
-    reasoning,
-    createdAt: Date.now()
-  });
-}
-
-function upsertFailedPartial(id: string, content: string, reasoning: string): void {
-  const existing = liveRows.value.findIndex((row) => row.id === id);
-  const createdAt = existing >= 0 ? liveRows.value[existing]?.createdAt ?? Date.now() : Date.now();
-  const row = { id, role: "assistant" as const, content, reasoning, status: "Failed partial", createdAt };
-  if (existing >= 0) liveRows.value[existing] = row;
-  else liveRows.value.push(row);
-}
-
-function rememberSealedReasoning(reasoning: string): void {
-  if (reasoning.trim()) sealedReasoning.value = [...sealedReasoning.value, reasoning];
-}
-
-function sealCurrentSegment(fallbackText = ""): void {
-  tokenBuffer.flushPending();
-  reasoningBuffer.flushPending();
-  const text = streamingText.value.trim() ? streamingText.value : fallbackText;
-  rememberSealedReasoning(reasoningText.value);
-  addAssistantSegment(text, reasoningText.value);
-  streamingText.value = "";
-  reasoningText.value = "";
-  thinkingText.value = "";
-  tokenBuffer.clear();
-  reasoningBuffer.clear();
-  thinkingBuffer.clear();
-}
-
-function clearLiveTurn(preserveTerminalRows = false): void {
-  tokenBuffer.clear();
-  reasoningBuffer.clear();
-  thinkingBuffer.clear();
-  streamingText.value = "";
-  reasoningText.value = "";
-  sealedReasoning.value = [];
-  thinkingText.value = "";
-  liveRows.value = preserveTerminalRows
-    ? liveRows.value.filter(row => row.role === "system" || row.status === "Interrupted partial" || row.status === "Failed partial")
-    : [];
-  streamGate.reset();
-}
-
-async function loadSessions(): Promise<void> {
-  sessionsLoading.value = true;
-  error.value = "";
-  try {
-    const page = await props.service.getSessions({
-      limit: 50,
-      offset: 0,
-      order: "recent",
-      archived: "exclude"
-    });
-    sessions.value = page.sessions ?? [];
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Could not load sessions.";
-  } finally {
-    sessionsLoading.value = false;
-  }
-}
-
-async function refreshTranscript(clearLive = false): Promise<void> {
-  const sessionId = selectedSessionId.value;
-  if (!sessionId) return;
-  const requestGeneration = ++transcriptRequestGeneration;
-  transcriptLoading.value = true;
-  try {
-    const page = await props.service.getSessionMessages(sessionId, {
-      limit: 50,
-      offset: 0,
-      order: "latest",
-      includeCompacted: true
-    });
-    if (requestGeneration === transcriptRequestGeneration && selectedSessionId.value === sessionId) {
-      transcript.value = page.messages ?? [];
-      await reconcilePendingSends(page.messages ?? [], sessionId);
-      if (requestGeneration !== transcriptRequestGeneration || selectedSessionId.value !== sessionId) return;
-      // The REST transcript is authoritative after a terminal gateway event.
-      if (clearLive) {
-        // Keep reducer-owned system rows and an interrupted partial while discarding completed stream fragments.
-        clearLiveTurn(true);
-      }
-    }
-  } catch (cause) {
-    if (requestGeneration === transcriptRequestGeneration && selectedSessionId.value === sessionId) {
-      error.value = cause instanceof Error ? cause.message : "Could not refresh the transcript.";
-    }
-  } finally {
-    if (requestGeneration === transcriptRequestGeneration) transcriptLoading.value = false;
-  }
-}
-
-
-async function forkCurrentSession(name: string): Promise<void> {
-  compressRequestGeneration += 1;
-  const parentRuntimeId = runtimeSessionId.value;
-  if (!parentRuntimeId) throw new Error("Create or resume a conversation before forking it.");
-  if (props.gateway.status !== "ready") throw new Error("Wait until the gateway reports ready before forking.");
-  resuming.value = true;
-  error.value = "";
-  notice.value = "";
-  transcriptRequestGeneration += 1;
-  transcriptLoading.value = false;
-  try {
-    const result = await createSessionBranch(props.gateway, parentRuntimeId, name);
-    const storedId = result.stored_session_id || result.session_id;
-    dismissBtw();
-    runtimeSessionId.value = result.session_id;
-    selectedSessionId.value = storedId;
-    serverRunning.value = false;
-    stopRequested.value = false;
-    transcript.value = [];
-    clearLiveTurn();
-    refreshPendingSends();
-    const title = result.title || name.trim() || "Forked session";
-    sessions.value = [{ id: storedId, title, source: DESKTOP_SESSION_SOURCE }, ...sessions.value.filter(session => session.id !== storedId)];
-    notice.value = `Fork created: ${title}`;
-    await loadSessions();
-    if (!sessions.value.some(session => session.id === storedId)) {
-      sessions.value = [{ id: storedId, title, source: DESKTOP_SESSION_SOURCE }, ...sessions.value];
-    }
-    await refreshTranscript();
-  } finally {
-    resuming.value = false;
-  }
-}
-
-async function createNewSession(): Promise<void> {
-  compressRequestGeneration += 1;
-  if (!await initializeOutbox()) return;
-  if (props.gateway.status !== "ready") {
-    error.value = "Wait until the gateway reports ready before creating a session.";
-    return;
-  }
-
-  transcriptRequestGeneration += 1;
-  transcriptLoading.value = false;
-  resuming.value = true;
-  error.value = "";
-  notice.value = "";
-  dismissBtw();
-  clearVaultPrompts();
-  clearApprovalPrompts();
-  stopDictation(true);
-  runtimeSessionId.value = "";
-  serverRunning.value = false;
-  stopRequested.value = false;
-  transcript.value = [];
-  clearLiveTurn();
-
-  try {
-    const result = await props.gateway.sendRpc<{
-      session_id?: string;
-      stored_session_id?: string;
-    }>(mobileGatewayMethods.SESSION_CREATE, {
-      source: DESKTOP_SESSION_SOURCE
-    });
-    const runtimeId = typeof result.session_id === "string" ? result.session_id.trim() : "";
-    if (!runtimeId) throw new Error("The gateway did not return a runtime session ID.");
-
-    const storedId = typeof result.stored_session_id === "string" && result.stored_session_id.trim()
-      ? result.stored_session_id
-      : runtimeId;
-    runtimeSessionId.value = runtimeId;
-    selectedSessionId.value = storedId;
-    refreshPendingSends();
-    sessions.value = [
-      { id: storedId, title: "New chat", source: DESKTOP_SESSION_SOURCE },
-      ...sessions.value.filter((session) => session.id !== storedId)
-    ];
-    notice.value = "New session created. Its stored transcript will appear after the first prompt.";
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Could not create a new session.";
-  } finally {
-    resuming.value = false;
-  }
-}
-
-async function resumeSession(): Promise<void> {
-  compressRequestGeneration += 1;
-  if (!await initializeOutbox()) return;
-  const sessionId = selectedSessionId.value;
-  if (!sessionId) return;
-  if (props.gateway.status !== "ready") {
-    error.value = "Wait until the gateway reports ready before resuming a session.";
-    return;
-  }
-
-  transcriptRequestGeneration += 1;
-  transcriptLoading.value = false;
-  resuming.value = true;
-  error.value = "";
-  notice.value = "";
-  dismissBtw();
-  clearVaultPrompts();
-  stopDictation(true);
-  runtimeSessionId.value = "";
-  serverRunning.value = false;
-  transcript.value = [];
-  clearLiveTurn();
-
-  try {
-    const result = await props.gateway.sendRpc<{
-      session_id?: string;
-      resumed?: string;
-      running?: boolean;
-    }>(mobileGatewayMethods.SESSION_RESUME, {
-      session_id: sessionId,
-      source: DESKTOP_SESSION_SOURCE,
-      omit_messages: true
-    });
-
-    const runtimeId = typeof result.session_id === "string" ? result.session_id.trim() : "";
-    if (!runtimeId) throw new Error("The gateway did not return a runtime session ID.");
-    if (typeof result.resumed === "string" && result.resumed !== sessionId) {
-      throw new Error("The gateway resumed a different stored session; the chat was not attached.");
-    }
-
-    runtimeSessionId.value = runtimeId;
-    serverRunning.value = result.running === true;
-    stopRequested.value = false;
-    notice.value = result.running === true
-      ? "Session resumed. The gateway reports an active turn."
-      : "Session resumed. You can send a prompt.";
-    await refreshTranscript();
-    void replayPendingApprovals(runtimeId);
-  } catch (cause) {
-    runtimeSessionId.value = "";
-    error.value = cause instanceof Error ? cause.message : "Could not resume this session.";
-  } finally {
-    resuming.value = false;
-  }
-}
-
-async function stopCurrentTurn(): Promise<void> {
-  if (!runtimeSessionId.value || !serverRunning.value || stopRequested.value) return;
-  if (props.gateway.status !== "ready") {
-    error.value = "The gateway connection is not ready; the interrupt request was not sent.";
-    return;
-  }
-
-  stopRequested.value = true;
-  error.value = "";
-  notice.value = "Interrupt request sent. Waiting for the gateway's terminal event…";
-  try {
-    const result = await interruptSession(props.gateway, runtimeSessionId.value);
-    if (result.status) notice.value = `Gateway interrupt status: ${result.status}. Waiting for the terminal event…`;
-  } catch (cause) {
-    stopRequested.value = false;
-    error.value = cause instanceof Error ? cause.message : "Could not interrupt the active turn.";
-  }
-}
-
-const INLINE_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
-
-async function prepareChatAttachments(
-  files: readonly File[],
-  runtimeId: string,
-  sessionAuthority: boolean,
-  cleanupPaths: Set<string>,
-  retainedCleanupPaths: Set<string>,
-  sendOriginalChoices: readonly boolean[],
-  onRpcStarted: () => void
-): Promise<{ fileRefs: string[]; imageRefs: PromptImageRef[] }> {
-  const fileRefs: string[] = [];
-  const imageRefs: PromptImageRef[] = [];
-
-  for (const [index, sourceFile] of files.entries()) {
-    const sourceMime = sourceFile.type || "application/octet-stream";
-    const isImage = sourceMime.toLowerCase().startsWith("image/");
-    const file = isImage
-      ? await prepareImageUpload(sourceFile, sendOriginalChoices[index] === true)
-      : sourceFile;
-    const mimeType = file.type || "application/octet-stream";
-    let staged: StagedChatAttachment | null = null;
-
-    if (file.size > INLINE_ATTACHMENT_MAX_BYTES) {
-      staged = await props.service.stageChatAttachment(file);
-      if (staged.cleanupPath) cleanupPaths.add(staged.cleanupPath);
-    }
-
-    if (isImage) {
-      if (staged) {
-        if (sessionAuthority) {
-          imageRefs.push({ path: staged.path, mime: staged.mimeType || mimeType });
-        } else {
-          onRpcStarted();
-          const reply = await props.gateway.sendRpc<{ attached?: boolean }>(
-            mobileGatewayMethods.IMAGE_ATTACH,
-            { session_id: runtimeId, path: staged.path }
-          );
-          if (reply.attached !== true) throw new Error(`Image attachment was not accepted: ${file.name}`);
-        }
-      } else {
-        const dataUrl = await fileToDataUrl(file);
-        onRpcStarted();
-        const reply = await props.gateway.sendRpc<{
-          attached?: boolean;
-          path?: string;
-          mime?: string;
-        }>(mobileGatewayMethods.IMAGE_ATTACH_BYTES, {
-          session_id: runtimeId,
-          content_base64: dataUrl,
-          filename: file.name,
-          ext: file.name.includes(".") ? file.name.split(".").pop()?.toLowerCase() ?? "" : ""
-        });
-        if (reply.attached !== true) throw new Error(`Image attachment was not accepted: ${file.name}`);
-        if (sessionAuthority) {
-          const path = typeof reply.path === "string" ? reply.path.trim() : "";
-          if (!path) throw new Error(`Gateway returned no image path for ${file.name}`);
-          imageRefs.push({ path, mime: reply.mime || mimeType });
-        }
-      }
-      continue;
-    }
-
-    let reply: { ref_text?: string; uploaded?: boolean };
-    if (staged) {
-      onRpcStarted();
-      reply = await props.gateway.sendRpc<{ ref_text?: string; uploaded?: boolean }>(
-        mobileGatewayMethods.FILE_ATTACH,
-        { session_id: runtimeId, path: staged.path, name: file.name }
-      );
-    } else {
-      const dataUrl = await fileToDataUrl(file);
-      onRpcStarted();
-      reply = await props.gateway.sendRpc<{ ref_text?: string; uploaded?: boolean }>(
-        mobileGatewayMethods.FILE_ATTACH,
-        { session_id: runtimeId, data_url: dataUrl, name: file.name }
-      );
-    }
-    const refText = typeof reply.ref_text === "string" ? reply.ref_text : "";
-    if (!refText.trim()) throw new Error(`File attachment was not accepted: ${file.name}`);
-    fileRefs.push(refText);
-    if (staged?.cleanupPath && reply.uploaded === false) {
-      retainedCleanupPaths.add(staged.cleanupPath);
-    }
-  }
-
-  return { fileRefs, imageRefs };
 }
 
 async function submitDraft(mode: BusySendMode, allowIdleQueue = false): Promise<void> {
