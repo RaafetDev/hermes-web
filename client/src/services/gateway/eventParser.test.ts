@@ -172,6 +172,22 @@ describe("upstream gateway event parser", () => {
     })).toMatchObject({ type: "vault.code.expire", requestId: "code-1" });
   });
 
+  it("retains gateway backend error payloads for the chat error surface", () => {
+    expect(parseGatewayEvent({
+      type: "error",
+      payload: { message: "Backend unavailable", error: "gateway unavailable" }
+    })).toMatchObject({
+      type: "error",
+      sessionId: null,
+      payload: { message: "Backend unavailable", error: "gateway unavailable" }
+    });
+    expect(parseGatewayEvent({
+      type: "error",
+      session_id: "runtime-1",
+      payload: { message: "Session-scoped failure" }
+    })).toMatchObject({ type: "error", sessionId: "runtime-1" });
+  });
+
   it("retains unknown event types and their payload for future feature reducers", () => {
     const raw = { type: "future.feature.event", session_id: "s1", payload: { value: 1 } };
     expect(parseGatewayEvent(raw)).toMatchObject({
