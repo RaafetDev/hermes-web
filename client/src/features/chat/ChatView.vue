@@ -2886,13 +2886,31 @@ function appendGatewayNotice(
   }
 }
 
+function reduceCurrentSessionAuxiliaryEvent(
+  event: Parameters<typeof reduceChatAuxiliaryEvent>[1]
+): void {
+  const sessionId = runtimeSessionId.value;
+  if (!sessionId) return;
+  const currentModel = modelPickerCurrent.value ??
+    (typeof auxiliary.value.usage.model === "string" ? auxiliary.value.usage.model : null);
+  auxiliary.value = reduceChatAuxiliaryEvent(
+    auxiliary.value,
+    event,
+    sessionId,
+    Date.now(),
+    currentModel
+  );
+  const resolvedModel = auxiliary.value.usage.model;
+  if (typeof resolvedModel === "string" && resolvedModel.trim()) {
+    modelPickerCurrent.value = resolvedModel;
+  }
+}
+
 function handleGatewayEvent(event: ParsedGatewayEvent): void {
   const isGlobalEvent = event.type === "background.complete" || event.type === "session.updated" || event.type === "session.title" || event.type === "session.reclaimed" || (event.type === "error" && !event.sessionId);
   if (!isGlobalEvent && (!runtimeSessionId.value || event.sessionId !== runtimeSessionId.value)) return;
 
-  if (runtimeSessionId.value) {
-    auxiliary.value = reduceChatAuxiliaryEvent(auxiliary.value, event, runtimeSessionId.value);
-  }
+  if (runtimeSessionId.value) reduceCurrentSessionAuxiliaryEvent(event);
 
   if (event.type === "message.start" || event.type === "message.interim" || event.type === "message.complete" || event.type === "message.done" || event.type === "tool.start") {
     streamingController.flushPendingTransition();
@@ -3222,11 +3240,11 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       }
       const fullText = event.text ?? "";
       if (runtimeSessionId.value) {
-        auxiliary.value = reduceChatAuxiliaryEvent(auxiliary.value, {
+        reduceCurrentSessionAuxiliaryEvent({
           type: "session.usage",
           sessionId: runtimeSessionId.value,
           payload: event.payload
-        }, runtimeSessionId.value);
+        });
       }
       const failureCandidate = replyFailureFromPayload(event.payload, fullText, event.completionId, event.seq);
       const existingFailureProjection = replyFailureProjection.value;

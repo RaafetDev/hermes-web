@@ -87,9 +87,35 @@ function parseTodos(payload: Record<string, unknown> | null, event: AuxiliaryGat
   });
 }
 
-function mergeUsage(previous: ChatUsageSnapshot, payload: Record<string, unknown> | null): ChatUsageSnapshot {
+export function resolveUsageModel(
+  currentModel: string | null | undefined,
+  incomingModel: unknown
+): string | null {
+  const incoming = typeof incomingModel === "string" ? incomingModel.trim() : "";
+  if (!incoming) return currentModel?.trim() || null;
+  const current = currentModel?.trim();
+  if (!current) return incoming;
+  const unchanged = incoming.toLowerCase() === current.toLowerCase() ||
+    (current.includes("/") && incoming.toLowerCase() === current.slice(current.indexOf("/") + 1).toLowerCase());
+  return unchanged ? current : incoming;
+}
+
+function mergeUsage(
+  previous: ChatUsageSnapshot,
+  payload: Record<string, unknown> | null,
+  currentModelFallback?: string | null
+): ChatUsageSnapshot {
   const source = isRecord(payload?.usage) ? payload.usage : payload;
   if (!source) return previous;
+  const previousModel = typeof previous.model === "string" && previous.model.trim()
+    ? previous.model
+    : currentModelFallback ?? null;
+  const incomingModel = typeof source.model === "string" ? source.model : null;
+  const resolvedModel = resolveUsageModel(previousModel, incomingModel);
+  const modelChanged = Boolean(incomingModel?.trim()) &&
+    (!previousModel || resolvedModel !== previousModel);
+  const incomingContextMax = finiteNumber(source.context_max ?? source.context_length);
+  const hasIncomingPositiveContextMax = incomingContextMax !== null && incomingContextMax > 0;
   const fields: Record<string, "number" | "string" | "boolean" | "string[]"> = {
     model: "string", provider: "string",
     input_tokens: "number", output_tokens: "number", reasoning_tokens: "number",
@@ -112,6 +138,10 @@ function mergeUsage(previous: ChatUsageSnapshot, payload: Record<string, unknown
   };
   const next = { ...previous };
   for (const [key, kind] of Object.entries(fields)) {
+    if (key === "model") {
+      if (resolvedModel) next.model = resolvedModel;
+      continue;
+    }
     const value = source[key] ?? (aliases[key] ? source[aliases[key]!] : undefined);
     if (kind === "number" && finiteNumber(value) !== null) next[key] = value as number;
     else if (kind === "string" && typeof value === "string") next[key] = value;
@@ -120,11 +150,16 @@ function mergeUsage(previous: ChatUsageSnapshot, payload: Record<string, unknown
       next[key] = value.filter((item): item is string => typeof item === "string");
     }
   }
-  // Android keeps the previous positive throughput/context counters when a snapshot omits or invalidates them.
+  // Android retains the previous positive counters when omitted or invalid.
   if (!(typeof next.avg_tps === "number" && next.avg_tps > 0)) delete next.avg_tps;
   if (!(typeof next.context_used === "number" && next.context_used > 0)) delete next.context_used;
   if (!(typeof next.context_max === "number" && next.context_max > 0)) delete next.context_max;
-  return { ...previous, ...next };
+  const merged = { ...previous, ...next };
+  // A model switch invalidates the previous context denominator unless the new snapshot supplies one.
+  if (modelChanged && !hasIncomingPositiveContextMax) {
+    delete merged.context_max;
+  }
+  return merged;
 }
 
 /** Source-aligned subset of ChatWsEventReducer for todos, subagents and cumulative usage. */
@@ -132,7 +167,8 @@ export function reduceChatAuxiliaryEvent(
   state: ChatAuxiliaryState,
   event: AuxiliaryGatewayEvent,
   currentSessionId: string,
-  now = Date.now()
+  now = Date.now(),
+  currentModelFallback?: string | null
 ): ChatAuxiliaryState {
   if (event.sessionId && event.sessionId !== currentSessionId) return state;
 
@@ -160,7 +196,7 @@ export function reduceChatAuxiliaryEvent(
   }
 
   if (event.type === "session.usage") {
-    return { ...state, usage: mergeUsage(state.usage, event.payload) };
+    return { ...state, usage: mergeUsage(state.usage, event.payload, currentModelFallback) };
   }
 
   if (!event.type.startsWith("subagent.")) return state;
