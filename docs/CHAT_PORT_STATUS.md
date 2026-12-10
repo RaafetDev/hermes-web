@@ -35,6 +35,7 @@ The upstream `ui/chat/` package contains 189 Kotlin source files. The 8,899-line
 - New chat creation sends `session.create` with `source: "desktop"`; the gateway transport mirrors upstream `RpcChannel` by retrying the same JSON-RPC ID with `source: "gui"` only for a structured 4001 source-field refusal, then caches that host choice.
 - Selecting an existing session sends `session.resume` with `source: "desktop"` and `omit_messages: true`, then binds the returned runtime `session_id` and loads the transcript through REST.
 - Text prompts can be sent after the gateway reaches `ready`.
+- Modern JSON-RPC server requests for `clarify`, `approval`, `vault.unlock_prompt`, `vault.save_login` and `vault.code` are normalized into the same typed event path as legacy notifications; the original server request ID is retained for same-ID responses. `sudo` and `secret` server-request prompts are not yet implemented.
 - The active turn can be interrupted using `session.interrupt` with the runtime `session_id`; the UI waits for the terminal event rather than assuming the turn has already stopped.
 - A prompt can be submitted with `queued: true` while the server reports an active turn, matching the upstream queue flag.
 - Basic `message.start`, `message.delta`, `message.token`, `message.interim`, thinking/reasoning, tool start/progress/complete, transient `tool.output_risk` metadata (stable ID first, running before completed, legacy name fallback), and terminal message events are displayed.
