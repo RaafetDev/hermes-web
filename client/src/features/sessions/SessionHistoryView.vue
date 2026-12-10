@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import {
   flattenSessionsWithBranches,
   parseLenientNullableBoolean,
@@ -12,8 +12,10 @@ import {
   type SessionTreeItem
 } from "@hermes-web/shared";
 import { HermesSessionService } from "../../services/sessions/sessionService";
+import { createBrowserChatLocalProjectionStore } from "../chat/chatProjectionStore";
 
 const props = defineProps<{ service: HermesSessionService }>();
+const localProjectionStore = createBrowserChatLocalProjectionStore();
 const PAGE_SIZE = 50;
 const SEARCH_PAGE_SIZE = 20;
 const sessions = ref<SessionInfo[]>([]);
@@ -219,8 +221,17 @@ async function deleteSession(session: SessionInfo): Promise<void> {
   error.value = "";
   try {
     await props.service.deleteSession(session.id);
+    let localCleanupFailed = false;
+    try {
+      await localProjectionStore.removeSession(session.id);
+    } catch {
+      localCleanupFailed = true;
+    }
     if (selectedSession.value?.id === session.id) closeTranscript();
     await loadSessions(true);
+    if (localCleanupFailed) {
+      error.value = "Session deleted on the server, but its local chat notices could not be cleared from this browser.";
+    }
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : "Could not delete the session.";
   } finally {
@@ -290,6 +301,10 @@ watch(archivedMode, () => {
 });
 
 onMounted(() => void loadSessions(true));
+
+onUnmounted(() => {
+  localProjectionStore.close();
+});
 </script>
 
 <template>
