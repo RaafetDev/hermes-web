@@ -32,7 +32,7 @@ import { projectReasoningAvailable, stripSealedReasoning } from "./chatSealedRea
 import { applyToolOutputRisk } from "./toolRisk";
 import { reduceChatToolEvent } from "./chatToolEvents";
 import { CONTINUING_NOTICE, OPERATION_INTERRUPTED_NOTICE, isGatewayInterruptSentinel, isTitleGenerationFailure, replyFailureFromPayload, REPETITION_LOOP_INTERRUPTED, sanitizeReplyErrorDetails } from "./chatTerminalEvents";
-import { createInitialChatAuxiliaryState, reduceChatAuxiliaryEvent } from "./chatEventReducer";
+import { canApplyUsageModelUpdate, clearUsageContextWindow, createInitialChatAuxiliaryState, reduceChatAuxiliaryEvent } from "./chatEventReducer";
 import { createBrowserChatLocalProjectionStore, type ChatLocalProjection } from "./chatProjectionStore";
 import { classifySlashCommand, parseReasoningSlashArgs } from "./slashCommands";
 import {
@@ -92,6 +92,9 @@ function loadBusySendMode(): BusySendMode {
 }
 const busySendMode = ref<BusySendMode>(loadBusySendMode());
 let activeTurnEpoch = 0;
+// Mirrors Android ChatViewModel's modelGeneration / activeTurnModelGeneration fence.
+let modelGeneration = 0;
+let activeTurnModelGeneration = 0;
 let lastPendingSendCreatedAt = 0;
 function nextPendingSendCreatedAt(): number {
   const persistedMaximum = sendStore.all().reduce((maximum, row) => Math.max(maximum, row.createdAt), 0);
@@ -266,6 +269,7 @@ watch(() => selectedSessionId.value, () => {
 });
 
 watch(() => runtimeSessionId.value, () => {
+  activeTurnModelGeneration = modelGeneration;
   activeTurnEpoch += 1;
   turnStartEpoch += 1;
   acceptedTurnStartTarget = null;
@@ -1646,6 +1650,16 @@ function closeModelPicker(): void {
 async function performModelSwitch(spec: string, confirmExpensive = false): Promise<void> {
   const sessionId = runtimeSessionId.value;
   if (!sessionId) throw new Error("Model switching requires an active session. Create or resume a chat first.");
+  const isReset = spec.trim().toLowerCase() === "reset";
+  const currentModel = modelPickerCurrent.value ??
+    (typeof auxiliary.value.usage.model === "string" ? auxiliary.value.usage.model : null);
+  const isDifferentModel = !currentModel || currentModel.toLowerCase() !== spec.trim().toLowerCase();
+  // Android advances the model generation when a non-reset switch is initiated;
+  // an expensive-confirmation retry must not advance it a second time.
+  if (!confirmExpensive && !isReset && isDifferentModel) {
+    modelGeneration += 1;
+    auxiliary.value = clearUsageContextWindow(auxiliary.value);
+  }
   modelPickerBusy.value = true;
   modelPickerError.value = "";
   try {
@@ -1665,6 +1679,11 @@ async function performModelSwitch(spec: string, confirmExpensive = false): Promi
     }
     pendingExpensiveModel.value = null;
     modelPickerOpen.value = false;
+    if (isReset) {
+      // Android invalidates the context window only after a reset is accepted.
+      modelGeneration += 1;
+      auxiliary.value = clearUsageContextWindow(auxiliary.value);
+    }
     const warning = typeof result.warning === "string" ? result.warning.trim() : "";
     notice.value = spec.toLowerCase() === "reset"
       ? "Session model override reset."
@@ -2899,10 +2918,10 @@ function reduceCurrentSessionAuxiliaryEvent(
     sessionId,
     Date.now(),
     currentModel,
-    !modelPickerBusy.value
+    canApplyUsageModelUpdate(modelPickerBusy.value, activeTurnModelGeneration, modelGeneration)
   );
-  // Android's reducer allows usage to update token counters during a model
-  // switch, but does not let a late snapshot replace the model being selected.
+  // Android accepts model/context updates only from the active model generation;
+  // usage counters still merge when an older turn reports its final snapshot.
   const resolvedModel = auxiliary.value.usage.model;
   if (!modelPickerBusy.value && typeof resolvedModel === "string" && resolvedModel.trim()) {
     modelPickerCurrent.value = resolvedModel;
@@ -2970,6 +2989,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       transcriptRequestGeneration += 1;
       activeTurnEpoch += 1;
       turnStartEpoch += 1;
+      activeTurnModelGeneration = modelGeneration;
       acceptedTurnStartTarget = null;
       acceptedTurnPending.value = false;
       replyPauseLifecycle.reset();
