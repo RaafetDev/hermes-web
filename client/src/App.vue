@@ -534,6 +534,10 @@ async function switchActiveProfile(name: string): Promise<void> {
     authMessage.value = `Active profile switched to "${nextProfile}". The WebSocket is open with the new profile scope; waiting for gateway.ready.`;
   } catch (cause) {
     const failure = cause instanceof Error ? cause.message : "Profile switch failed.";
+    if (isTerminalGatewayAuthFailure(cause)) {
+      handleGatewayAuthExpired();
+      return;
+    }
     activeProfileId.value = previousProfile;
     localStorage.setItem("hermes-active-profile", previousProfile);
     try {
@@ -542,8 +546,13 @@ async function switchActiveProfile(name: string): Promise<void> {
       await attachGateway(true);
       authError.value = `Could not switch profile: ${failure}. The previous profile socket was reopened.`;
     } catch (restoreCause) {
+      if (isTerminalGatewayAuthFailure(restoreCause)) {
+        handleGatewayAuthExpired();
+        return;
+      }
       gatewayStatus.value = "error";
       authError.value = `Profile switch failed: ${failure}. Restoring the previous profile also failed: ${restoreCause instanceof Error ? restoreCause.message : "Gateway reconnect failed"}.`;
+      scheduleGatewayReconnect(isGatewayServerNotReady(restoreCause));
     }
   } finally {
     switchingProfileId.value = null;
