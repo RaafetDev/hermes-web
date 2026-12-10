@@ -103,7 +103,8 @@ export function resolveUsageModel(
 function mergeUsage(
   previous: ChatUsageSnapshot,
   payload: Record<string, unknown> | null,
-  currentModelFallback?: string | null
+  currentModelFallback?: string | null,
+  allowModelUpdate = true
 ): ChatUsageSnapshot {
   const source = isRecord(payload?.usage) ? payload.usage : payload;
   if (!source) return previous;
@@ -111,8 +112,13 @@ function mergeUsage(
     ? previous.model
     : currentModelFallback ?? null;
   const incomingModel = typeof source.model === "string" ? source.model : null;
-  const resolvedModel = resolveUsageModel(previousModel, incomingModel);
-  const modelChanged = Boolean(incomingModel?.trim()) &&
+  // A pending model switch owns the model identity. Usage counters may still
+  // arrive from the previous turn, but they must not roll the active model or
+  // its context denominator backwards while the switch RPC is unresolved.
+  const resolvedModel = allowModelUpdate
+    ? resolveUsageModel(previousModel, incomingModel)
+    : previousModel;
+  const modelChanged = allowModelUpdate && Boolean(incomingModel?.trim()) &&
     (!previousModel || resolvedModel !== previousModel);
   const incomingContextMax = finiteNumber(source.context_max ?? source.context_length);
   const hasIncomingPositiveContextMax = incomingContextMax !== null && incomingContextMax > 0;
@@ -139,9 +145,10 @@ function mergeUsage(
   const next = { ...previous };
   for (const [key, kind] of Object.entries(fields)) {
     if (key === "model") {
-      if (resolvedModel) next.model = resolvedModel;
+      if (allowModelUpdate && resolvedModel) next.model = resolvedModel;
       continue;
     }
+    if (key === "context_max" && !allowModelUpdate) continue;
     const value = source[key] ?? (aliases[key] ? source[aliases[key]!] : undefined);
     if (kind === "number" && finiteNumber(value) !== null) next[key] = value as number;
     else if (kind === "string" && typeof value === "string") next[key] = value;
@@ -168,7 +175,8 @@ export function reduceChatAuxiliaryEvent(
   event: AuxiliaryGatewayEvent,
   currentSessionId: string,
   now = Date.now(),
-  currentModelFallback?: string | null
+  currentModelFallback?: string | null,
+  allowModelUpdate = true
 ): ChatAuxiliaryState {
   if (event.sessionId && event.sessionId !== currentSessionId) return state;
 
@@ -196,7 +204,7 @@ export function reduceChatAuxiliaryEvent(
   }
 
   if (event.type === "session.usage") {
-    return { ...state, usage: mergeUsage(state.usage, event.payload, currentModelFallback) };
+    return { ...state, usage: mergeUsage(state.usage, event.payload, currentModelFallback, allowModelUpdate) };
   }
 
   if (!event.type.startsWith("subagent.")) return state;
