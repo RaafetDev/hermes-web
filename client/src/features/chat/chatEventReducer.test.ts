@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { matchesCancelledServerRequest } from "./requestCancellation";
 import {
   canApplyUsageModelUpdate,
   clearUsageContextWindow,
@@ -261,5 +262,19 @@ describe("chat auxiliary gateway event reducer", () => {
     expect(next.usage).toMatchObject({ model: "provider/old", context_used: 12_000, output_tokens: 80 });
     expect(next.usage).not.toHaveProperty("context_max");
     expect(state.usage.context_max).toBe(128_000);
+  });
+});
+
+describe("server request cancellation identity", () => {
+  it("matches modern JSON-RPC ids and legacy request ids", () => {
+    expect(matchesCancelledServerRequest({ requestId: null, serverRequestId: "rpc-1" }, "rpc-1")).toBe(true);
+    expect(matchesCancelledServerRequest({ requestId: "legacy-1", serverRequestId: null }, "legacy-1")).toBe(true);
+    expect(matchesCancelledServerRequest({ requestId: "legacy-1", serverRequestId: "rpc-1" }, "rpc-1")).toBe(true);
+  });
+
+  it("does not cancel a different prompt or an unidentified prompt", () => {
+    expect(matchesCancelledServerRequest({ requestId: "request-a", serverRequestId: "rpc-a" }, "rpc-b")).toBe(false);
+    expect(matchesCancelledServerRequest(null, "rpc-a")).toBe(false);
+    expect(matchesCancelledServerRequest({ requestId: null, serverRequestId: null }, null)).toBe(false);
   });
 });
