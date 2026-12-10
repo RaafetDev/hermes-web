@@ -311,7 +311,15 @@ const gatewayEventListener = (event: ParsedGatewayEvent) => {
 const gatewayFrameListener = (frame: IncomingGatewayFrame) => {
   previousGatewayFrameHandler?.(frame);
   if (frame.kind !== "server-request") return;
-  const event = parseGatewayServerRequest(frame.id, frame.method, frame.params);
+  // Some legacy-compatible gateway requests omit session_id; mirror Android's
+  // current-runtime fallback so the active chat can still answer the request.
+  const sessionId = typeof frame.params.session_id === "string" && frame.params.session_id.trim()
+    ? frame.params.session_id
+    : runtimeSessionId.value;
+  const event = parseGatewayServerRequest(frame.id, frame.method, {
+    ...frame.params,
+    session_id: sessionId
+  });
   if (event) handleGatewayEvent(event);
 };
 
