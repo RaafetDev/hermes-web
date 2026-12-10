@@ -357,3 +357,41 @@ describe("gateway JSON-RPC server request parsing", () => {
     expect(parseGatewayServerRequest("", "approval", {})).toBeNull();
   });
 });
+
+describe("sudo and secret prompt parsing", () => {
+  it("parses legacy sudo and secret notifications with request identity", () => {
+    expect(parseGatewayEvent({
+      type: "sudo.request", session_id: "session-1",
+      payload: { request_id: "sudo-1" }
+    })).toMatchObject({ type: "sudo.request", requestId: "sudo-1", sessionId: "session-1" });
+    expect(parseGatewayEvent({
+      type: "secret.request", session_id: "session-1",
+      payload: { request_id: "secret-1", env_var: "OPENAI_API_KEY", prompt: "Enter the API key" }
+    })).toMatchObject({
+      type: "secret.request",
+      requestId: "secret-1",
+      envVar: "OPENAI_API_KEY",
+      prompt: "Enter the API key"
+    });
+    expect(parseGatewayEvent({
+      type: "sudo.expire", session_id: "session-1", payload: { request_id: "sudo-1" }
+    })).toMatchObject({ type: "sudo.expire", requestId: "sudo-1" });
+    expect(parseGatewayEvent({
+      type: "secret.expire", session_id: "session-1", payload: { request_id: "secret-1" }
+    })).toMatchObject({ type: "secret.expire", requestId: "secret-1" });
+  });
+
+  it("maps modern sudo and secret server requests to same-id prompt events", () => {
+    expect(parseGatewayServerRequest("rpc-sudo", "sudo", {
+      session_id: "session-1", request_id: "sudo-legacy"
+    })).toMatchObject({
+      type: "sudo.request", requestId: "sudo-legacy", serverRequestId: "rpc-sudo"
+    });
+    expect(parseGatewayServerRequest("rpc-secret", "secret", {
+      session_id: "session-1", env_var: "SERVICE_TOKEN", prompt: "Provide service token"
+    })).toMatchObject({
+      type: "secret.request", serverRequestId: "rpc-secret",
+      envVar: "SERVICE_TOKEN", prompt: "Provide service token"
+    });
+  });
+});

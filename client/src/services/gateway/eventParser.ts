@@ -38,6 +38,8 @@ export interface ParsedGatewayEvent {
   requestId?: string | null;
   requestMethod?: string | null;
   serverRequestId?: string | null;
+  envVar?: string | null;
+  prompt?: string | null;
   backend?: string | null;
   displayName?: string | null;
   origin?: string | null;
@@ -301,6 +303,20 @@ export function parseGatewayEvent(params: unknown): ParsedGatewayEvent | null {
       return event;
     }
 
+    case "sudo.request":
+    case "sudo.expire":
+      event.requestId = stringValue(payload?.request_id);
+      event.serverRequestId = nonEmptyString(payload?.server_request_id) ?? nonEmptyString(params.server_request_id);
+      return event;
+
+    case "secret.request":
+    case "secret.expire":
+      event.requestId = stringValue(payload?.request_id);
+      event.serverRequestId = nonEmptyString(payload?.server_request_id) ?? nonEmptyString(params.server_request_id);
+      event.envVar = stringValue(payload?.env_var);
+      event.prompt = stringValue(payload?.prompt);
+      return event;
+
     case "vault.unlock.request":
     case "vault.unlock.expire":
     case "vault.save_login.request":
@@ -414,7 +430,9 @@ const SERVER_REQUEST_EVENT_TYPES: Readonly<Record<string, string>> = {
   approval: "approval.request",
   "vault.unlock_prompt": "vault.unlock.request",
   "vault.save_login": "vault.save_login.request",
-  "vault.code": "vault.code.request"
+  "vault.code": "vault.code.request",
+  sudo: "sudo.request",
+  secret: "secret.request"
 };
 
 /**
