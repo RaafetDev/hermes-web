@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseGatewayEvent, segmentStampOf } from "./eventParser";
+import { parseGatewayEvent, parseGatewayServerRequest, segmentStampOf } from "./eventParser";
 
 describe("upstream gateway event parser", () => {
   it("prefers envelope session_id and preserves sequence and message segment identity", () => {
@@ -297,4 +297,63 @@ describe("upstream gateway event parser", () => {
     });
   });
 
+});
+
+describe("gateway JSON-RPC server request parsing", () => {
+  it("maps approval requests and retains the exact server request id", () => {
+    expect(parseGatewayServerRequest("rpc-approval-1", "approval", {
+      session_id: "session-1",
+      request_id: "approval-legacy-1",
+      kind: "command",
+      command: "npm test",
+      choices: ["once", "deny"]
+    })).toMatchObject({
+      type: "approval.request",
+      sessionId: "session-1",
+      requestId: "approval-legacy-1",
+      serverRequestId: "rpc-approval-1",
+      command: "npm test",
+      choices: ["once", "deny"]
+    });
+  });
+
+  it("maps each supported vault server request to its notification event shape", () => {
+    expect(parseGatewayServerRequest("rpc-unlock", "vault.unlock_prompt", {
+      session_id: "session-1", backend: "bitwarden", display_name: "Work Vault"
+    })).toMatchObject({
+      type: "vault.unlock.request",
+      sessionId: "session-1",
+      serverRequestId: "rpc-unlock",
+      backend: "bitwarden",
+      displayName: "Work Vault"
+    });
+    expect(parseGatewayServerRequest("rpc-save", "vault.save_login", {
+      session_id: "session-1", origin: "https://example.com", site: "Example"
+    })).toMatchObject({
+      type: "vault.save_login.request",
+      serverRequestId: "rpc-save",
+      origin: "https://example.com",
+      site: "Example"
+    });
+    expect(parseGatewayServerRequest("rpc-code", "vault.code", {
+      session_id: "session-1", site: "Example", hint: "Authenticator"
+    })).toMatchObject({
+      type: "vault.code.request",
+      serverRequestId: "rpc-code",
+      site: "Example",
+      hint: "Authenticator"
+    });
+  });
+
+  it("preserves modern clarify request handling and ignores unsupported server methods", () => {
+    expect(parseGatewayServerRequest("rpc-clarify", "clarify", {
+      session_id: "session-1", question: "Continue?", choices: ["Yes", "No"]
+    })).toMatchObject({
+      type: "clarify.request",
+      serverRequestId: "rpc-clarify",
+      question: "Continue?"
+    });
+    expect(parseGatewayServerRequest("rpc-unknown", "unknown.method", {})).toBeNull();
+    expect(parseGatewayServerRequest("", "approval", {})).toBeNull();
+  });
 });

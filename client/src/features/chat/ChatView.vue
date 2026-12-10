@@ -11,7 +11,7 @@ import {
 import { mobileGatewayMethods } from "../../services/gateway/methods";
 import type { HermesGatewaySocket } from "../../services/gateway/gatewaySocket";
 import type { IncomingGatewayFrame } from "../../services/gateway/jsonRpc";
-import { parseGatewayEvent, type ParsedGatewayEvent, type ParsedClarifyQuestion } from "../../services/gateway/eventParser";
+import { parseGatewayEvent, parseGatewayServerRequest, type ParsedGatewayEvent, type ParsedClarifyQuestion } from "../../services/gateway/eventParser";
 import { buildLegacyClarifyBatchResponses, canonicalClarifyRespondParams, combineClarifyAnswer, legacyClarifyRespondParams, type ClarifyPromptState } from "./clarifyProtocol";
 import { StreamSegmentGate } from "../../services/gateway/streamSegmentGate";
 import type { HermesSessionService, StagedChatAttachment } from "../../services/sessions/sessionService";
@@ -310,12 +310,15 @@ const gatewayEventListener = (event: ParsedGatewayEvent) => {
 
 const gatewayFrameListener = (frame: IncomingGatewayFrame) => {
   previousGatewayFrameHandler?.(frame);
-  if (frame.kind !== "server-request" || frame.method !== "clarify") return;
-  const event = parseGatewayEvent({
-    type: "clarify.request",
-    session_id: frame.params.session_id,
-    server_request_id: frame.id,
-    payload: { ...frame.params, server_request_id: frame.id }
+  if (frame.kind !== "server-request") return;
+  // Some legacy-compatible gateway requests omit session_id; mirror Android's
+  // current-runtime fallback so the active chat can still answer the request.
+  const sessionId = typeof frame.params.session_id === "string" && frame.params.session_id.trim()
+    ? frame.params.session_id
+    : runtimeSessionId.value;
+  const event = parseGatewayServerRequest(frame.id, frame.method, {
+    ...frame.params,
+    session_id: sessionId
   });
   if (event) handleGatewayEvent(event);
 };
