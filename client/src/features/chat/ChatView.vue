@@ -1653,8 +1653,8 @@ async function performModelSwitch(spec: string, confirmExpensive = false): Promi
   const isReset = spec.trim().toLowerCase() === "reset";
   const currentModel = modelPickerCurrent.value ??
     (typeof auxiliary.value.usage.model === "string" ? auxiliary.value.usage.model : null);
-  const modelName = spec.trim().split(/\\s+--/)[0]?.trim() ?? "";
-  const provider = /--provider\\s+([^\\s]+)/i.exec(spec)?.[1];
+  const modelName = spec.trim().split(/\s+--/)[0]?.trim() ?? "";
+  const provider = /--provider\s+([^\s]+)/i.exec(spec)?.[1];
   const requestedModel = provider && modelName ? provider + "/" + modelName : modelName;
   const isDifferentModel = !currentModel || currentModel.toLowerCase() !== requestedModel.toLowerCase();
   // Android advances the model generation when a non-reset switch is initiated;
