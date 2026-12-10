@@ -64,6 +64,7 @@ describe("ChatLocalProjectionStore", () => {
 
   it("waits for pending projection writes before closing", async () => {
     class DelayedPersistence extends MemoryChatProjectionPersistence {
+      private markStarted!: () => void;
       private release!: () => void;
       readonly started = new Promise<void>((resolve) => {
         this.markStarted = resolve;
@@ -71,7 +72,6 @@ describe("ChatLocalProjectionStore", () => {
       private readonly gate = new Promise<void>((resolve) => {
         this.release = resolve;
       });
-      private markStarted!: () => void;
 
       override async save(sessionId: string, rows: Parameters<MemoryChatProjectionPersistence["save"]>[1]): Promise<void> {
         this.markStarted();
