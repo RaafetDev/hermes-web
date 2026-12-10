@@ -190,4 +190,57 @@ describe("chat auxiliary gateway event reducer", () => {
     expect(second.usage).toMatchObject({ model: "provider/model", output_tokens: 4 });
   });
 
+
+  it("keeps the active model and context denominator while a model switch is pending", () => {
+    const existing = {
+      ...createInitialChatAuxiliaryState(),
+      usage: {
+        model: "provider/current-model",
+        context_max: 64_000,
+        context_used: 8_000,
+        avg_tps: 22
+      }
+    };
+    const next = reduceChatAuxiliaryEvent(existing, {
+      type: "session.usage",
+      sessionId: "runtime-1",
+      payload: {
+        usage: {
+          model: "provider/previous-turn-model",
+          context_max: 32_000,
+          context_used: 9_000,
+          output_tokens: 48,
+          avg_tps: 0
+        }
+      }
+    }, "runtime-1", Date.now(), "provider/current-model", false);
+
+    expect(next.usage).toMatchObject({
+      model: "provider/current-model",
+      context_max: 64_000,
+      context_used: 9_000,
+      output_tokens: 48,
+      avg_tps: 22
+    });
+  });
+
+  it("accepts the new model and invalidates the stale context denominator after the switch settles", () => {
+    const existing = {
+      ...createInitialChatAuxiliaryState(),
+      usage: {
+        model: "provider/current-model",
+        context_max: 64_000,
+        context_used: 8_000
+      }
+    };
+    const next = reduceChatAuxiliaryEvent(existing, {
+      type: "session.usage",
+      sessionId: "runtime-1",
+      payload: { usage: { model: "provider/new-model", output_tokens: 12 } }
+    }, "runtime-1", Date.now(), "provider/current-model", true);
+
+    expect(next.usage.model).toBe("provider/new-model");
+    expect(next.usage).not.toHaveProperty("context_max");
+    expect(next.usage.context_used).toBe(8_000);
+  });
 });
