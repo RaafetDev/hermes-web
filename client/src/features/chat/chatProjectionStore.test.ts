@@ -61,6 +61,46 @@ describe("ChatLocalProjectionStore", () => {
     })).rejects.toThrow("Invalid local chat projection");
   });
 
+
+  it("waits for pending projection writes before closing", async () => {
+    class DelayedPersistence extends MemoryChatProjectionPersistence {
+      private release!: () => void;
+      readonly started = new Promise<void>((resolve) => {
+        this.markStarted = resolve;
+      });
+      private readonly gate = new Promise<void>((resolve) => {
+        this.release = resolve;
+      });
+      private markStarted!: () => void;
+
+      override async save(sessionId: string, rows: Parameters<MemoryChatProjectionPersistence["save"]>[1]): Promise<void> {
+        this.markStarted();
+        await this.gate;
+        await super.save(sessionId, rows);
+      }
+
+      finish(): void {
+        this.release();
+      }
+    }
+
+    const persistence = new DelayedPersistence();
+    const store = new ChatLocalProjectionStore(persistence, false);
+    const write = store.upsert({
+      id: "notice", sessionId: "runtime-1", kind: "gateway_notice",
+      content: "pending", status: "Gateway notice", createdAt: 1
+    });
+    await persistence.started;
+    let closed = false;
+    const closing = store.close().then(() => { closed = true; });
+    await Promise.resolve();
+    expect(closed).toBe(false);
+    persistence.finish();
+    await Promise.all([write, closing]);
+    expect(closed).toBe(true);
+    expect(await store.load("runtime-1")).toHaveLength(1);
+  });
+
   it("removes deleted sessions and prunes orphaned projection records", async () => {
     const persistence = new MemoryChatProjectionPersistence();
     const store = new ChatLocalProjectionStore(persistence, false);
