@@ -36,6 +36,7 @@ import { canApplyUsageModelUpdate, clearUsageContextWindow, createInitialChatAux
 import { matchesCancelledServerRequest, matchesPromptExpiry } from "./requestCancellation";
 import { createBrowserChatLocalProjectionStore, type ChatLocalProjection } from "./chatProjectionStore";
 import { classifySlashCommand, parseReasoningSlashArgs } from "./slashCommands";
+import { normalizeModelSwitchResponseValue } from "./modelSwitchState";
 import {
   ChatSendStore,
   createBrowserChatSendStore,
@@ -1704,7 +1705,7 @@ async function performModelSwitch(spec: string, confirmExpensive = false): Promi
       ? "Session model override reset."
       : "Session model switch accepted: " + spec;
     if (warning) addAssistantSegment(warning.startsWith("⚠") ? warning : "⚠ " + warning);
-    const value = typeof result.value === "string" ? result.value.trim() : "";
+    const value = normalizeModelSwitchResponseValue(result.value, isReset);
     if (value) modelPickerCurrent.value = value;
   } finally {
     modelPickerBusy.value = false;
