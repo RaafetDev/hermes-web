@@ -37,6 +37,7 @@ import { matchesCancelledServerRequest, matchesPromptExpiry } from "./requestCan
 import { createBrowserChatLocalProjectionStore, type ChatLocalProjection } from "./chatProjectionStore";
 import { classifySlashCommand, parseReasoningSlashArgs } from "./slashCommands";
 import { normalizeModelSwitchResponseValue } from "./modelSwitchState";
+import { isModelPinned, loadPinnedModels, savePinnedModels, togglePinnedModel, type PinnedModel } from "./pinnedModels";
 import {
   ChatSendStore,
   createBrowserChatSendStore,
@@ -121,6 +122,14 @@ const modelPickerProviders = ref<ModelProvider[]>([]);
 const modelPickerProvider = ref("");
 const modelPickerQuery = ref("");
 const modelPickerCurrent = ref<string | null>(null);
+const PINNED_MODELS_STORAGE_PREFIX = "hermes-web:pinned-models:v1:";
+function pinnedModelStorage(): Pick<Storage, "getItem" | "setItem"> | null {
+  return typeof localStorage === "undefined" ? null : localStorage;
+}
+function pinnedModelStorageKey(scope: string): string {
+  return PINNED_MODELS_STORAGE_PREFIX + encodeURIComponent(scope);
+}
+const pinnedModels = ref<PinnedModel[]>(loadPinnedModels(pinnedModelStorage(), pinnedModelStorageKey(props.scope)));
 const pendingExpensiveModel = ref<{ spec: string; message: string } | null>(null);
 const updateConfirmOpen = ref(false);
 const updateBusy = ref(false);
@@ -275,6 +284,10 @@ watch(() => selectedSessionId.value, () => {
   currentSessionTitle.value = null;
 });
 
+watch(() => props.scope, scope => {
+  pinnedModels.value = loadPinnedModels(pinnedModelStorage(), pinnedModelStorageKey(scope));
+});
+
 watch(() => runtimeSessionId.value, () => {
   activeTurnModelGeneration = modelGeneration;
   activeTurnEpoch += 1;
@@ -386,6 +399,14 @@ const renderedLiveRows = computed(() => liveRows.value
     )
   })));
 const selectedModelProvider = computed(() => modelPickerProviders.value.find(provider => provider.slug === modelPickerProvider.value) ?? null);
+const filteredPinnedModels = computed(() => {
+  const query = modelPickerQuery.value.trim().toLowerCase();
+  return pinnedModels.value.filter(pin => {
+    const providerName = modelPickerProviders.value.find(provider => provider.slug === pin.providerSlug)?.name ?? pin.providerSlug;
+    return !query || pin.modelName.toLowerCase().includes(query) ||
+      pin.providerSlug.toLowerCase().includes(query) || providerName.toLowerCase().includes(query);
+  });
+});
 const filteredModelChoices = computed(() => (selectedModelProvider.value?.models ?? []).filter(model =>
   !modelPickerQuery.value.trim() || model.toLowerCase().includes(modelPickerQuery.value.trim().toLowerCase())
 ));
@@ -1712,8 +1733,17 @@ async function performModelSwitch(spec: string, confirmExpensive = false): Promi
   }
 }
 
-async function chooseChatModel(model: string): Promise<void> {
-  const provider = modelPickerProvider.value;
+function pinnedProviderLabel(pin: PinnedModel): string {
+  return modelPickerProviders.value.find(provider => provider.slug === pin.providerSlug)?.name ?? pin.providerSlug;
+}
+
+function toggleModelPin(providerSlug: string, modelName: string): void {
+  const next = togglePinnedModel(pinnedModels.value, providerSlug, modelName);
+  pinnedModels.value = next;
+  savePinnedModels(pinnedModelStorage(), pinnedModelStorageKey(props.scope), next);
+}
+
+async function chooseChatModel(model: string, provider = modelPickerProvider.value): Promise<void> {
   if (!provider || !model) return;
   try {
     await performModelSwitch(model + " --provider " + provider + " --session");
@@ -3692,18 +3722,26 @@ onUnmounted(() => {
           <label for="chat-model-search">Search models</label>
           <input id="chat-model-search" v-model="modelPickerQuery" class="field-input" type="search" placeholder="Filter model names…" :disabled="modelPickerBusy" />
           <div class="chat-model-list">
-            <button
-              v-for="model in filteredModelChoices"
-              :key="modelPickerProvider + '/' + model"
-              class="chat-model-option"
-              type="button"
-              :disabled="modelPickerBusy"
-              @click="chooseChatModel(model)"
-            >
-              <span>{{ model }}</span>
-              <small v-if="modelPickerCurrent?.toLowerCase() === (modelPickerProvider + '/' + model).toLowerCase()">Current</small>
-            </button>
-            <p v-if="!filteredModelChoices.length" class="muted">No models match this search.</p>
+            <section v-if="filteredPinnedModels.length" class="chat-model-pinned" aria-label="Pinned models">
+              <h3>Pinned</h3>
+              <div v-for="pin in filteredPinnedModels" :key="'pinned:' + pin.providerSlug + '/' + pin.modelName" class="chat-model-choice">
+                <button class="chat-model-option" type="button" :disabled="modelPickerBusy" @click="chooseChatModel(pin.modelName, pin.providerSlug)">
+                  <span class="chat-model-option-label"><strong>{{ pin.modelName }}</strong><small class="chat-model-provider">{{ pinnedProviderLabel(pin) }}</small></span>
+                  <small v-if="modelPickerCurrent?.toLowerCase() === (pin.providerSlug + '/' + pin.modelName).toLowerCase()">Current</small>
+                </button>
+                <button class="control chat-model-pin" type="button" :disabled="modelPickerBusy" :aria-label="'Unpin ' + pin.providerSlug + '/' + pin.modelName" @click="toggleModelPin(pin.providerSlug, pin.modelName)">Unpin</button>
+              </div>
+            </section>
+            <div v-for="model in filteredModelChoices" :key="modelPickerProvider + '/' + model" class="chat-model-choice">
+              <button class="chat-model-option" type="button" :disabled="modelPickerBusy" @click="chooseChatModel(model)">
+                <span>{{ model }}</span>
+                <small v-if="modelPickerCurrent?.toLowerCase() === (modelPickerProvider + '/' + model).toLowerCase()">Current</small>
+              </button>
+              <button class="control chat-model-pin" type="button" :disabled="modelPickerBusy" :aria-label="(isModelPinned(pinnedModels, modelPickerProvider, model) ? 'Unpin ' : 'Pin ') + modelPickerProvider + '/' + model" @click="toggleModelPin(modelPickerProvider, model)">
+                {{ isModelPinned(pinnedModels, modelPickerProvider, model) ? "Unpin" : "Pin" }}
+              </button>
+            </div>
+            <p v-if="!filteredModelChoices.length && !filteredPinnedModels.length" class="muted">No models match this search.</p>
           </div>
           <button class="control" type="button" :disabled="modelPickerBusy || !runtimeSessionId" @click="resetChatModel">
             Reset session override
@@ -4186,6 +4224,13 @@ onUnmounted(() => {
 .chat-model-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: start; padding: 11px 12px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--hermes-shape-medium); color: var(--md-sys-color-on-surface); background: var(--md-sys-color-surface-container-low); cursor: pointer; }
 .chat-model-option:disabled { opacity: .55; cursor: wait; }
 .chat-model-option small { color: var(--md-sys-color-primary); }
+.chat-model-choice { display: flex; align-items: stretch; gap: 6px; }
+.chat-model-choice .chat-model-option { flex: 1; min-width: 0; }
+.chat-model-option-label { display: grid; gap: 3px; min-width: 0; }
+.chat-model-provider { color: var(--md-sys-color-on-surface-variant) !important; font-size: 12px; }
+.chat-model-pin { flex: 0 0 auto; min-width: 64px; }
+.chat-model-pinned { display: grid; gap: 6px; padding-bottom: 10px; margin-bottom: 5px; border-bottom: 1px solid var(--md-sys-color-outline-variant); }
+.chat-model-pinned h3 { margin: 0; color: var(--md-sys-color-on-surface-variant); font-size: 13px; font-weight: 600; }
 .chat-model-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .chat-btw-dialog { width: min(620px, 100%); }
 .chat-update-progress { display: grid; gap: 8px; }
