@@ -408,3 +408,30 @@ export function parseGatewayEvent(params: unknown): ParsedGatewayEvent | null {
       return event;
   }
 }
+
+const SERVER_REQUEST_EVENT_TYPES: Readonly<Record<string, string>> = {
+  clarify: "clarify.request",
+  approval: "approval.request",
+  "vault.unlock_prompt": "vault.unlock.request",
+  "vault.save_login": "vault.save_login.request",
+  "vault.code": "vault.code.request"
+};
+
+/**
+ * Convert supported gateway JSON-RPC server requests into the same typed
+ * events used by legacy notifications, retaining the original JSON-RPC id
+ * so the chat can answer on that exact request.
+ */
+export function parseGatewayServerRequest(
+  id: string,
+  method: string,
+  params: GatewayRecord
+): ParsedGatewayEvent | null {
+  const type = SERVER_REQUEST_EVENT_TYPES[method];
+  if (!type || !id.trim()) return null;
+  return parseGatewayEvent({
+    type,
+    session_id: params.session_id,
+    payload: { ...params, server_request_id: id }
+  });
+}
