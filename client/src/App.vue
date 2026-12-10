@@ -13,6 +13,8 @@ import {
 } from "./features/auth/authService";
 import { DEFAULT_BASE_URL, ServerEndpoint } from "./services/network/serverEndpoint";
 import { HermesGatewaySocket, type GatewayConnectionStatus } from "./services/gateway/gatewaySocket";
+import { GatewayReconnectPolicy } from "./services/gateway/reconnectPolicy";
+import { HermesApiError } from "./services/http/httpClient";
 import type { IncomingGatewayFrame } from "./services/gateway/jsonRpc";
 import { HermesSessionService } from "./services/sessions/sessionService";
 import SessionHistoryView from "./features/sessions/SessionHistoryView.vue";
@@ -133,6 +135,13 @@ const gatewayEventCount = ref(0);
 const serverRequestCount = ref(0);
 const lastGatewayEvent = ref("");
 let gatewaySocket: HermesGatewaySocket | null = null;
+const reconnectPolicy = new GatewayReconnectPolicy();
+const GATEWAY_READY_TIMEOUT_MS = 15_000;
+let reconnectRequested = false;
+let reconnectInFlight = false;
+let reconnectTimer: number | null = null;
+let readyTimer: number | null = null;
+let reconnectGeneration = 0;
 
 const authMode = computed(() => authInfo.value ? deriveAuthMode(authInfo.value, selectedProvider.value) : null);
 const canValidateCredentials = computed(() => {
@@ -146,6 +155,7 @@ const connectionLabel = computed(() => {
   if (gatewayStatus.value === "open") return "WebSocket open";
   if (gatewayStatus.value === "connecting") return "Opening gateway";
   if (gatewayStatus.value === "error") return "Gateway error";
+  if (gatewayStatus.value === "auth-expired") return "Gateway authentication expired";
   if (gatewayStatus.value === "closed") return "Gateway closed";
   return ({
     idle: "Not connected",
@@ -166,7 +176,94 @@ watch(direction, (value) => {
   document.documentElement.dir = value;
   localStorage.setItem("hermes-direction", value);
 }, { immediate: true });
+function clearReconnectTimer(): void {
+  if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
+  reconnectTimer = null;
+}
+
+function clearGatewayReadyTimer(): void {
+  if (readyTimer !== null) window.clearTimeout(readyTimer);
+  readyTimer = null;
+}
+
+function stopGatewayReconnect(): void {
+  reconnectRequested = false;
+  reconnectGeneration += 1;
+  reconnectInFlight = false;
+  clearReconnectTimer();
+  clearGatewayReadyTimer();
+  reconnectPolicy.reset();
+}
+
+function isTerminalGatewayAuthFailure(cause: unknown): boolean {
+  return cause instanceof HermesApiError && (cause.status === 401 || cause.status === 403);
+}
+
+function isGatewayServerNotReady(cause: unknown): boolean {
+  return cause instanceof HermesApiError && cause.status >= 500;
+}
+
+function handleGatewayAuthExpired(): void {
+  stopGatewayReconnect();
+  gatewayCredential.value = null;
+  authState.value = authInfo.value ? "ready" : "error";
+  authMessage.value = "";
+  authError.value = "Gateway authentication expired. Re-enter your credentials to reconnect.";
+}
+
+function scheduleGatewayReconnect(serverNotReady = false): void {
+  if (!reconnectRequested || reconnectTimer !== null || reconnectInFlight ||
+    gatewayStatus.value === "ready" || !navigator.onLine || document.visibilityState === "hidden") return;
+  const delay = reconnectPolicy.nextDelayMs();
+  reconnectPolicy.advance(serverNotReady);
+  const generation = reconnectGeneration;
+  authMessage.value = `Gateway disconnected. Retrying in ${Math.max(1, Math.ceil(delay / 1000))}s…`;
+  reconnectTimer = window.setTimeout(() => {
+    reconnectTimer = null;
+    if (generation === reconnectGeneration) void reconnectGateway();
+  }, delay);
+}
+
+async function reconnectGateway(): Promise<void> {
+  if (!reconnectRequested || reconnectInFlight || gatewayStatus.value === "ready" ||
+    !navigator.onLine || document.visibilityState === "hidden") return;
+  reconnectInFlight = true;
+  let failure: unknown = null;
+  try {
+    await attachGateway(true);
+  } catch (cause) {
+    failure = cause;
+  } finally {
+    reconnectInFlight = false;
+  }
+  if (!failure) return;
+  if (isTerminalGatewayAuthFailure(failure)) {
+    handleGatewayAuthExpired();
+    return;
+  }
+  authError.value = failure instanceof Error ? failure.message : "Gateway reconnect failed.";
+  scheduleGatewayReconnect(isGatewayServerNotReady(failure));
+}
+
+function handleNetworkOnline(): void {
+  if (!reconnectRequested || gatewayStatus.value === "ready") return;
+  reconnectPolicy.reset();
+  void reconnectGateway();
+}
+
+function handleNetworkOffline(): void {
+  clearReconnectTimer();
+  if (reconnectRequested) authMessage.value = "Network unavailable. Reconnection will resume when the network returns.";
+}
+
+function handleVisibilityChange(): void {
+  if (document.visibilityState === "visible" && reconnectRequested && gatewayStatus.value !== "ready") {
+    void reconnectGateway();
+  }
+}
+
 function closeGatewaySocket(): void {
+  clearGatewayReadyTimer();
   const previous = gatewaySocket;
   gatewaySocket = null;
   if (previous) {
@@ -179,6 +276,7 @@ function closeGatewaySocket(): void {
 }
 
 watch(serverUrl, () => {
+  stopGatewayReconnect();
   closeGatewaySocket();
   authInfo.value = null;
   gatewayCredential.value = null;
@@ -217,6 +315,7 @@ watch(serverUrl, () => {
 });
 
 async function probeServer(): Promise<void> {
+  stopGatewayReconnect();
   closeGatewaySocket();
   gatewayEventCount.value = 0;
   serverRequestCount.value = 0;
@@ -272,6 +371,8 @@ async function probeServer(): Promise<void> {
 
 async function attachGateway(refreshTicket: boolean): Promise<void> {
   if (!gatewayCredential.value) throw new Error("No authenticated gateway credential is available.");
+  clearReconnectTimer();
+  clearGatewayReadyTimer();
   const endpoint = ServerEndpoint.parseForBuild(serverUrl.value);
   let credential = gatewayCredential.value;
 
@@ -289,7 +390,29 @@ async function attachGateway(refreshTicket: boolean): Promise<void> {
   const socket = new HermesGatewaySocket();
   gatewaySocket = socket;
   gatewayStatus.value = "connecting";
-  socket.onStatus = (status) => { gatewayStatus.value = status; };
+  socket.onStatus = (status) => {
+    if (gatewaySocket !== socket) return;
+    gatewayStatus.value = status;
+    if (status === "ready") {
+      clearGatewayReadyTimer();
+      reconnectPolicy.reset();
+      authError.value = "";
+      authMessage.value = "Gateway ready. Automatic reconnect and event replay are active.";
+    } else if (status === "open") {
+      clearGatewayReadyTimer();
+      readyTimer = window.setTimeout(() => {
+        if (gatewaySocket === socket && gatewayStatus.value === "open") {
+          authMessage.value = "Gateway did not complete its ready handshake. Reconnecting…";
+          socket.disconnect();
+        }
+      }, GATEWAY_READY_TIMEOUT_MS);
+    } else if (status === "closed" || status === "error") {
+      clearGatewayReadyTimer();
+      scheduleGatewayReconnect();
+    } else if (status === "auth-expired") {
+      handleGatewayAuthExpired();
+    }
+  };
   socket.onEvent = (event) => {
     if (event.type === "pairing.changed") pairingRefreshKey.value += 1;
     hostedRoomsService.value?.handleGatewayEvent(event);
@@ -309,17 +432,31 @@ async function attachGateway(refreshTicket: boolean): Promise<void> {
 }
 
 async function retryGateway(): Promise<void> {
+  reconnectRequested = true;
+  reconnectPolicy.reset();
+  clearReconnectTimer();
+  reconnectInFlight = true;
   authError.value = "";
+  let failure: unknown = null;
   try {
     await attachGateway(true);
-    authMessage.value = "Gateway transport reopened. Automatic reconnect and event replay are not implemented yet.";
-  } catch (error) {
-    gatewayStatus.value = "error";
-    authError.value = error instanceof Error ? error.message : "Could not reopen the gateway socket.";
+  } catch (cause) {
+    failure = cause;
+  } finally {
+    reconnectInFlight = false;
   }
+  if (!failure) return;
+  if (isTerminalGatewayAuthFailure(failure)) {
+    handleGatewayAuthExpired();
+    return;
+  }
+  gatewayStatus.value = "error";
+  authError.value = failure instanceof Error ? failure.message : "Could not reopen the gateway socket.";
+  scheduleGatewayReconnect(isGatewayServerNotReady(failure));
 }
 
 function disconnectGateway(): void {
+  stopGatewayReconnect();
   gatewaySocket?.disconnect();
 }
 
@@ -362,6 +499,8 @@ async function switchActiveProfile(name: string): Promise<void> {
   const credential = gatewayCredential.value;
   if (!credential || nextProfile === activeProfileId.value || switchingProfileId.value) return;
   const previousProfile = activeProfileId.value;
+  reconnectRequested = true;
+  clearReconnectTimer();
   switchingProfileId.value = nextProfile;
   activeView.value = "overview";
   activeProfileId.value = nextProfile;
@@ -395,6 +534,7 @@ async function switchActiveProfile(name: string): Promise<void> {
 
 async function validateCredentials(): Promise<void> {
   if (!authInfo.value || !authMode.value) return;
+  stopGatewayReconnect();
   closeGatewaySocket();
   sessionService.value = null;
   audioService.value = null;
@@ -427,6 +567,8 @@ async function validateCredentials(): Promise<void> {
     }
 
     gatewayCredential.value = credential;
+    reconnectRequested = true;
+    reconnectPolicy.reset();
     const outboxIdentity = credential.mode === "token"
       ? `token:${credential.credential}`
       : `password:${username.value.trim().toLowerCase()}:${selectedProvider.value.trim().toLowerCase()}`;
@@ -440,7 +582,12 @@ async function validateCredentials(): Promise<void> {
     } catch (gatewayError) {
       gatewayStatus.value = "error";
       authMessage.value = "Dashboard authentication succeeded, but the WebSocket handshake failed.";
-      authError.value = gatewayError instanceof Error ? gatewayError.message : "Gateway connection failed.";
+      if (isTerminalGatewayAuthFailure(gatewayError)) {
+        handleGatewayAuthExpired();
+      } else {
+        authError.value = gatewayError instanceof Error ? gatewayError.message : "Gateway connection failed.";
+        scheduleGatewayReconnect(isGatewayServerNotReady(gatewayError));
+      }
     }
   } catch (error) {
     sessionService.value = null;
@@ -464,9 +611,18 @@ async function validateCredentials(): Promise<void> {
   }
 }
 
-onMounted(() => media.addEventListener("change", updateSystemMode));
+onMounted(() => {
+  media.addEventListener("change", updateSystemMode);
+  window.addEventListener("online", handleNetworkOnline);
+  window.addEventListener("offline", handleNetworkOffline);
+  document.addEventListener("visibilitychange", handleVisibilityChange);
+});
 onUnmounted(() => {
+  stopGatewayReconnect();
   media.removeEventListener("change", updateSystemMode);
+  window.removeEventListener("online", handleNetworkOnline);
+  window.removeEventListener("offline", handleNetworkOffline);
+  document.removeEventListener("visibilitychange", handleVisibilityChange);
   closeGatewaySocket();
 });
 </script>
