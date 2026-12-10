@@ -242,7 +242,8 @@ export class ChatLocalProjectionStore {
     }
   }
 
-  close(): void {
+  async close(): Promise<void> {
+    await Promise.all([...this.writeQueues.values()].map((pending) => pending.catch(() => undefined)));
     if (this.persistence instanceof IndexedDbChatProjectionPersistence) this.persistence.close();
   }
 

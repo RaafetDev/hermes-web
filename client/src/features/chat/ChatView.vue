@@ -3556,7 +3556,7 @@ onMounted(() => {
 onUnmounted(() => {
   replyPauseLifecycle.dispose();
   projectionLoadGeneration += 1;
-  localProjectionStore.close();
+  void localProjectionStore.close();
   transcriptRequestGeneration += 1;
   chatDisposed = true;
   updateGeneration += 1;
