@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchesCancelledServerRequest } from "./requestCancellation";
+import { matchesCancelledServerRequest, matchesPromptExpiry } from "./requestCancellation";
 import {
   canApplyUsageModelUpdate,
   clearUsageContextWindow,
@@ -276,5 +276,34 @@ describe("server request cancellation identity", () => {
     expect(matchesCancelledServerRequest({ requestId: "request-a", serverRequestId: "rpc-a" }, "rpc-b")).toBe(false);
     expect(matchesCancelledServerRequest(null, "rpc-a")).toBe(false);
     expect(matchesCancelledServerRequest({ requestId: null, serverRequestId: null }, null)).toBe(false);
+  });
+});
+
+describe("credential prompt expiry identity", () => {
+  it("prefers the exact server request id over legacy prompt identity", () => {
+    expect(matchesPromptExpiry(
+      { requestId: "legacy-a", serverRequestId: "rpc-a" },
+      { requestId: "legacy-a", serverRequestId: "rpc-b" }
+    )).toBe(false);
+    expect(matchesPromptExpiry(
+      { requestId: "legacy-a", serverRequestId: "rpc-a" },
+      { serverRequestId: "rpc-a" }
+    )).toBe(true);
+  });
+
+  it("uses legacy request ids when no server id exists and permits id-less expiry", () => {
+    expect(matchesPromptExpiry(
+      { requestId: "legacy-a", serverRequestId: null },
+      { requestId: "legacy-b" }
+    )).toBe(false);
+    expect(matchesPromptExpiry(
+      { requestId: "legacy-a", serverRequestId: null },
+      { requestId: "legacy-a" }
+    )).toBe(true);
+    expect(matchesPromptExpiry(
+      { requestId: "legacy-a", serverRequestId: null },
+      {}
+    )).toBe(true);
+    expect(matchesPromptExpiry(null, {})).toBe(false);
   });
 });
