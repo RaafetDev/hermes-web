@@ -227,6 +227,7 @@ function scheduleGatewayReconnect(serverNotReady = false): void {
 async function reconnectGateway(): Promise<void> {
   if (!reconnectRequested || reconnectInFlight || gatewayStatus.value === "ready" ||
     !navigator.onLine || document.visibilityState === "hidden") return;
+  const generation = reconnectGeneration;
   reconnectInFlight = true;
   let failure: unknown = null;
   try {
@@ -234,9 +235,10 @@ async function reconnectGateway(): Promise<void> {
   } catch (cause) {
     failure = cause;
   } finally {
+    if (generation !== reconnectGeneration) return;
     reconnectInFlight = false;
   }
-  if (!failure) return;
+  if (generation !== reconnectGeneration || !failure) return;
   if (isTerminalGatewayAuthFailure(failure)) {
     handleGatewayAuthExpired();
     return;
@@ -433,9 +435,11 @@ async function attachGateway(refreshTicket: boolean): Promise<void> {
 
 async function retryGateway(): Promise<void> {
   reconnectRequested = true;
+  reconnectGeneration += 1;
   reconnectPolicy.reset();
   clearReconnectTimer();
   reconnectInFlight = true;
+  const generation = reconnectGeneration;
   authError.value = "";
   let failure: unknown = null;
   try {
@@ -443,9 +447,10 @@ async function retryGateway(): Promise<void> {
   } catch (cause) {
     failure = cause;
   } finally {
+    if (generation !== reconnectGeneration) return;
     reconnectInFlight = false;
   }
-  if (!failure) return;
+  if (generation !== reconnectGeneration || !failure) return;
   if (isTerminalGatewayAuthFailure(failure)) {
     handleGatewayAuthExpired();
     return;
@@ -500,6 +505,8 @@ async function switchActiveProfile(name: string): Promise<void> {
   if (!credential || nextProfile === activeProfileId.value || switchingProfileId.value) return;
   const previousProfile = activeProfileId.value;
   reconnectRequested = true;
+  reconnectGeneration += 1;
+  reconnectInFlight = false;
   clearReconnectTimer();
   switchingProfileId.value = nextProfile;
   activeView.value = "overview";
