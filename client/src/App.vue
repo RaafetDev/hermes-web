@@ -142,6 +142,7 @@ let reconnectInFlight = false;
 let reconnectTimer: number | null = null;
 let readyTimer: number | null = null;
 let reconnectGeneration = 0;
+let gatewayAttachGeneration = 0;
 
 const authMode = computed(() => authInfo.value ? deriveAuthMode(authInfo.value, selectedProvider.value) : null);
 const canValidateCredentials = computed(() => {
@@ -189,6 +190,7 @@ function clearGatewayReadyTimer(): void {
 function stopGatewayReconnect(): void {
   reconnectRequested = false;
   reconnectGeneration += 1;
+  gatewayAttachGeneration += 1;
   reconnectInFlight = false;
   clearReconnectTimer();
   clearGatewayReadyTimer();
@@ -249,6 +251,7 @@ async function reconnectGateway(): Promise<void> {
 
 function handleNetworkOnline(): void {
   if (!reconnectRequested || gatewayStatus.value === "ready") return;
+  clearReconnectTimer();
   reconnectPolicy.reset();
   void reconnectGateway();
 }
@@ -260,6 +263,7 @@ function handleNetworkOffline(): void {
 
 function handleVisibilityChange(): void {
   if (document.visibilityState === "visible" && reconnectRequested && gatewayStatus.value !== "ready") {
+    clearReconnectTimer();
     void reconnectGateway();
   }
 }
@@ -373,6 +377,7 @@ async function probeServer(): Promise<void> {
 
 async function attachGateway(refreshTicket: boolean): Promise<void> {
   if (!gatewayCredential.value) throw new Error("No authenticated gateway credential is available.");
+  const attachGeneration = ++gatewayAttachGeneration;
   clearReconnectTimer();
   clearGatewayReadyTimer();
   const endpoint = ServerEndpoint.parseForBuild(serverUrl.value);
@@ -380,6 +385,7 @@ async function attachGateway(refreshTicket: boolean): Promise<void> {
 
   if (refreshTicket && credential.mode === "password") {
     const ticket = await mintWebSocketTicket(endpoint);
+    if (attachGeneration !== gatewayAttachGeneration) return;
     credential = {
       ...credential,
       credential: ticket.ticket,
@@ -388,6 +394,7 @@ async function attachGateway(refreshTicket: boolean): Promise<void> {
     gatewayCredential.value = credential;
   }
 
+  if (attachGeneration !== gatewayAttachGeneration) return;
   closeGatewaySocket();
   const socket = new HermesGatewaySocket();
   gatewaySocket = socket;
@@ -431,6 +438,9 @@ async function attachGateway(refreshTicket: boolean): Promise<void> {
   };
 
   await socket.connect(endpoint, credential.authParameter, credential.credential, activeProfileId.value);
+  if (attachGeneration !== gatewayAttachGeneration && gatewaySocket === socket) {
+    closeGatewaySocket();
+  }
 }
 
 async function retryGateway(): Promise<void> {
@@ -506,6 +516,7 @@ async function switchActiveProfile(name: string): Promise<void> {
   const previousProfile = activeProfileId.value;
   reconnectRequested = true;
   reconnectGeneration += 1;
+  gatewayAttachGeneration += 1;
   reconnectInFlight = false;
   clearReconnectTimer();
   switchingProfileId.value = nextProfile;
