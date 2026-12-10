@@ -33,6 +33,7 @@ import { applyToolOutputRisk } from "./toolRisk";
 import { reduceChatToolEvent } from "./chatToolEvents";
 import { CONTINUING_NOTICE, OPERATION_INTERRUPTED_NOTICE, isGatewayInterruptSentinel, isTitleGenerationFailure, replyFailureFromPayload, REPETITION_LOOP_INTERRUPTED, sanitizeReplyErrorDetails } from "./chatTerminalEvents";
 import { canApplyUsageModelUpdate, clearUsageContextWindow, createInitialChatAuxiliaryState, reduceChatAuxiliaryEvent } from "./chatEventReducer";
+import { matchesCancelledServerRequest } from "./requestCancellation";
 import { createBrowserChatLocalProjectionStore, type ChatLocalProjection } from "./chatProjectionStore";
 import { classifySlashCommand, parseReasoningSlashArgs } from "./slashCommands";
 import {
@@ -3088,15 +3089,40 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
         clearClarifyPrompt(true);
       }
       break;
-    case "request.cancel":
+    case "request.cancel": {
+      const cancelledId = event.requestId;
       if (
         event.requestMethod === "clarify" &&
-        (clarifyPrompt.value?.serverRequestId === event.requestId ||
-          clarifyPrompt.value?.clarifyId === event.requestId)
+        (clarifyPrompt.value?.serverRequestId === cancelledId ||
+          clarifyPrompt.value?.clarifyId === cancelledId)
       ) {
         clearClarifyPrompt(true);
+      } else if (event.requestMethod === "approval" && cancelledId) {
+        approvalPrompts.value = approvalPrompts.value.filter(prompt =>
+          !matchesCancelledServerRequest(prompt, cancelledId)
+        );
+      } else if (
+        event.requestMethod === "vault.unlock_prompt" &&
+        matchesCancelledServerRequest(vaultUnlockPrompt.value, cancelledId)
+      ) {
+        vaultUnlockPrompt.value = null;
+        vaultUnlockPassword.value = "";
+      } else if (
+        event.requestMethod === "vault.save_login" &&
+        matchesCancelledServerRequest(vaultSaveLoginPrompt.value, cancelledId)
+      ) {
+        vaultSaveLoginPrompt.value = null;
+        vaultSaveIdentifier.value = "";
+        vaultSavePassword.value = "";
+      } else if (
+        event.requestMethod === "vault.code" &&
+        matchesCancelledServerRequest(vaultCodePrompt.value, cancelledId)
+      ) {
+        vaultCodePrompt.value = null;
+        vaultCodeValue.value = "";
       }
       break;
+    }
     case "approval.request":
       surfaceApprovalEvent(event);
       break;
