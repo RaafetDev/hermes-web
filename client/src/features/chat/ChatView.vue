@@ -2898,10 +2898,13 @@ function reduceCurrentSessionAuxiliaryEvent(
     event,
     sessionId,
     Date.now(),
-    currentModel
+    currentModel,
+    !modelPickerBusy.value
   );
+  // Android's reducer allows usage to update token counters during a model
+  // switch, but does not let a late snapshot replace the model being selected.
   const resolvedModel = auxiliary.value.usage.model;
-  if (typeof resolvedModel === "string" && resolvedModel.trim()) {
+  if (!modelPickerBusy.value && typeof resolvedModel === "string" && resolvedModel.trim()) {
     modelPickerCurrent.value = resolvedModel;
   }
 }
