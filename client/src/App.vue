@@ -578,7 +578,7 @@ async function validateCredentials(): Promise<void> {
     authState.value = "authenticated";
     try {
       await attachGateway(false);
-      authMessage.value = "WebSocket transport opened. Waiting for gateway.ready; chat event replay and feature event handling are still in progress.";
+      authMessage.value = "WebSocket transport opened. Waiting for gateway.ready; automatic reconnect and sequenced event replay are enabled.";
     } catch (gatewayError) {
       gatewayStatus.value = "error";
       authMessage.value = "Dashboard authentication succeeded, but the WebSocket handshake failed.";
@@ -854,7 +854,7 @@ onUnmounted(() => {
               </div>
             </div>
 
-            <p class="muted auth-footnote">Automatic reconnect, ticket refresh scheduling, event replay and feature-specific server-request handlers are still in progress.</p>
+            <p class="muted auth-footnote">Automatic reconnect with fresh WebSocket tickets, exponential backoff, network recovery and sequenced event replay are active. Some feature-specific server-request handlers remain in progress.</p>
             <p class="muted auth-footnote">Upstream baseline: <code>e08fedf5</code> · Hermes Mobile 4.5.1</p>
           </article>
         </section>
