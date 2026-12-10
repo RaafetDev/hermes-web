@@ -3566,6 +3566,8 @@ onUnmounted(() => {
   submittingClarifyIds.clear();
   inFlightClarifyBatches.clear();
   streamingController.clearStreamingBuffers();
+  clearCredentialPrompts();
+  clearVaultPrompts();
   stopDictation(true);
   stopVoiceRecording(true);
   releaseVoiceStream();
