@@ -33,7 +33,7 @@ import { applyToolOutputRisk } from "./toolRisk";
 import { reduceChatToolEvent } from "./chatToolEvents";
 import { CONTINUING_NOTICE, OPERATION_INTERRUPTED_NOTICE, isGatewayInterruptSentinel, isTitleGenerationFailure, replyFailureFromPayload, REPETITION_LOOP_INTERRUPTED, sanitizeReplyErrorDetails } from "./chatTerminalEvents";
 import { canApplyUsageModelUpdate, clearUsageContextWindow, createInitialChatAuxiliaryState, reduceChatAuxiliaryEvent } from "./chatEventReducer";
-import { matchesCancelledServerRequest } from "./requestCancellation";
+import { matchesCancelledServerRequest, matchesPromptExpiry } from "./requestCancellation";
 import { createBrowserChatLocalProjectionStore, type ChatLocalProjection } from "./chatProjectionStore";
 import { classifySlashCommand, parseReasoningSlashArgs } from "./slashCommands";
 import {
@@ -2764,17 +2764,6 @@ function clearCredentialPrompts(): void {
   credentialPromptBusy.value = false;
 }
 
-function promptMatches(prompt: VaultPrompt | null, event: ParsedGatewayEvent): boolean {
-  if (!prompt) return false;
-  if (event.serverRequestId !== null && event.serverRequestId !== undefined) {
-    return prompt.serverRequestId === event.serverRequestId;
-  }
-  if (event.requestId !== null && event.requestId !== undefined) {
-    return prompt.requestId === event.requestId;
-  }
-  return true;
-}
-
 async function respondToVaultPrompt(
   prompt: VaultPrompt,
   method: typeof mobileGatewayMethods.VAULT_UNLOCK_RESPOND | typeof mobileGatewayMethods.VAULT_SAVE_LOGIN_RESPOND | typeof mobileGatewayMethods.VAULT_CODE_RESPOND,
@@ -3224,7 +3213,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       sudoPassword.value = "";
       break;
     case "sudo.expire":
-      if (promptMatches(sudoPrompt.value, event)) {
+      if (matchesPromptExpiry(sudoPrompt.value, event)) {
         sudoPrompt.value = null;
         sudoPassword.value = "";
       }
@@ -3240,7 +3229,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       secretValue.value = "";
       break;
     case "secret.expire":
-      if (promptMatches(secretPrompt.value, event)) {
+      if (matchesPromptExpiry(secretPrompt.value, event)) {
         secretPrompt.value = null;
         secretValue.value = "";
       }
@@ -3253,7 +3242,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       vaultUnlockPassword.value = "";
       break;
     case "vault.unlock.expire":
-      if (promptMatches(vaultUnlockPrompt.value, event)) { vaultUnlockPrompt.value = null; vaultUnlockPassword.value = ""; }
+      if (matchesPromptExpiry(vaultUnlockPrompt.value, event)) { vaultUnlockPrompt.value = null; vaultUnlockPassword.value = ""; }
       break;
     case "vault.save_login.request":
       vaultSaveLoginPrompt.value = {
@@ -3264,7 +3253,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       vaultSavePassword.value = "";
       break;
     case "vault.save_login.expire":
-      if (promptMatches(vaultSaveLoginPrompt.value, event)) {
+      if (matchesPromptExpiry(vaultSaveLoginPrompt.value, event)) {
         vaultSaveLoginPrompt.value = null; vaultSaveIdentifier.value = ""; vaultSavePassword.value = "";
       }
       break;
@@ -3276,7 +3265,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       vaultCodeValue.value = "";
       break;
     case "vault.code.expire":
-      if (promptMatches(vaultCodePrompt.value, event)) { vaultCodePrompt.value = null; vaultCodeValue.value = ""; }
+      if (matchesPromptExpiry(vaultCodePrompt.value, event)) { vaultCodePrompt.value = null; vaultCodeValue.value = ""; }
       break;
 
     case "btw.complete": {
