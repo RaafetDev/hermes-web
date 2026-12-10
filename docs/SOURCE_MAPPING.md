@@ -395,8 +395,8 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 
 | Android source | Web implementation | Ported contract |
 |---|---|---|
-| `ChatCredentialPromptsDelegate.kt`, `VaultPromptCards.kt` | `ChatView.vue` | Inline unlock, save-login consent, and MFA code cards; dismiss/skip submits empty values; request expiry clears only the matching prompt; session switch clears all prompt state |
-| `EventParser.kt`, `WsEvent.kt`, `WsMethods.kt` | `eventParser.ts`, `gateway/methods.ts` | Parses request IDs and backend/site/hint metadata; sends legacy `vault.unlock.respond`, `vault.save_login.respond`, and `vault.code.respond` RPC payloads, with optional same-ID response when the event payload includes a server request ID |
+| `ChatCredentialPromptsDelegate.kt`, `ChatDialogs.kt`, `VaultPromptCards.kt` | `ChatView.vue`, `eventParser.ts`, `gatewaySocket.ts` | Inline vault unlock/save-login/MFA prompts plus masked sudo-password and secret-value prompts; legacy notification replies use the source RPC methods, modern `approval`, `sudo`, `secret`, and `vault.*` server requests preserve the gateway JSON-RPC ID for same-ID responses; empty-value dismissal unblocks the turn; expiry and request.cancel clear only matching prompt state; session changes clear secret inputs |
+| `EventParser.kt`, `WsEvent.kt`, `WsMethods.kt` | `eventParser.ts`, `gateway/methods.ts` | Parses sudo/secret/vault notification fields and normalizes modern JSON-RPC server requests into the same event shape; sends legacy `sudo.respond`, `secret.respond`, `vault.unlock.respond`, `vault.save_login.respond`, and `vault.code.respond` RPC payloads or same-ID JSON-RPC responses |
 | `ChatCredentialPromptsDelegateTest.kt`, `VaultPromptCardsTest.kt` | `eventParser.test.ts` | Parser contract coverage added; manual gateway integration and UI interaction regression remain required |
 
 
