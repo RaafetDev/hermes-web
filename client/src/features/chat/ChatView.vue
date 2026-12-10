@@ -2989,7 +2989,6 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       transcriptRequestGeneration += 1;
       activeTurnEpoch += 1;
       turnStartEpoch += 1;
-      activeTurnModelGeneration = modelGeneration;
       acceptedTurnStartTarget = null;
       acceptedTurnPending.value = false;
       replyPauseLifecycle.reset();
@@ -3148,6 +3147,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       if (admission.kind !== "accept") return;
       activeTurnEpoch += 1;
       turnStartEpoch += 1;
+      activeTurnModelGeneration = modelGeneration;
       if (replyPaused.value) {
         settleContinuingNotice(false);
         replyPauseLifecycle.continue();
