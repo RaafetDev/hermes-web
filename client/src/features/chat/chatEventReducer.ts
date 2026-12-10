@@ -169,6 +169,24 @@ function mergeUsage(
   return merged;
 }
 
+
+/** Android rejects model identity/context updates from a turn that began before the latest model switch. */
+export function canApplyUsageModelUpdate(
+  modelSwitchPending: boolean,
+  activeTurnModelGeneration: number,
+  modelGeneration: number
+): boolean {
+  return !modelSwitchPending && activeTurnModelGeneration === modelGeneration;
+}
+
+/** A newly requested model invalidates the previous model's context-window denominator immediately. */
+export function clearUsageContextWindow(state: ChatAuxiliaryState): ChatAuxiliaryState {
+  if (!Object.prototype.hasOwnProperty.call(state.usage, "context_max")) return state;
+  const usage = { ...state.usage };
+  delete usage.context_max;
+  return { ...state, usage };
+}
+
 /** Source-aligned subset of ChatWsEventReducer for todos, subagents and cumulative usage. */
 export function reduceChatAuxiliaryEvent(
   state: ChatAuxiliaryState,
