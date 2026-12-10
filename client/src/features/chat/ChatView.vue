@@ -169,10 +169,15 @@ const canSubmitClarify = computed(() => activeClarifyQuestions.value.some(questi
 }));
 const approvalDenyReason = ref("");
 const approvalAlwaysConfirmKey = ref<string | null>(null);
-type VaultPrompt = { requestId: string | null; sessionId: string | null; serverRequestId: string | null; backend?: string | null; displayName?: string | null; origin?: string | null; site?: string | null; hint?: string | null };
+type VaultPrompt = { requestId: string | null; sessionId: string | null; serverRequestId: string | null; backend?: string | null; displayName?: string | null; origin?: string | null; site?: string | null; hint?: string | null; envVar?: string | null; prompt?: string | null };
 const vaultUnlockPrompt = ref<VaultPrompt | null>(null);
 const vaultSaveLoginPrompt = ref<VaultPrompt | null>(null);
 const vaultCodePrompt = ref<VaultPrompt | null>(null);
+const sudoPrompt = ref<VaultPrompt | null>(null);
+const secretPrompt = ref<VaultPrompt | null>(null);
+const sudoPassword = ref("");
+const secretValue = ref("");
+const credentialPromptBusy = ref(false);
 const vaultUnlockPassword = ref("");
 const vaultSaveIdentifier = ref("");
 const vaultSavePassword = ref("");
@@ -284,6 +289,7 @@ watch(() => runtimeSessionId.value, () => {
   messageReactions.value = {};
   clarifyRequestGeneration += 1;
   clarifyPrompt.value = null;
+  clearCredentialPrompts();
   clarifyAnswers.value = {};
   clarifyBusy.value = false;
   clarifyError.value = "";
@@ -1077,6 +1083,7 @@ async function createNewSession(): Promise<void> {
   notice.value = "";
   dismissBtw();
   clearVaultPrompts();
+  clearCredentialPrompts();
   clearApprovalPrompts();
   stopDictation(true);
   runtimeSessionId.value = "";
@@ -1132,6 +1139,7 @@ async function resumeSession(): Promise<void> {
   notice.value = "";
   dismissBtw();
   clearVaultPrompts();
+  clearCredentialPrompts();
   stopDictation(true);
   runtimeSessionId.value = "";
   serverRunning.value = false;
@@ -2748,10 +2756,23 @@ function clearVaultPrompts(): void {
   vaultPromptBusy.value = false;
 }
 
+function clearCredentialPrompts(): void {
+  sudoPrompt.value = null;
+  secretPrompt.value = null;
+  sudoPassword.value = "";
+  secretValue.value = "";
+  credentialPromptBusy.value = false;
+}
+
 function promptMatches(prompt: VaultPrompt | null, event: ParsedGatewayEvent): boolean {
   if (!prompt) return false;
-  if (event.serverRequestId && prompt.serverRequestId) return event.serverRequestId === prompt.serverRequestId;
-  return !event.requestId || prompt.requestId === event.requestId;
+  if (event.serverRequestId !== null && event.serverRequestId !== undefined) {
+    return prompt.serverRequestId === event.serverRequestId;
+  }
+  if (event.requestId !== null && event.requestId !== undefined) {
+    return prompt.requestId === event.requestId;
+  }
+  return true;
 }
 
 async function respondToVaultPrompt(
@@ -2778,6 +2799,65 @@ async function respondToVaultPrompt(
   } finally {
     vaultPromptBusy.value = false;
   }
+}
+
+async function respondToCredentialPrompt(
+  prompt: VaultPrompt,
+  method: typeof mobileGatewayMethods.SUDO_RESPOND | typeof mobileGatewayMethods.SECRET_RESPOND,
+  field: "password" | "value",
+  value: string
+): Promise<void> {
+  const sessionId = prompt.sessionId || runtimeSessionId.value;
+  if (!sessionId || credentialPromptBusy.value) return;
+  const params: Record<string, unknown> = { session_id: sessionId, [field]: value };
+  if (prompt.requestId) params.request_id = prompt.requestId;
+  credentialPromptBusy.value = true;
+  try {
+    if (prompt.serverRequestId) {
+      props.gateway.respondToServerRequest(prompt.serverRequestId, { value });
+    } else {
+      await props.gateway.sendRpc(method, params);
+    }
+    notice.value = value ? "Credential response sent." : "Credential prompt dismissed.";
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Could not respond to the credential prompt.";
+  } finally {
+    credentialPromptBusy.value = false;
+  }
+}
+
+async function submitSudo(): Promise<void> {
+  const prompt = sudoPrompt.value;
+  const password = sudoPassword.value;
+  if (!prompt || !password.trim()) return;
+  sudoPrompt.value = null;
+  sudoPassword.value = "";
+  await respondToCredentialPrompt(prompt, mobileGatewayMethods.SUDO_RESPOND, "password", password);
+}
+
+async function dismissSudo(): Promise<void> {
+  const prompt = sudoPrompt.value;
+  if (!prompt) return;
+  sudoPrompt.value = null;
+  sudoPassword.value = "";
+  await respondToCredentialPrompt(prompt, mobileGatewayMethods.SUDO_RESPOND, "password", "");
+}
+
+async function submitSecret(): Promise<void> {
+  const prompt = secretPrompt.value;
+  const value = secretValue.value;
+  if (!prompt || !value.trim()) return;
+  secretPrompt.value = null;
+  secretValue.value = "";
+  await respondToCredentialPrompt(prompt, mobileGatewayMethods.SECRET_RESPOND, "value", value);
+}
+
+async function dismissSecret(): Promise<void> {
+  const prompt = secretPrompt.value;
+  if (!prompt) return;
+  secretPrompt.value = null;
+  secretValue.value = "";
+  await respondToCredentialPrompt(prompt, mobileGatewayMethods.SECRET_RESPOND, "value", "");
 }
 
 async function submitVaultUnlock(): Promise<void> {
@@ -3123,11 +3203,47 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       ) {
         vaultCodePrompt.value = null;
         vaultCodeValue.value = "";
+      } else if (event.requestMethod === "sudo" && matchesCancelledServerRequest(sudoPrompt.value, cancelledId)) {
+        sudoPrompt.value = null;
+        sudoPassword.value = "";
+      } else if (event.requestMethod === "secret" && matchesCancelledServerRequest(secretPrompt.value, cancelledId)) {
+        secretPrompt.value = null;
+        secretValue.value = "";
       }
       break;
     }
     case "approval.request":
       surfaceApprovalEvent(event);
+      break;
+    case "sudo.request":
+      sudoPrompt.value = {
+        requestId: event.requestId ?? null,
+        sessionId: event.sessionId,
+        serverRequestId: event.serverRequestId ?? null
+      };
+      sudoPassword.value = "";
+      break;
+    case "sudo.expire":
+      if (promptMatches(sudoPrompt.value, event)) {
+        sudoPrompt.value = null;
+        sudoPassword.value = "";
+      }
+      break;
+    case "secret.request":
+      secretPrompt.value = {
+        requestId: event.requestId ?? null,
+        sessionId: event.sessionId,
+        serverRequestId: event.serverRequestId ?? null,
+        envVar: event.envVar,
+        prompt: event.prompt
+      };
+      secretValue.value = "";
+      break;
+    case "secret.expire":
+      if (promptMatches(secretPrompt.value, event)) {
+        secretPrompt.value = null;
+        secretValue.value = "";
+      }
       break;
     case "vault.unlock.request":
       vaultUnlockPrompt.value = {
@@ -3796,6 +3912,26 @@ onUnmounted(() => {
           <div class="chat-model-actions"><button class="control" type="button" @click="approvalAlwaysConfirmKey = null">Cancel</button><button class="primary-button" type="button" @click="confirmAlwaysApproval">Confirm always allow</button></div>
         </section>
       </div>
+      <section v-if="sudoPrompt" class="chat-vault-prompt" aria-label="Sudo password request">
+        <header><strong>Administrator password required</strong><span class="muted">Secure credential request</span></header>
+        <p class="muted">Hermes is waiting for a sudo password to continue. The password is sent to the connected gateway and is not stored by this web application.</p>
+        <form @submit.prevent="submitSudo">
+          <label for="sudo-password">Password</label>
+          <input id="sudo-password" v-model="sudoPassword" class="field-input" type="password" autocomplete="current-password" :disabled="credentialPromptBusy" />
+          <div class="chat-vault-actions"><button class="control" type="button" :disabled="credentialPromptBusy" @click="dismissSudo">Dismiss</button><button class="primary-button" type="submit" :disabled="credentialPromptBusy || !sudoPassword.trim()">Send</button></div>
+        </form>
+      </section>
+
+      <section v-if="secretPrompt" class="chat-vault-prompt" aria-label="Secret value request">
+        <header><strong>{{ secretPrompt.envVar || "Secret required" }}</strong><span class="muted">Secure credential request</span></header>
+        <p class="muted">{{ secretPrompt.prompt || "Hermes needs a secret value to continue. The value is sent to the connected gateway and is not stored by this web application." }}</p>
+        <form @submit.prevent="submitSecret">
+          <label for="secret-value">{{ secretPrompt.envVar || "Secret value" }}</label>
+          <input id="secret-value" v-model="secretValue" class="field-input" type="password" autocomplete="off" :disabled="credentialPromptBusy" />
+          <div class="chat-vault-actions"><button class="control" type="button" :disabled="credentialPromptBusy" @click="dismissSecret">Dismiss</button><button class="primary-button" type="submit" :disabled="credentialPromptBusy || !secretValue.trim()">Send</button></div>
+        </form>
+      </section>
+
       <section v-if="vaultUnlockPrompt" class="chat-vault-prompt" aria-label="Credential vault unlock request">
         <header><strong>Unlock {{ vaultUnlockPrompt.displayName || vaultUnlockPrompt.backend || "password manager" }}</strong><span class="muted">Credential vault</span></header>
         <p class="muted">Hermes needs permission to unlock this password manager for the current task. Your password is sent to the connected gateway and is not saved in this web application.</p>
