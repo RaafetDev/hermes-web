@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  canApplyUsageModelUpdate,
+  clearUsageContextWindow,
   createInitialChatAuxiliaryState,
   reduceChatAuxiliaryEvent,
   resolveUsageModel
@@ -242,5 +244,22 @@ describe("chat auxiliary gateway event reducer", () => {
     expect(next.usage.model).toBe("provider/new-model");
     expect(next.usage).not.toHaveProperty("context_max");
     expect(next.usage.context_used).toBe(8_000);
+  });
+
+  it("rejects model updates from a turn that predates the latest model generation", () => {
+    expect(canApplyUsageModelUpdate(false, 4, 5)).toBe(false);
+    expect(canApplyUsageModelUpdate(true, 5, 5)).toBe(false);
+    expect(canApplyUsageModelUpdate(false, 5, 5)).toBe(true);
+  });
+
+  it("clears only the stale context denominator when a model switch is initiated", () => {
+    const state = {
+      ...createInitialChatAuxiliaryState(),
+      usage: { model: "provider/old", context_used: 12_000, context_max: 128_000, output_tokens: 80 }
+    };
+    const next = clearUsageContextWindow(state);
+    expect(next.usage).toMatchObject({ model: "provider/old", context_used: 12_000, output_tokens: 80 });
+    expect(next.usage).not.toHaveProperty("context_max");
+    expect(state.usage.context_max).toBe(128_000);
   });
 });
