@@ -124,7 +124,11 @@ const modelPickerQuery = ref("");
 const modelPickerCurrent = ref<string | null>(null);
 const PINNED_MODELS_STORAGE_PREFIX = "hermes-web:pinned-models:v1:";
 function pinnedModelStorage(): Pick<Storage, "getItem" | "setItem"> | null {
-  return typeof localStorage === "undefined" ? null : localStorage;
+  try {
+    return typeof localStorage === "undefined" ? null : localStorage;
+  } catch {
+    return null;
+  }
 }
 function pinnedModelStorageKey(scope: string): string {
   return PINNED_MODELS_STORAGE_PREFIX + encodeURIComponent(scope);
