@@ -107,8 +107,8 @@ describe("HermesModelService", () => {
   });
 
   it("uses independent in-memory catalog caches for separate profile-scoped services", async () => {
-    const firstRpc = vi.fn().mockResolvedValue({ providers: [{ slug: "profile-a", models: ["a"] }] });
-    const secondRpc = vi.fn().mockResolvedValue({ providers: [{ slug: "profile-b", models: ["b"] }] });
+    const firstRpc = vi.fn().mockResolvedValue({ providers: [{ slug: "profile-a", name: "Profile A", models: ["a"] }] });
+    const secondRpc = vi.fn().mockResolvedValue({ providers: [{ slug: "profile-b", name: "Profile B", models: ["b"] }] });
     const firstGateway = { status: "ready", sendRpc: firstRpc } as unknown as HermesGatewaySocket;
     const secondGateway = { status: "ready", sendRpc: secondRpc } as unknown as HermesGatewaySocket;
     const first = new HermesModelService({ endpoint, authentication: { mode: "cookie" }, profile: "a", gateway: () => firstGateway });
