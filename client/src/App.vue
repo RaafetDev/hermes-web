@@ -494,7 +494,17 @@ function createAuthenticatedServices(endpoint: ServerEndpoint, credential: Authe
   localModelsService.value = new HermesLocalModelsService({ endpoint, authentication });
   memoryService.value = new HermesMemoryService({ endpoint, authentication, profile: activeProfileId.value });
   skillsService.value = new HermesSkillsService({ endpoint, authentication, profile: activeProfileId.value });
-  modelService.value = new HermesModelService({ endpoint, authentication, profile: activeProfileId.value, gateway: () => gatewaySocket });
+  const modelServiceProfile = activeProfileId.value;
+  const modelServiceCredential = credential.credential;
+  modelService.value = new HermesModelService({
+    endpoint,
+    authentication,
+    profile: modelServiceProfile,
+    gateway: () => activeProfileId.value === modelServiceProfile &&
+      gatewayCredential.value?.credential === modelServiceCredential
+      ? gatewaySocket
+      : null
+  });
   systemService.value = new HermesSystemService({ endpoint, authentication, profile: activeProfileId.value });
   mcpService.value = new HermesMcpService({ endpoint, authentication, profile: activeProfileId.value });
   toolsetsService.value = new HermesToolsetsService({ endpoint, authentication, profile: activeProfileId.value });
