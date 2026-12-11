@@ -5,6 +5,7 @@ import {
   isGatewayInterruptSentinel,
   isTitleGenerationFailure,
   replyFailureFromPayload,
+  resolveReplyFailureProjectionIdentity,
   sanitizeReplyErrorDetails
 } from "./chatTerminalEvents";
 
@@ -49,6 +50,51 @@ describe("chat terminal gateway outcomes", () => {
   it("uses the gateway event sequence when a completion id is absent", () => {
     expect(replyFailureFromPayload({ status: "error", error: "failed" }, "", null, 91)?.id)
       .toBe("reply-failure-seq-91");
+  });
+
+  it("uses Android session-scoped failure and completion projection identities", () => {
+    expect(resolveReplyFailureProjectionIdentity({
+      sessionIdentity: "stored-session",
+      completionId: "completion-7",
+      candidateFailureId: "reply-failure-completion-7",
+      hasPartial: true
+    })).toEqual({
+      messageId: "reply-failure-message-completion-7",
+      failureId: "reply-failure-stored-session-completion-7",
+      completionId: "completion-7"
+    });
+  });
+
+  it("reuses the existing transient projection identity across repeated terminal failures", () => {
+    const existing = {
+      messageId: "reply-failure-message-first",
+      failureId: "reply-failure-session-first",
+      completionId: "first"
+    };
+    expect(resolveReplyFailureProjectionIdentity({
+      sessionIdentity: "session",
+      completionId: "second",
+      candidateFailureId: "reply-failure-second",
+      existing,
+      hasPartial: true
+    })).toEqual({ ...existing, completionId: "second" });
+  });
+
+  it("creates a partial projection id only when visible partial content exists", () => {
+    expect(resolveReplyFailureProjectionIdentity({
+      sessionIdentity: "session",
+      candidateFailureId: "reply-failure-seq-91",
+      hasPartial: false
+    })).toEqual({ messageId: null, failureId: "reply-failure-seq-91", completionId: null });
+    expect(resolveReplyFailureProjectionIdentity({
+      sessionIdentity: "session",
+      candidateFailureId: "reply-failure-seq-91",
+      hasPartial: true
+    })).toEqual({
+      messageId: "reply-failure-message-reply-failure-seq-91",
+      failureId: "reply-failure-seq-91",
+      completionId: null
+    });
   });
 
   it("redacts credentials, private keys, bearer values and URLs", () => {
