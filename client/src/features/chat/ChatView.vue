@@ -38,6 +38,7 @@ import { createBrowserChatLocalProjectionStore, type ChatLocalProjection } from 
 import { classifySlashCommand, parseReasoningSlashArgs } from "./slashCommands";
 import { normalizeModelSwitchResponseValue } from "./modelSwitchState";
 import { isModelPinned, loadPinnedModels, PINNED_MODELS_STORAGE_KEY, savePinnedModels, togglePinnedModel, type PinnedModel } from "./pinnedModels";
+import { formatProviderUsageStatus, modelCapabilityLabels, providerUsageStatus } from "./modelPickerPresentation";
 import {
   ChatSendStore,
   createBrowserChatSendStore,
@@ -396,6 +397,14 @@ const renderedLiveRows = computed(() => liveRows.value
     )
   })));
 const selectedModelProvider = computed(() => modelPickerProviders.value.find(provider => provider.slug === modelPickerProvider.value) ?? null);
+const selectedProviderUsage = computed(() => selectedModelProvider.value
+  ? providerUsageStatus(selectedModelProvider.value)
+  : null);
+const selectedProviderUsageLabel = computed(() => formatProviderUsageStatus(selectedProviderUsage.value));
+function modelCapabilitySummary(providerSlug: string, modelName: string): string {
+  const provider = modelPickerProviders.value.find(item => item.slug === providerSlug);
+  return modelCapabilityLabels(provider?.capabilities?.[modelName]).join(" · ");
+}
 const filteredPinnedModels = computed(() => {
   const query = modelPickerQuery.value.trim().toLowerCase();
   return pinnedModels.value.filter(pin => {
@@ -3716,6 +3725,12 @@ onUnmounted(() => {
               {{ provider.name }}{{ provider.is_current ? " · current" : "" }}
             </option>
           </select>
+          <p
+            v-if="selectedProviderUsageLabel"
+            class="chat-provider-usage"
+            :class="{ 'chat-provider-usage-critical': selectedProviderUsage?.kind === 'low-quota' && selectedProviderUsage.critical }"
+            role="status"
+          >{{ selectedProviderUsageLabel }}</p>
           <label for="chat-model-search">Search models</label>
           <input id="chat-model-search" v-model="modelPickerQuery" class="field-input" type="search" placeholder="Filter model names…" :disabled="modelPickerBusy" />
           <div class="chat-model-list">
@@ -3723,7 +3738,11 @@ onUnmounted(() => {
               <h3>Pinned</h3>
               <div v-for="pin in filteredPinnedModels" :key="'pinned:' + pin.providerSlug + '/' + pin.modelName" class="chat-model-choice">
                 <button class="chat-model-option" type="button" :disabled="modelPickerBusy" @click="chooseChatModel(pin.modelName, pin.providerSlug)">
-                  <span class="chat-model-option-label"><strong>{{ pin.modelName }}</strong><small class="chat-model-provider">{{ pinnedProviderLabel(pin) }}</small></span>
+                  <span class="chat-model-option-label">
+                    <strong>{{ pin.modelName }}</strong>
+                    <small class="chat-model-provider">{{ pinnedProviderLabel(pin) }}</small>
+                    <small v-if="modelCapabilitySummary(pin.providerSlug, pin.modelName)" class="chat-model-capabilities">{{ modelCapabilitySummary(pin.providerSlug, pin.modelName) }}</small>
+                  </span>
                   <small v-if="modelPickerCurrent?.toLowerCase() === (pin.providerSlug + '/' + pin.modelName).toLowerCase()">Current</small>
                 </button>
                 <button class="control chat-model-pin" type="button" :disabled="modelPickerBusy" :aria-label="'Unpin ' + pin.providerSlug + '/' + pin.modelName" @click="toggleModelPin(pin.providerSlug, pin.modelName)">Unpin</button>
@@ -3731,7 +3750,10 @@ onUnmounted(() => {
             </section>
             <div v-for="model in filteredModelChoices" :key="modelPickerProvider + '/' + model" class="chat-model-choice">
               <button class="chat-model-option" type="button" :disabled="modelPickerBusy" @click="chooseChatModel(model)">
-                <span>{{ model }}</span>
+                <span class="chat-model-option-label">
+                  <strong>{{ model }}</strong>
+                  <small v-if="modelCapabilitySummary(modelPickerProvider, model)" class="chat-model-capabilities">{{ modelCapabilitySummary(modelPickerProvider, model) }}</small>
+                </span>
                 <small v-if="modelPickerCurrent?.toLowerCase() === (modelPickerProvider + '/' + model).toLowerCase()">Current</small>
               </button>
               <button class="control chat-model-pin" type="button" :disabled="modelPickerBusy" :aria-label="(isModelPinned(pinnedModels, modelPickerProvider, model) ? 'Unpin ' : 'Pin ') + modelPickerProvider + '/' + model" @click="toggleModelPin(modelPickerProvider, model)">
@@ -4225,6 +4247,9 @@ onUnmounted(() => {
 .chat-model-choice .chat-model-option { flex: 1; min-width: 0; }
 .chat-model-option-label { display: grid; gap: 3px; min-width: 0; }
 .chat-model-provider { color: var(--md-sys-color-on-surface-variant) !important; font-size: 12px; }
+.chat-model-capabilities { color: var(--md-sys-color-on-surface-variant); font-size: 11px; line-height: 1.35; font-weight: 400; }
+.chat-provider-usage { margin: 8px 0; padding: 5px 9px; border-radius: var(--hermes-shape-small); background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface-variant); font-size: 12px; }
+.chat-provider-usage-critical { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
 .chat-model-pin { flex: 0 0 auto; min-width: 64px; }
 .chat-model-pinned { display: grid; gap: 6px; padding-bottom: 10px; margin-bottom: 5px; border-bottom: 1px solid var(--md-sys-color-outline-variant); }
 .chat-model-pinned h3 { margin: 0; color: var(--md-sys-color-on-surface-variant); font-size: 13px; font-weight: 600; }
