@@ -31,7 +31,7 @@ import { isCurrentSessionReclaimed, shouldApplySessionTitle, shortSessionTitle }
 import { projectReasoningAvailable, stripSealedReasoning } from "./chatSealedReasoning";
 import { applyToolOutputRisk } from "./toolRisk";
 import { reduceChatToolEvent } from "./chatToolEvents";
-import { CONTINUING_NOTICE, OPERATION_INTERRUPTED_NOTICE, isGatewayInterruptSentinel, isTitleGenerationFailure, replyFailureFromPayload, REPETITION_LOOP_INTERRUPTED, sanitizeReplyErrorDetails } from "./chatTerminalEvents";
+import { CONTINUING_NOTICE, OPERATION_INTERRUPTED_NOTICE, isGatewayInterruptSentinel, isTitleGenerationFailure, replyFailureFromPayload, resolveReplyFailureProjectionIdentity, REPETITION_LOOP_INTERRUPTED, sanitizeReplyErrorDetails } from "./chatTerminalEvents";
 import { canApplyUsageModelUpdate, clearUsageContextWindow, createInitialChatAuxiliaryState, reduceChatAuxiliaryEvent } from "./chatEventReducer";
 import { matchesCancelledServerRequest, matchesPromptExpiry } from "./requestCancellation";
 import { createBrowserChatLocalProjectionStore, type ChatLocalProjection } from "./chatProjectionStore";
@@ -3444,9 +3444,6 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       }
       const failureCandidate = replyFailureFromPayload(event.payload, fullText, event.completionId, event.seq);
       const existingFailureProjection = replyFailureProjection.value;
-      const failure = failureCandidate
-        ? { ...failureCandidate, id: existingFailureProjection?.failureId ?? failureCandidate.id }
-        : null;
       const currentTurnRows = liveRows.value.slice(currentTurnLiveRowStart);
       const sealedPrefix = currentTurnRows
         .filter((row) => row.role === "assistant" && row.status !== "Failed partial")
@@ -3461,7 +3458,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       const currentReasoning = sealedAssistantContents.has(strippedReasoning.trim()) ? "" : strippedReasoning;
       sealedReasoning.value = [];
 
-      if (failure) {
+      if (failureCandidate) {
         const partialText = event.payload?.partial === true
           ? (fullText.trim() ? fullText : streamingText.value)
           : streamingText.value;
@@ -3469,18 +3466,21 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
           ? partialText.slice(sealedPrefix.length)
           : partialText;
         const hasPartial = visiblePartial.trim().length > 0 || currentReasoning.trim().length > 0;
-        const projectionMessageId = existingFailureProjection?.messageId ??
-          (hasPartial ? "reply-failure-message-" + failure.id : null);
+        const projectionIdentity = resolveReplyFailureProjectionIdentity({
+          sessionIdentity: selectedSessionId.value || runtimeSessionId.value || event.sessionId || "",
+          completionId: event.completionId,
+          candidateFailureId: failureCandidate.id,
+          existing: existingFailureProjection,
+          hasPartial
+        });
+        const failure = { ...failureCandidate, id: projectionIdentity.failureId };
+        const projectionMessageId = projectionIdentity.messageId;
         if (hasPartial && projectionMessageId) {
           upsertFailedPartial(projectionMessageId, visiblePartial, currentReasoning);
         } else if (projectionMessageId) {
           liveRows.value = liveRows.value.filter((row) => row.id !== projectionMessageId);
         }
-        replyFailureProjection.value = {
-          messageId: projectionMessageId,
-          failureId: failure.id,
-          completionId: event.completionId ?? existingFailureProjection?.completionId ?? null
-        };
+        replyFailureProjection.value = projectionIdentity;
         replyFailure.value = failure;
         if (event.turnId) streamGate.markTurnCompleted(runtimeSessionId.value, event.turnId);
         streamingText.value = "";
