@@ -55,7 +55,7 @@ The upstream `ui/chat/` package contains 189 Kotlin source files. The 8,899-line
 - Search matches provider names/slugs and model names; a provider-name match retains all models in that provider group.
 - Pinned and regular rows show source-derived capability labels, including the `supports_reasoning` to `reasoning` fallback and the "reasoning always on" hint.
 - Provider headers show only provider-wide cooldown/low-quota status. Model-scoped limits/windows are excluded; the source 20% low-quota and 10% critical thresholds are covered by deterministic tests.
-- Daybreak eligibility/toggle and the shared WebSocket catalog cache/fallback semantics remain pending.
+- Daybreak is shown only for catalog models advertising `capabilities.daybreak`; the profile-wide `config.get`/`config.set` toggle is serialized, optimistic with confirmed-value rollback, and fenced across scope changes. Shared WebSocket catalog cache/fallback semantics remain pending.
 
 ## Known gaps — do not mark Chat VERIFIED
 
