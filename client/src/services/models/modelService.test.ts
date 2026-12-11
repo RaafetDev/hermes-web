@@ -94,6 +94,21 @@ describe("HermesModelService", () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
+  it("falls back to REST when a provider row is missing required identity fields", async () => {
+    const sendRpc = vi.fn().mockResolvedValue({ providers: [{ slug: "missing-name", models: ["model"] }] });
+    const gateway = { status: "ready", sendRpc } as unknown as HermesGatewaySocket;
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(json({
+      providers: [{ slug: "rest", name: "REST", models: ["model-b"] }]
+    }));
+    const service = new HermesModelService({
+      endpoint, authentication: { mode: "cookie" }, gateway: () => gateway, fetcher
+    });
+    await expect(service.getModelOptions()).resolves.toMatchObject({
+      providers: [{ slug: "rest", name: "REST" }]
+    });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
   it("bypasses Gateway RPC when the socket is not ready", async () => {
     const sendRpc = vi.fn();
     const gateway = { status: "closed", sendRpc } as unknown as HermesGatewaySocket;
