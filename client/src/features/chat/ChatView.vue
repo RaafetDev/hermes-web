@@ -37,7 +37,7 @@ import { matchesCancelledServerRequest, matchesPromptExpiry } from "./requestCan
 import { createBrowserChatLocalProjectionStore, type ChatLocalProjection } from "./chatProjectionStore";
 import { classifySlashCommand, parseReasoningSlashArgs } from "./slashCommands";
 import { normalizeModelSwitchResponseValue } from "./modelSwitchState";
-import { isModelPinned, loadPinnedModels, savePinnedModels, togglePinnedModel, type PinnedModel } from "./pinnedModels";
+import { isModelPinned, loadPinnedModels, PINNED_MODELS_STORAGE_KEY, savePinnedModels, togglePinnedModel, type PinnedModel } from "./pinnedModels";
 import {
   ChatSendStore,
   createBrowserChatSendStore,
@@ -122,7 +122,6 @@ const modelPickerProviders = ref<ModelProvider[]>([]);
 const modelPickerProvider = ref("");
 const modelPickerQuery = ref("");
 const modelPickerCurrent = ref<string | null>(null);
-const PINNED_MODELS_STORAGE_PREFIX = "hermes-web:pinned-models:v1:";
 function pinnedModelStorage(): Pick<Storage, "getItem" | "setItem"> | null {
   try {
     return typeof localStorage === "undefined" ? null : localStorage;
@@ -130,10 +129,8 @@ function pinnedModelStorage(): Pick<Storage, "getItem" | "setItem"> | null {
     return null;
   }
 }
-function pinnedModelStorageKey(scope: string): string {
-  return PINNED_MODELS_STORAGE_PREFIX + encodeURIComponent(scope);
-}
-const pinnedModels = ref<PinnedModel[]>(loadPinnedModels(pinnedModelStorage(), pinnedModelStorageKey(props.scope)));
+// Android stores pinned models in the single app-wide ServerStoreState, not per profile/server.
+const pinnedModels = ref<PinnedModel[]>(loadPinnedModels(pinnedModelStorage(), PINNED_MODELS_STORAGE_KEY));
 const pendingExpensiveModel = ref<{ spec: string; message: string } | null>(null);
 const updateConfirmOpen = ref(false);
 const updateBusy = ref(false);
@@ -286,10 +283,6 @@ watch(() => selectedSessionId.value, () => {
     resuming.value = false;
   }
   currentSessionTitle.value = null;
-});
-
-watch(() => props.scope, scope => {
-  pinnedModels.value = loadPinnedModels(pinnedModelStorage(), pinnedModelStorageKey(scope));
 });
 
 watch(() => runtimeSessionId.value, () => {
@@ -1744,7 +1737,7 @@ function pinnedProviderLabel(pin: PinnedModel): string {
 function toggleModelPin(providerSlug: string, modelName: string): void {
   const next = togglePinnedModel(pinnedModels.value, providerSlug, modelName);
   pinnedModels.value = next;
-  savePinnedModels(pinnedModelStorage(), pinnedModelStorageKey(props.scope), next);
+  savePinnedModels(pinnedModelStorage(), PINNED_MODELS_STORAGE_KEY, next);
 }
 
 async function chooseChatModel(model: string, provider = modelPickerProvider.value): Promise<void> {

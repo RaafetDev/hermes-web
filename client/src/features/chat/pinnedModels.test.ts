@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isModelPinned, loadPinnedModels, savePinnedModels, togglePinnedModel } from "./pinnedModels";
+import { isModelPinned, loadPinnedModels, PINNED_MODELS_STORAGE_KEY, savePinnedModels, togglePinnedModel } from "./pinnedModels";
 
 function memoryStorage() {
   const values = new Map<string, string>();
@@ -38,6 +38,10 @@ describe("pinned model preferences", () => {
     expect(loadPinnedModels(storage, "profile-b")).toEqual([]);
     storage.setItem("broken", "{");
     expect(loadPinnedModels(storage, "broken")).toEqual([]);
+  });
+
+  it("uses one application-wide preference key independent of active server or profile", () => {
+    expect(PINNED_MODELS_STORAGE_KEY).toBe("hermes-web:pinned-models:v1");
   });
 
   it("normalizes duplicates and invalid rows when loading", () => {
