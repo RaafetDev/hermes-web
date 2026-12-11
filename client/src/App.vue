@@ -893,7 +893,7 @@ onUnmounted(() => {
             <span class="control">Source baseline pinned</span>
             <span class="control">7 theme presets loaded</span>
             <span class="control">REST auth transport implemented</span>
-            <span class="control">Gateway stream pending</span>
+            <span class="control">Gateway reconnect and replay active</span>
           </div>
         </section>
         </template>
