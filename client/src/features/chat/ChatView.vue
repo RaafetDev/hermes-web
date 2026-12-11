@@ -39,6 +39,7 @@ import { classifySlashCommand, parseReasoningSlashArgs } from "./slashCommands";
 import { normalizeModelSwitchResponseValue } from "./modelSwitchState";
 import { isModelPinned, loadPinnedModels, PINNED_MODELS_STORAGE_KEY, savePinnedModels, togglePinnedModel, type PinnedModel } from "./pinnedModels";
 import { filterModelProviders, formatProviderUsageStatus, modelCapabilityLabels, providerUsageStatus } from "./modelPickerPresentation";
+import { DaybreakPreferenceController, isDaybreakListed } from "./daybreakPreference";
 import {
   ChatSendStore,
   createBrowserChatSendStore,
@@ -3754,7 +3755,7 @@ onUnmounted(() => {
           <div class="chat-model-list">
             <section v-if="filteredPinnedModels.length" class="chat-model-pinned" aria-label="Pinned models">
               <h3>Pinned</h3>
-              <div class="chat-model-entry">
+              <div v-for="pin in filteredPinnedModels" :key="'pinned:' + pin.providerSlug + '/' + pin.modelName" class="chat-model-entry">
                 <div class="chat-model-choice">
                   <button class="chat-model-option" type="button" :disabled="modelPickerBusy" @click="chooseChatModel(pin.modelName, pin.providerSlug)">
                     <span class="chat-model-option-label">
