@@ -5,7 +5,7 @@ import { ServerEndpoint } from "../network/serverEndpoint";
 import { decorateGatewayProfileParams } from "@hermes-web/shared/gateway/profileScope";
 import { GatewayReplayTracker, type SessionEventsSinceResult } from "./replayTracker";
 
-export type GatewayConnectionStatus = "disconnected" | "connecting" | "open" | "ready" | "closed" | "error";
+export type GatewayConnectionStatus = "disconnected" | "connecting" | "open" | "ready" | "closed" | "error" | "auth-expired";
 export type WebSocketFactory = (url: string) => WebSocket;
 
 export interface GatewayCapabilities {
@@ -150,7 +150,10 @@ export class HermesGatewaySocket {
 
       socket.onclose = (event) => {
         clearTimeout(connectTimer);
-        if (this.status !== "error") this.setStatus("closed");
+        const authExpired = event.code === 4401 || event.code === 4403 ||
+          /unauthorized/i.test(event.reason) || /^auth:/i.test(event.reason);
+        if (authExpired) this.setStatus("auth-expired");
+        else if (this.status !== "error") this.setStatus("closed");
         this.rejectPending(new Error(`Gateway socket closed (${event.code})`));
         if (!settled) {
           settled = true;

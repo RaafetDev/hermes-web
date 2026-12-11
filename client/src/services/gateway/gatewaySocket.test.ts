@@ -135,6 +135,16 @@ describe("HermesGatewaySocket", () => {
     expect(client.status).toBe("closed");
   });
 
+  it("classifies terminal authentication close codes without retryable closed status", async () => {
+    let fake!: FakeWebSocket;
+    const client = new HermesGatewaySocket((url) => { fake = new FakeWebSocket(url); return fake as unknown as WebSocket; });
+    const opening = client.connect(ServerEndpoint.parse("https://dashboard.test/"), "ticket", "ticket-value");
+    fake.open();
+    await opening;
+    fake.close(4401, "unauthorized");
+    expect(client.status).toBe("auth-expired");
+  });
+
   it("honors an explicit long-running RPC timeout", async () => {
     let fake!: FakeWebSocket;
     const client = new HermesGatewaySocket((url) => { fake = new FakeWebSocket(url); return fake as unknown as WebSocket; });
