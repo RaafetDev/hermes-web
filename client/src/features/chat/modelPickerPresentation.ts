@@ -59,3 +59,22 @@ export function formatProviderUsageStatus(status: ProviderUsageStatus | null, lo
     ? status.percentLeft + "% quota left · resets " + reset
     : status.percentLeft + "% quota left";
 }
+
+export interface FilteredModelProvider {
+  provider: ModelProvider;
+  models: string[];
+}
+
+/** Mirrors ModelPickerDialog's provider/model search: provider matches retain all its models. */
+export function filterModelProviders(providers: readonly ModelProvider[], query: string): FilteredModelProvider[] {
+  const normalized = query.trim().toLowerCase();
+  return providers.map(provider => {
+    const providerMatches = !normalized ||
+      provider.name.toLowerCase().includes(normalized) ||
+      provider.slug.toLowerCase().includes(normalized);
+    const models = provider.models.filter(model =>
+      providerMatches || model.toLowerCase().includes(normalized)
+    );
+    return { provider, models };
+  }).filter(entry => entry.models.length > 0);
+}
