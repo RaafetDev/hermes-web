@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ServerEndpoint } from "../network/serverEndpoint";
 import { HermesModelService } from "./modelService";
-import { mobileGatewayMethods } from "../../services/gateway/methods";
+import { mobileGatewayMethods } from "../gateway/methods";
 import type { HermesGatewaySocket } from "../gateway/gatewaySocket";
 
 const endpoint = ServerEndpoint.parse("https://dashboard.test/proxy/");
@@ -58,6 +58,34 @@ describe("HermesModelService", () => {
       providers: [{ slug: "fallback", models: ["model-a"] }]
     });
     expect(sendRpc).toHaveBeenCalledTimes(1);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("falls back to REST when the Gateway catalog envelope is malformed", async () => {
+    const sendRpc = vi.fn().mockResolvedValue({ providers: null });
+    const gateway = { status: "ready", sendRpc } as unknown as HermesGatewaySocket;
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(json({
+      providers: [{ slug: "rest", name: "REST", models: ["model-b"] }]
+    }));
+    const service = new HermesModelService({
+      endpoint, authentication: { mode: "cookie" }, gateway: () => gateway, fetcher
+    });
+    await expect(service.getModelOptions()).resolves.toMatchObject({
+      providers: [{ slug: "rest", models: ["model-b"] }]
+    });
+    expect(sendRpc).toHaveBeenCalledTimes(1);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("bypasses Gateway RPC when the socket is not ready", async () => {
+    const sendRpc = vi.fn();
+    const gateway = { status: "closed", sendRpc } as unknown as HermesGatewaySocket;
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(json({ providers: [] }));
+    const service = new HermesModelService({
+      endpoint, authentication: { mode: "cookie" }, gateway: () => gateway, fetcher
+    });
+    await service.getModelOptions();
+    expect(sendRpc).not.toHaveBeenCalled();
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
