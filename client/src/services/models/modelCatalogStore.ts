@@ -66,7 +66,7 @@ export class ModelCatalogStore {
   private startFetch(active: ActiveCatalogLoad, refresh: boolean): void {
     const generation = ++this.generation;
     active.generation = generation;
-    void this.load(refresh).then((result) => {
+    void Promise.resolve().then(() => this.load(refresh)).then((result) => {
       if (this.active !== active || active.generation !== generation) return;
       this.cached = result;
       this.loadedAt = this.clock();
