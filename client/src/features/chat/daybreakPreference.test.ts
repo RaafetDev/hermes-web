@@ -101,6 +101,7 @@ describe("Daybreak preference", () => {
       return { key: "daybreak", value: false };
     }, () => scope);
     const first = controller.set(true, true);
+    await Promise.resolve();
     const second = controller.set(false, true);
     scope = "profile-b";
     controller.reset();
