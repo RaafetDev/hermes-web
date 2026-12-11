@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { ServerEndpoint } from "../network/serverEndpoint";
 import { HermesModelService } from "./modelService";
+import { mobileGatewayMethods } from "../../services/gateway/methods";
+import type { HermesGatewaySocket } from "../gateway/gatewaySocket";
 
 const endpoint = ServerEndpoint.parse("https://dashboard.test/proxy/");
 const json = (value: unknown) => new Response(JSON.stringify(value), {
@@ -23,6 +25,54 @@ describe("HermesModelService", () => {
       "/proxy/api/model/options", "/proxy/api/model/info", "/proxy/api/model/auxiliary", "/proxy/api/model/moa"
     ]);
     expect(fetcher.mock.calls.every(call => new URL(String(call[0])).searchParams.get("profile") === "work")).toBe(true);
+  });
+
+  it("loads the shared model catalog through Gateway RPC when the socket is ready", async () => {
+    const sendRpc = vi.fn().mockResolvedValue({
+      providers: [{ slug: "openai", name: "OpenAI", models: ["gpt-x"] }]
+    });
+    const gateway = { status: "ready", sendRpc } as unknown as HermesGatewaySocket;
+    const fetcher = vi.fn<typeof fetch>();
+    const service = new HermesModelService({
+      endpoint, authentication: { mode: "cookie" }, gateway: () => gateway, fetcher
+    });
+    await expect(service.getModelOptions(true)).resolves.toMatchObject({
+      providers: [{ slug: "openai", models: ["gpt-x"] }]
+    });
+    expect(sendRpc).toHaveBeenCalledWith(mobileGatewayMethods.MODEL_OPTIONS, {
+      refresh: true, include_unconfigured: false
+    });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("falls back to REST when model.options is unsupported or fails", async () => {
+    const sendRpc = vi.fn().mockRejectedValue(new Error("method not found"));
+    const gateway = { status: "ready", sendRpc } as unknown as HermesGatewaySocket;
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(json({
+      providers: [{ slug: "fallback", name: "Fallback", models: ["model-a"] }]
+    }));
+    const service = new HermesModelService({
+      endpoint, authentication: { mode: "cookie" }, gateway: () => gateway, fetcher
+    });
+    await expect(service.getModelOptions()).resolves.toMatchObject({
+      providers: [{ slug: "fallback", models: ["model-a"] }]
+    });
+    expect(sendRpc).toHaveBeenCalledTimes(1);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses independent in-memory catalog caches for separate profile-scoped services", async () => {
+    const firstRpc = vi.fn().mockResolvedValue({ providers: [{ slug: "profile-a", models: ["a"] }] });
+    const secondRpc = vi.fn().mockResolvedValue({ providers: [{ slug: "profile-b", models: ["b"] }] });
+    const firstGateway = { status: "ready", sendRpc: firstRpc } as unknown as HermesGatewaySocket;
+    const secondGateway = { status: "ready", sendRpc: secondRpc } as unknown as HermesGatewaySocket;
+    const first = new HermesModelService({ endpoint, authentication: { mode: "cookie" }, profile: "a", gateway: () => firstGateway });
+    const second = new HermesModelService({ endpoint, authentication: { mode: "cookie" }, profile: "b", gateway: () => secondGateway });
+    await expect(first.getModelOptions()).resolves.toMatchObject({ providers: [{ slug: "profile-a" }] });
+    await expect(first.getModelOptions()).resolves.toMatchObject({ providers: [{ slug: "profile-a" }] });
+    await expect(second.getModelOptions()).resolves.toMatchObject({ providers: [{ slug: "profile-b" }] });
+    expect(firstRpc).toHaveBeenCalledTimes(1);
+    expect(secondRpc).toHaveBeenCalledTimes(1);
   });
 
   it("submits exact main, auxiliary, reset and expensive-confirm assignment bodies", async () => {
