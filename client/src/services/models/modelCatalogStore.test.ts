@@ -75,13 +75,17 @@ describe("ModelCatalogStore", () => {
   });
 
   it("invalidates cached and in-flight work when the owning profile scope changes", async () => {
-    let finish!: (value: ModelOptionsResponse) => void;
-    const store = new ModelCatalogStore(() => new Promise(resolve => { finish = resolve; }));
+    const finishers: Array<(value: ModelOptionsResponse) => void> = [];
+    const store = new ModelCatalogStore(() => new Promise(resolve => { finishers.push(resolve); }));
     const pending = store.ensureLoaded();
+    await Promise.resolve();
     store.invalidate();
     await expect(pending).rejects.toThrow("scope was invalidated");
-    finish(response("old-profile"));
+    finishers[0]?.(response("old-profile"));
     await Promise.resolve();
-    expect(await store.ensureLoaded()).toMatchObject({ providers: [{ slug: "old-profile" }] });
+    const fresh = store.ensureLoaded();
+    await Promise.resolve();
+    finishers[1]?.(response("new-profile"));
+    await expect(fresh).resolves.toMatchObject({ providers: [{ slug: "new-profile" }] });
   });
 });
