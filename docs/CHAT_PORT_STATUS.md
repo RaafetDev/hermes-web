@@ -49,6 +49,14 @@ The upstream `ui/chat/` package contains 189 Kotlin source files. The 8,899-line
 - `client/src/features/chat/streamingBuffer.ts` ports the upstream 33 ms cumulative buffer behavior for token, thinking and reasoning streams, with dedicated deterministic unit tests.
 - On a terminal event, the view refreshes the REST transcript rather than claiming local persistence is equivalent to Android Room.
 
+## Model picker parity slice
+
+- The session `/model` picker displays app-wide pinned models first, then collapsible provider groups, matching the structure of `ModelPickerDialog.kt`.
+- Search matches provider names/slugs and model names; a provider-name match retains all models in that provider group.
+- Pinned and regular rows show source-derived capability labels, including the `supports_reasoning` to `reasoning` fallback and the "reasoning always on" hint.
+- Provider headers show only provider-wide cooldown/low-quota status. Model-scoped limits/windows are excluded; the source 20% low-quota and 10% critical thresholds are covered by deterministic tests.
+- Daybreak eligibility/toggle and the shared WebSocket catalog cache/fallback semantics remain pending.
+
 ## Known gaps — do not mark Chat VERIFIED
 
 1. Draft-session model/profile settings and project/CWD staging are not implemented; the basic immediate session-create path and GUI-source fallback are implemented.
