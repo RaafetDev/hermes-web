@@ -108,6 +108,50 @@ function normalizeModelOptionsResponse(raw: unknown): ModelOptionsResponse {
   return { providers };
 }
 
+function normalizeMoaConfigResponse(raw: unknown): MoaConfigResponse {
+  const value = typeof raw === "object" && raw !== null && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
+  const normalizeSlot = (slot: unknown) => {
+    const row = typeof slot === "object" && slot !== null && !Array.isArray(slot) ? slot as Record<string, unknown> : {};
+    return {
+      provider: String(row.provider ?? ""),
+      model: String(row.model ?? ""),
+      reasoning_effort: typeof row.reasoning_effort === "string" ? row.reasoning_effort : null,
+      enabled: row.enabled !== false
+    };
+  };
+  const normalizePreset = (preset: unknown) => {
+    const row = typeof preset === "object" && preset !== null && !Array.isArray(preset) ? preset as Record<string, unknown> : {};
+    return {
+      reference_models: Array.isArray(row.reference_models) ? row.reference_models.map(normalizeSlot) : [],
+      aggregator: normalizeSlot(row.aggregator),
+      reference_temperature: typeof row.reference_temperature === "number" ? row.reference_temperature : null,
+      aggregator_temperature: typeof row.aggregator_temperature === "number" ? row.aggregator_temperature : null,
+      reference_timeout: typeof row.reference_timeout === "number" ? row.reference_timeout : null,
+      degraded_reference_policy: String(row.degraded_reference_policy ?? "loud"),
+      fanout: typeof row.fanout === "string" ? row.fanout : null,
+      max_tokens: typeof row.max_tokens === "number" ? row.max_tokens : 4096,
+      enabled: row.enabled !== false
+    };
+  };
+  const presetsRaw = typeof value.presets === "object" && value.presets !== null && !Array.isArray(value.presets)
+    ? value.presets as Record<string, unknown>
+    : {};
+  return {
+    default_preset: String(value.default_preset ?? ""),
+    active_preset: String(value.active_preset ?? ""),
+    presets: Object.fromEntries(Object.entries(presetsRaw).map(([key, item]) => [key, normalizePreset(item)])),
+    reference_models: Array.isArray(value.reference_models) ? value.reference_models.map(normalizeSlot) : [],
+    aggregator: normalizeSlot(value.aggregator),
+    reference_temperature: typeof value.reference_temperature === "number" ? value.reference_temperature : null,
+    aggregator_temperature: typeof value.aggregator_temperature === "number" ? value.aggregator_temperature : null,
+    reference_timeout: typeof value.reference_timeout === "number" ? value.reference_timeout : null,
+    degraded_reference_policy: String(value.degraded_reference_policy ?? "loud"),
+    fanout: typeof value.fanout === "string" ? value.fanout : null,
+    max_tokens: typeof value.max_tokens === "number" ? value.max_tokens : 4096,
+    enabled: value.enabled !== false
+  };
+}
+
 export class HermesModelService {
   private readonly client: HermesHttpClient;
   private readonly gateway: () => HermesGatewaySocket | null;
@@ -146,51 +190,20 @@ export class HermesModelService {
     }
     const query = new URLSearchParams({ refresh: String(refresh), include_unconfigured: "false" });
     const raw = await this.client.request<unknown>(`api/model/options?${query.toString()}`);
-    return normalizeModelOptionsResponse(raw);
+    return normalizeModelOptionsResponse(  async getMoaConfig(): Promise<MoaConfigResponse> {
+    const raw = await this.client.request<unknown>("api/model/moa");
+    return normalizeMoaConfigResponse(raw);
   }
 
-  async getModelInfo(): Promise<ModelInfoResponse> {
-    const raw = await this.client.request<unknown>("api/model/info");
-    const value = typeof raw === "object" && raw !== null ? raw as Record<string, unknown> : {};
-    const cap = typeof value.capabilities === "object" && value.capabilities !== null ? value.capabilities as Record<string, unknown> : null;
-    return {
-      model: typeof value.model === "string" ? value.model : null,
-      provider: typeof value.provider === "string" ? value.provider : null,
-      auto_context_length: typeof value.auto_context_length === "number" ? value.auto_context_length : null,
-      config_context_length: typeof value.config_context_length === "number" ? value.config_context_length : null,
-      effective_context_length: typeof value.effective_context_length === "number" ? value.effective_context_length : null,
-      capabilities: cap ? {
-        fast: typeof cap.fast === "boolean" ? cap.fast : null,
-        reasoning: typeof cap.reasoning === "boolean" ? cap.reasoning : null,
-        daybreak: typeof cap.daybreak === "boolean" ? cap.daybreak : null,
-        can_disable_reasoning: typeof cap.can_disable_reasoning === "boolean" ? cap.can_disable_reasoning : null,
-        supports_tools: typeof cap.supports_tools === "boolean" ? cap.supports_tools : null,
-        supports_vision: typeof cap.supports_vision === "boolean" ? cap.supports_vision : null,
-        supports_reasoning: typeof cap.supports_reasoning === "boolean" ? cap.supports_reasoning : null,
-        context_window: typeof cap.context_window === "number" ? cap.context_window : null,
-        max_output_tokens: typeof cap.max_output_tokens === "number" ? cap.max_output_tokens : null,
-        model_family: typeof cap.model_family === "string" ? cap.model_family : null
-      } : null
-    };
+  async saveMoaConfig(config: MoaConfigResponse): Promise<MoaConfigResponse> {
+    const raw = await this.client.request<unknown>("api/model/moa", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(config)
+    });
+    return normalizeMoaConfigResponse(raw);
   }
-
-  async getAuxiliaryModels(): Promise<AuxiliaryModelsResponse> {
-    const raw = await this.client.request<unknown>("api/model/auxiliary");
-    const value = typeof raw === "object" && raw !== null ? raw as Record<string, unknown> : {};
-    const main = typeof value.main === "object" && value.main !== null ? value.main as Record<string, unknown> : {};
-    const tasks = Array.isArray(value.tasks) ? value.tasks.map(item => {
-      const row = typeof item === "object" && item !== null ? item as Record<string, unknown> : {};
-      return {
-        task: String(row.task ?? ""),
-        provider: String(row.provider ?? "auto"),
-        model: String(row.model ?? "auto"),
-        base_url: typeof row.base_url === "string" ? row.base_url : null
-      };
-    }) : [];
-    return { tasks, main: { provider: String(main.provider ?? ""), model: String(main.model ?? "") } };
-  }
-
-  async getMoaConfig(): Promise<MoaConfigResponse> {
+nfig(): Promise<MoaConfigResponse> {
     const raw = await this.client.request<unknown>("api/model/moa");
     const value = typeof raw === "object" && raw !== null ? raw as Record<string, unknown> : {};
     const normalizeSlot = (slot: unknown) => {
