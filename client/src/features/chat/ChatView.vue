@@ -216,6 +216,17 @@ let discardVoiceRecording = false;
 let btwRequestGeneration = 0;
 let modelPickerRequestGeneration = 0;
 const error = ref("");
+const daybreakEnabled = ref(false);
+const daybreakPending = ref(false);
+const daybreakController = new DaybreakPreferenceController(
+  (method, params) => props.gateway.sendRpc(method, params),
+  () => props.scope,
+  snapshot => {
+    daybreakEnabled.value = snapshot.enabled;
+    daybreakPending.value = snapshot.pending;
+    if (snapshot.error) error.value = snapshot.error;
+  }
+);
 const notice = ref("");
 const replyFailure = ref<{ id: string; details: string } | null>(null);
 const replyFailureProjection = ref<{ messageId: string | null; failureId: string; completionId: string | null } | null>(null);
@@ -285,6 +296,10 @@ watch(() => selectedSessionId.value, () => {
     resuming.value = false;
   }
   currentSessionTitle.value = null;
+});
+
+watch(() => props.scope, () => {
+  daybreakController.reset();
 });
 
 watch(() => runtimeSessionId.value, () => {
@@ -409,6 +424,16 @@ function toggleModelProvider(providerSlug: string): void {
 function modelCapabilitySummary(providerSlug: string, modelName: string): string {
   const provider = modelPickerProviders.value.find(item => item.slug === providerSlug);
   return modelCapabilityLabels(provider?.capabilities?.[modelName]).join(" · ");
+}
+
+function modelSupportsDaybreak(providerSlug: string, modelName: string): boolean {
+  return modelPickerProviders.value.find(item => item.slug === providerSlug)?.capabilities?.[modelName]?.daybreak === true;
+}
+
+function setDaybreakFromInput(event: Event): void {
+  const target = event.target;
+  if (!(target instanceof HTMLInputElement)) return;
+  void daybreakController.set(target.checked, isDaybreakListed(modelPickerProviders.value));
 }
 const filteredPinnedModels = computed(() => {
   const query = modelPickerQuery.value.trim().toLowerCase();
@@ -1669,6 +1694,7 @@ async function openModelPicker(): Promise<void> {
     ]);
     if (generation !== modelPickerRequestGeneration || requestScope !== props.scope) return;
     modelPickerProviders.value = catalog.providers;
+    void daybreakController.sync(isDaybreakListed(catalog.providers));
     modelPickerCurrent.value = info?.provider && info.model ? info.provider + "/" + info.model : null;
     const currentProvider = info?.provider
       ?? catalog.providers.find(provider => provider.is_current)?.slug
@@ -3593,6 +3619,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  daybreakController.reset();
   replyPauseLifecycle.dispose();
   projectionLoadGeneration += 1;
   void localProjectionStore.close();
@@ -3727,16 +3754,22 @@ onUnmounted(() => {
           <div class="chat-model-list">
             <section v-if="filteredPinnedModels.length" class="chat-model-pinned" aria-label="Pinned models">
               <h3>Pinned</h3>
-              <div v-for="pin in filteredPinnedModels" :key="'pinned:' + pin.providerSlug + '/' + pin.modelName" class="chat-model-choice">
-                <button class="chat-model-option" type="button" :disabled="modelPickerBusy" @click="chooseChatModel(pin.modelName, pin.providerSlug)">
-                  <span class="chat-model-option-label">
-                    <strong>{{ pin.modelName }}</strong>
-                    <small class="chat-model-provider">{{ pinnedProviderLabel(pin) }}</small>
-                    <small v-if="modelCapabilitySummary(pin.providerSlug, pin.modelName)" class="chat-model-capabilities">{{ modelCapabilitySummary(pin.providerSlug, pin.modelName) }}</small>
-                  </span>
-                  <small v-if="modelPickerCurrent?.toLowerCase() === (pin.providerSlug + '/' + pin.modelName).toLowerCase()">Current</small>
-                </button>
-                <button class="control chat-model-pin" type="button" :disabled="modelPickerBusy" :aria-label="'Unpin ' + pin.providerSlug + '/' + pin.modelName" @click="toggleModelPin(pin.providerSlug, pin.modelName)">Unpin</button>
+              <div class="chat-model-entry">
+                <div class="chat-model-choice">
+                  <button class="chat-model-option" type="button" :disabled="modelPickerBusy" @click="chooseChatModel(pin.modelName, pin.providerSlug)">
+                    <span class="chat-model-option-label">
+                      <strong>{{ pin.modelName }}</strong>
+                      <small class="chat-model-provider">{{ pinnedProviderLabel(pin) }}</small>
+                      <small v-if="modelCapabilitySummary(pin.providerSlug, pin.modelName)" class="chat-model-capabilities">{{ modelCapabilitySummary(pin.providerSlug, pin.modelName) }}</small>
+                    </span>
+                    <small v-if="modelPickerCurrent?.toLowerCase() === (pin.providerSlug + '/' + pin.modelName).toLowerCase()">Current</small>
+                  </button>
+                  <button class="control chat-model-pin" type="button" :disabled="modelPickerBusy" :aria-label="'Unpin ' + pin.providerSlug + '/' + pin.modelName" @click="toggleModelPin(pin.providerSlug, pin.modelName)">Unpin</button>
+                </div>
+                <label v-if="modelSupportsDaybreak(pin.providerSlug, pin.modelName)" class="chat-daybreak-toggle">
+                  <span><strong>Daybreak</strong><small>Profile-wide</small></span>
+                  <input type="checkbox" :checked="daybreakEnabled" :disabled="daybreakPending" @change="setDaybreakFromInput" />
+                </label>
               </div>
             </section>
             <section v-for="entry in filteredProvidersWithModels" :key="entry.provider.slug" class="chat-model-provider-group">
@@ -3760,17 +3793,23 @@ onUnmounted(() => {
                 <span class="chat-model-provider-chevron" aria-hidden="true">{{ expandedModelProvider === entry.provider.slug ? "−" : "+" }}</span>
               </button>
               <div v-if="expandedModelProvider === entry.provider.slug" class="chat-model-provider-options">
-                <div v-for="model in entry.models" :key="entry.provider.slug + '/' + model" class="chat-model-choice">
-                  <button class="chat-model-option" type="button" :disabled="modelPickerBusy" @click="chooseChatModel(model, entry.provider.slug)">
-                    <span class="chat-model-option-label">
-                      <strong>{{ model }}</strong>
-                      <small v-if="modelCapabilitySummary(entry.provider.slug, model)" class="chat-model-capabilities">{{ modelCapabilitySummary(entry.provider.slug, model) }}</small>
-                    </span>
-                    <small v-if="modelPickerCurrent?.toLowerCase() === (entry.provider.slug + '/' + model).toLowerCase()">Current</small>
-                  </button>
-                  <button class="control chat-model-pin" type="button" :disabled="modelPickerBusy" :aria-label="(isModelPinned(pinnedModels, entry.provider.slug, model) ? 'Unpin ' : 'Pin ') + entry.provider.slug + '/' + model" @click="toggleModelPin(entry.provider.slug, model)">
-                    {{ isModelPinned(pinnedModels, entry.provider.slug, model) ? "Unpin" : "Pin" }}
-                  </button>
+                <div v-for="model in entry.models" :key="entry.provider.slug + '/' + model" class="chat-model-entry">
+                  <div class="chat-model-choice">
+                    <button class="chat-model-option" type="button" :disabled="modelPickerBusy" @click="chooseChatModel(model, entry.provider.slug)">
+                      <span class="chat-model-option-label">
+                        <strong>{{ model }}</strong>
+                        <small v-if="modelCapabilitySummary(entry.provider.slug, model)" class="chat-model-capabilities">{{ modelCapabilitySummary(entry.provider.slug, model) }}</small>
+                      </span>
+                      <small v-if="modelPickerCurrent?.toLowerCase() === (entry.provider.slug + '/' + model).toLowerCase()">Current</small>
+                    </button>
+                    <button class="control chat-model-pin" type="button" :disabled="modelPickerBusy" :aria-label="(isModelPinned(pinnedModels, entry.provider.slug, model) ? 'Unpin ' : 'Pin ') + entry.provider.slug + '/' + model" @click="toggleModelPin(entry.provider.slug, model)">
+                      {{ isModelPinned(pinnedModels, entry.provider.slug, model) ? "Unpin" : "Pin" }}
+                    </button>
+                  </div>
+                  <label v-if="modelSupportsDaybreak(entry.provider.slug, model)" class="chat-daybreak-toggle">
+                    <span><strong>Daybreak</strong><small>Profile-wide</small></span>
+                    <input type="checkbox" :checked="daybreakEnabled" :disabled="daybreakPending" @change="setDaybreakFromInput" />
+                  </label>
                 </div>
               </div>
             </section>
@@ -4272,6 +4311,11 @@ onUnmounted(() => {
 .chat-model-provider-heading .chat-provider-usage { width: fit-content; margin: 2px 0; padding: 3px 7px; }
 .chat-model-provider-chevron { flex: 0 0 auto; color: var(--md-sys-color-primary); font-size: 20px; }
 .chat-model-provider-options { display: grid; gap: 6px; padding: 8px 0 12px; }
+.chat-model-entry { display: grid; gap: 5px; }
+.chat-daybreak-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 5px 10px 7px 12px; margin-inline-start: 8px; border-inline-start: 2px solid var(--md-sys-color-primary); color: var(--md-sys-color-on-surface); font-size: 12px; }
+.chat-daybreak-toggle span { display: grid; gap: 2px; }
+.chat-daybreak-toggle small { color: var(--md-sys-color-on-surface-variant); font-size: 11px; }
+.chat-daybreak-toggle input { width: 34px; height: 20px; accent-color: var(--md-sys-color-primary); }
 .chat-model-pin { flex: 0 0 auto; min-width: 64px; }
 .chat-model-pinned { display: grid; gap: 6px; padding-bottom: 10px; margin-bottom: 5px; border-bottom: 1px solid var(--md-sys-color-outline-variant); }
 .chat-model-pinned h3 { margin: 0; color: var(--md-sys-color-on-surface-variant); font-size: 13px; font-weight: 600; }
