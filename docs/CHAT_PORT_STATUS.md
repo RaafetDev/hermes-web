@@ -49,13 +49,20 @@ The upstream `ui/chat/` package contains 189 Kotlin source files. The 8,899-line
 - `client/src/features/chat/streamingBuffer.ts` ports the upstream 33 ms cumulative buffer behavior for token, thinking and reasoning streams, with dedicated deterministic unit tests.
 - On a terminal event, the view refreshes the REST transcript rather than claiming local persistence is equivalent to Android Room.
 
+## Shared model catalog
+
+- Chat and Models screens receive the same profile-scoped `HermesModelService` instance from the app shell.
+- The service requests `model.options` over the Gateway when ready, with `refresh` and `include_unconfigured=false`; unsupported methods, RPC failures and malformed RPC payloads fall back to the matching REST route.
+- A 60-second in-memory cache deduplicates concurrent loads across both screens. Forced refresh supersedes an in-flight normal request while existing callers remain attached to the authoritative refresh result.
+- App service reconstruction on profile/server/auth changes creates a separate cache instance, preventing catalog data from leaking across connection scopes.
+
 ## Model picker parity slice
 
 - The session `/model` picker displays app-wide pinned models first, then collapsible provider groups, matching the structure of `ModelPickerDialog.kt`.
 - Search matches provider names/slugs and model names; a provider-name match retains all models in that provider group.
 - Pinned and regular rows show source-derived capability labels, including the `supports_reasoning` to `reasoning` fallback and the "reasoning always on" hint.
 - Provider headers show only provider-wide cooldown/low-quota status. Model-scoped limits/windows are excluded; the source 20% low-quota and 10% critical thresholds are covered by deterministic tests.
-- Daybreak is shown only for catalog models advertising `capabilities.daybreak`; the profile-wide `config.get`/`config.set` toggle is serialized, optimistic with confirmed-value rollback, and fenced across scope changes. Shared WebSocket catalog cache/fallback semantics remain pending.
+- Daybreak is shown only for catalog models advertising `capabilities.daybreak`; the profile-wide `config.get`/`config.set` toggle is serialized, optimistic with confirmed-value rollback, and fenced across scope changes. 
 
 ## Known gaps — do not mark Chat VERIFIED
 
