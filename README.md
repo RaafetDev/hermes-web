@@ -1,65 +1,100 @@
 # Hermes Web
 
-A full web-platform port of [Hermes Mobile](https://github.com/Hy4ri/hermes-mobile), built with Vue 3, TypeScript, and Node.js.
+A source-faithful web-platform port of [Hermes Mobile](https://github.com/Hy4ri/hermes-mobile), built with Vue 3, TypeScript and Node.js.
 
-> **Status: forensic analysis in progress.** This repository is not yet a feature-complete application. The parity matrix is the source of truth for implementation and verification status.
+> **Development status: active, not feature-complete.** This repository contains a broad working implementation, but no top-level feature area is currently marked `VERIFIED`. Use [the feature parity matrix](docs/FEATURE_PARITY.md) for the authoritative per-feature status and remaining gaps.
 
 ## Upstream baseline
 
 - Repository: https://github.com/Hy4ri/hermes-mobile
-- Branch: `main`
-- Inspected commit: `e08fedf5532fecc3ffda0dad072de21c646caefb` (2026-12-07; upstream release 4.5.1)
+- Inspected release: Hermes Mobile 4.5.1
+- Pinned commit: `e08fedf5532fecc3ffda0dad072de21c646caefb`
 - License: Apache-2.0. See [LICENSE](LICENSE).
 
-## Project principles
+The pinned Android source is the behavioral source of truth. The web port must not invent REST endpoints, RPC methods, payloads or UI behavior.
 
-- Upstream Kotlin implementation is the behavioral source of truth.
-- No invented API routes, RPC methods, payloads, or fake feature data.
-- Every ported feature must be tied to source references and tests.
-- Theme values must be extracted from upstream theme definitions.
-- Platform-specific Android capabilities must be explicitly mapped or documented as unavailable.
+## What is implemented
+
+The current repository includes working code across the following areas. These are implementation surfaces, not claims of complete Android parity.
+
+- **Authentication and connection:** dashboard auth discovery, token and password login, WebSocket ticket issuance, cookie/token handling, and endpoint validation.
+- **Gateway transport:** browser WebSocket JSON-RPC transport, request correlation, typed method descriptors, frame parsing, fresh-ticket automatic reconnect, jittered retry policy, and per-session event replay/deduplication.
+- **Chat:** session create/resume and transcript loading, streamed assistant/tool events, reasoning segments, todos and delegated work, clarify prompts, reactions, plugin cards, terminal interruption/failure handling, slash-command routes, model switching, voice input, and queue/interrupt handling.
+- **Attachments and send recovery:** image/file staging and inline upload routes, IndexedDB-backed original file bytes and send receipts, explicit retry with duplicate-risk confirmation, transcript reconciliation, image optimization, and transcript attachment hydration.
+- **Session history:** search, archived filtering, branch lineage, transcript inspection, and revision-fenced pin/archive/delete actions.
+- **Models:** provider/model catalog, session model picker, pinned-model preferences, capability/context information, model assignments and usage information.
+- **Operations and integrations:** feature modules for system operations, local models, OAuth providers, cron jobs, skills, plugins, toolsets, logs, environment keys, webhooks, MCP, messaging channels, account connectors, Kanban, projects, bots, hosted rooms, files, memory, analytics, achievements, billing, pairing and the credential vault.
+- **Appearance:** seven source-derived theme presets (Default, Monochrome, Gruvbox, Catppuccin, AMOLED, Nord and Garnet), semantic CSS tokens, light/dark/system modes, and RTL direction support.
+- **Production foundation:** Node/Express static hosting and health endpoint, security headers, Docker image, container smoke test, TypeScript/build/test checks, and upstream comparison/report scripts.
+
+The Android source inventory and contract references currently index **219 REST operations**, **102 Android WebSocket method constants**, and the vendored OpenRPC contract with **265 methods and 926 component schemas**. These counts describe the upstream contract surface; they do not mean every operation has a complete web implementation.
+
+## Architecture
+
+- `client/`: Vue 3 + TypeScript browser application and browser-native integrations.
+- `server/`: Node.js/Express production hosting and health endpoint. It does **not** reimplement the Hermes Agent or act as an assumed Hermes API proxy.
+- `shared/`: shared types, schemas and gateway contracts.
+- `docs/`: source inventory, feature parity, protocol, design-system and platform-difference references.
+- `scripts/`: upstream check, diff, report and contract validation tools.
+
+The browser connects to the actual Hermes dashboard REST API and Hermes Gateway WebSocket. REST and JSON-RPC remain separate protocol surfaces.
+
+## Known gaps
+
+The project is not ready to be described as a complete port. Major remaining work includes:
+
+- Completing the Android chat reducer and exact transcript ordering/persistence edge cases.
+- Remaining workflows and UI details across the feature areas in the parity matrix.
+- Profile lock and full data-scope fencing in all in-flight operations.
+- Full Android Material 3 Expressive component, motion, responsive and RTL parity.
+- Native OAuth loopback callback alternatives and Android-only capabilities that browsers cannot reproduce exactly.
+- Background connection/notification parity, remaining app lifecycle behavior and browser compatibility fallbacks.
+- End-to-end tests against a real Hermes Gateway/dashboard, UI automation, and final security/accessibility/performance review.
+- Upstream semantic synchronization after the pinned baseline.
+
+A browser cannot provide exact equivalents for every Android capability (for example, the native loopback OAuth listener, Quick Settings tile, Android foreground service or biometric prompt). These limitations and the implemented alternatives are documented in [PLATFORM_DIFFERENCES.md](docs/PLATFORM_DIFFERENCES.md).
 
 ## Documentation
 
-- [Source inventory](docs/SOURCE_INVENTORY.md)
-- [Complete upstream file index (1,540 files)](docs/UPSTREAM_FILE_INDEX.md)
-- [Feature parity](docs/FEATURE_PARITY.md)
+- [Feature parity matrix](docs/FEATURE_PARITY.md)
+- [Android source inventory and platform differences](docs/SOURCE_INVENTORY.md)
+- [Complete upstream file index](docs/UPSTREAM_FILE_INDEX.md)
 - [Source mapping](docs/SOURCE_MAPPING.md)
 - [Architecture](docs/ARCHITECTURE.md)
-- [Deployment](docs/DEPLOYMENT.md)
-- [Attribution and licensing](docs/ATTRIBUTION.md)
 - [Protocols](docs/PROTOCOLS.md)
 - [REST API reference (219 operations)](docs/REST_API_REFERENCE.md)
-- [Gateway RPC method reference (265 methods)](docs/GATEWAY_METHODS.md)
+- [Gateway methods (265 OpenRPC methods)](docs/GATEWAY_METHODS.md)
 - [Design system](docs/DESIGN_SYSTEM.md)
-- [Original icon parity](docs/ICON_PARITY.md)
 - [Themes](docs/THEMES.md)
 - [Platform differences](docs/PLATFORM_DIFFERENCES.md)
-- [Upstream sync](docs/UPSTREAM_SYNC.md)
+- [Upstream synchronization](docs/UPSTREAM_SYNC.md)
+- [Deployment](docs/DEPLOYMENT.md)
+- [Attribution and licensing](docs/ATTRIBUTION.md)
 
-## Implemented foundation
+## Requirements
 
-- Dashboard auth discovery, token validation, password login and WebSocket ticket issuance.
-- Browser WebSocket JSON-RPC transport with the 102 method constants extracted from the Android client, request correlation and incoming-frame classification.
-- Session history list/search, archived filter, branch lineage, read-only transcript inspection, and pin/archive/delete actions protected by the upstream mutation-snapshot fence.
-- Seven source-derived theme presets and shared design tokens.
-- Production single-origin Docker image with a container smoke test.
-
-The session transcript is currently read-only: sending chat messages, live event reducers, reconnect/replay, project grouping, bulk cleanup, and the remaining feature screens are not yet complete. Unit tests validate individual modules; they do not imply full feature parity. See [FEATURE_PARITY.md](docs/FEATURE_PARITY.md) for exact status.
+- Node.js 22 or newer
+- npm 10 or newer
+- A reachable Hermes dashboard/Gateway for live application workflows
 
 ## Development
-
-Requires Node.js 22+ and npm 10+.
 
 ```bash
 npm ci
 npm run dev
 ```
 
-The Vue client runs at `http://localhost:5173`; the Node service runs at `http://localhost:3000`. In production, Docker serves the built client from Node. The Node service is not an upstream Hermes dashboard proxy. Run checks with `npm run typecheck`, `npm run build`, and `npm test`.
+The Vue development server runs at `http://localhost:5173`; the Node service runs at `http://localhost:3000`.
 
-The initial client foundation includes source-derived theme palettes, endpoint URL handling, REST auth-mode transport, dashboard token/password authentication, WebSocket ticket minting, a direct JSON-RPC WebSocket transport and frame classification. Full event replay, reconnect, native OAuth and feature-level parity are still in progress. Implementation status is tracked in `docs/FEATURE_PARITY.md`.
+## Validation
 
+```bash
+npm run typecheck
+npm run build
+npm test
+```
+
+The test command runs shared/client/server unit and service tests plus upstream helper and gateway contract checks. Passing these checks is necessary but does not establish full feature parity or replace real-server integration and browser E2E verification.
 
 ## Upstream tracking
 
@@ -69,4 +104,4 @@ npm run upstream:diff
 npm run upstream:report
 ```
 
-These commands compare the pinned upstream baseline with the current Hermes Mobile `main` branch. See [UPSTREAM_SYNC.md](docs/UPSTREAM_SYNC.md) for the safe review/update procedure.
+These commands compare the pinned Android baseline with the current upstream branch and produce a reviewable change report. Do not blindly apply Kotlin changes to the TypeScript implementation; inspect affected behavior and update the parity matrix after each port.
