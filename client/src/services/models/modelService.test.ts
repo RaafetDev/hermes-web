@@ -45,6 +45,23 @@ describe("HermesModelService", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
+  it("shares a 60-second catalog cache across repeated model-service consumers", async () => {
+    let now = 1_000;
+    const sendRpc = vi.fn().mockResolvedValue({
+      providers: [{ slug: "cached", name: "Cached", models: ["model"] }]
+    });
+    const gateway = { status: "ready", sendRpc } as unknown as HermesGatewaySocket;
+    const service = new HermesModelService({
+      endpoint, authentication: { mode: "cookie" }, gateway: () => gateway, clock: () => now
+    });
+    const first = await service.getModelOptions();
+    expect(await service.getModelOptions()).toBe(first);
+    expect(sendRpc).toHaveBeenCalledTimes(1);
+    now += 60_001;
+    await service.getModelOptions();
+    expect(sendRpc).toHaveBeenCalledTimes(2);
+  });
+
   it("falls back to REST when model.options is unsupported or fails", async () => {
     const sendRpc = vi.fn().mockRejectedValue(new Error("method not found"));
     const gateway = { status: "ready", sendRpc } as unknown as HermesGatewaySocket;
