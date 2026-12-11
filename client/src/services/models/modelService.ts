@@ -23,14 +23,29 @@ export interface HermesModelServiceOptions {
 }
 
 function normalizeModelOptionsResponse(raw: unknown): ModelOptionsResponse {
-  const value = typeof raw === "object" && raw !== null ? raw as Record<string, unknown> : {};
+  const value = typeof raw === "object" && raw !== null && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
   if (!Array.isArray(value.providers)) throw new Error("Hermes returned an invalid model catalog response");
   const providers = value.providers.map(item => {
-    const row = typeof item === "object" && item !== null ? item as Record<string, unknown> : {};
-    const models = Array.isArray(row.models) ? row.models.filter((x): x is string => typeof x === "string") : [];
-    const rawCapabilities = typeof row.capabilities === "object" && row.capabilities !== null ? row.capabilities as Record<string, unknown> : {};
+    if (typeof item !== "object" || item === null || Array.isArray(item)) {
+      throw new Error("Hermes returned an invalid model provider");
+    }
+    const row = item as Record<string, unknown>;
+    if (typeof row.slug !== "string" || typeof row.name !== "string") {
+      throw new Error("Hermes returned a model provider without its required identity");
+    }
+    if (row.models != null && (!Array.isArray(row.models) || row.models.some(model => typeof model !== "string"))) {
+      throw new Error("Hermes returned an invalid model list");
+    }
+    const models = Array.isArray(row.models) ? row.models as string[] : [];
+    if (row.capabilities != null && (typeof row.capabilities !== "object" || Array.isArray(row.capabilities))) {
+      throw new Error("Hermes returned invalid model capabilities");
+    }
+    const rawCapabilities = row.capabilities == null ? {} : row.capabilities as Record<string, unknown>;
     const capabilities = Object.fromEntries(Object.entries(rawCapabilities).map(([name, caps]) => {
-      const cap = typeof caps === "object" && caps !== null ? caps as Record<string, unknown> : {};
+      if (typeof caps !== "object" || caps === null || Array.isArray(caps)) {
+        throw new Error("Hermes returned invalid capabilities for model " + name);
+      }
+      const cap = caps as Record<string, unknown>;
       return [name, {
         fast: typeof cap.fast === "boolean" ? cap.fast : null,
         reasoning: typeof cap.reasoning === "boolean" ? cap.reasoning : null,
@@ -44,9 +59,18 @@ function normalizeModelOptionsResponse(raw: unknown): ModelOptionsResponse {
         model_family: typeof cap.model_family === "string" ? cap.model_family : null
       }];
     }));
-    const usageRow = typeof row.usage === "object" && row.usage !== null ? row.usage as Record<string, unknown> : null;
+    if (row.usage != null && (typeof row.usage !== "object" || Array.isArray(row.usage))) {
+      throw new Error("Hermes returned invalid provider usage");
+    }
+    const usageRow = row.usage == null ? null : row.usage as Record<string, unknown>;
+    if (usageRow?.windows != null && !Array.isArray(usageRow.windows)) {
+      throw new Error("Hermes returned invalid provider usage windows");
+    }
     const windows = Array.isArray(usageRow?.windows) ? usageRow.windows.map(item => {
-      const window = typeof item === "object" && item !== null ? item as Record<string, unknown> : {};
+      if (typeof item !== "object" || item === null || Array.isArray(item)) {
+        throw new Error("Hermes returned an invalid provider usage window");
+      }
+      const window = item as Record<string, unknown>;
       return {
         label: typeof window.label === "string" ? window.label : null,
         used_percent: typeof window.used_percent === "number" ? window.used_percent : null,
@@ -54,7 +78,13 @@ function normalizeModelOptionsResponse(raw: unknown): ModelOptionsResponse {
         scope: typeof window.scope === "string" ? window.scope : null
       };
     }) : null;
-    const limitRow = typeof row.limit === "object" && row.limit !== null ? row.limit as Record<string, unknown> : null;
+    if (row.limit != null && (typeof row.limit !== "object" || Array.isArray(row.limit))) {
+      throw new Error("Hermes returned an invalid provider limit");
+    }
+    const limitRow = row.limit == null ? null : row.limit as Record<string, unknown>;
+    if (limitRow?.models != null && (typeof limitRow.models !== "object" || Array.isArray(limitRow.models))) {
+      throw new Error("Hermes returned an invalid provider model limit map");
+    }
     return {
       slug: String(row.slug ?? ""),
       name: String(row.name ?? row.slug ?? ""),
