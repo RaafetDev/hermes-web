@@ -71,3 +71,29 @@ const URL = /(?:https?|wss?):\/\/[^\s<>"']+/gi;
 const SECRET_ASSIGNMENT = /((?<![\w-])["']?[\w-]{0,128}(?:token|secret|password|passwd|api[_-]?key|authorization|cookie)[\w-]{0,128}["']?\s*[:=]\s*)(?:"[^"]*"?|'[^']*'?|[^\r\n,;}]+)/gi;
 const BEARER = /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi;
 const PROVIDER_KEY = /\b(?:sk-[A-Za-z0-9_-]+|gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+)\b/g;
+export interface ReplyFailureProjectionIdentity {
+  messageId: string | null;
+  failureId: string;
+  completionId: string | null;
+}
+
+/** Mirrors Android's single transient failed-reply identity for the active session lifecycle. */
+export function resolveReplyFailureProjectionIdentity(args: {
+  sessionIdentity: string;
+  completionId?: string | null;
+  candidateFailureId: string;
+  existing?: ReplyFailureProjectionIdentity | null;
+  hasPartial: boolean;
+}): ReplyFailureProjectionIdentity {
+  const eventCompletionId = args.completionId?.trim() || null;
+  const completionId = eventCompletionId ?? args.existing?.completionId ?? null;
+  const failureId = args.existing?.failureId ??
+    (eventCompletionId
+      ? "reply-failure-" + args.sessionIdentity + "-" + eventCompletionId
+      : args.candidateFailureId);
+  const messageId = args.existing?.messageId ??
+    (eventCompletionId
+      ? "reply-failure-message-" + eventCompletionId
+      : args.hasPartial ? "reply-failure-message-" + failureId : null);
+  return { messageId, failureId, completionId };
+}
