@@ -3,6 +3,7 @@ import { ServerEndpoint } from "../network/serverEndpoint";
 import { HermesModelService } from "./modelService";
 import { mobileGatewayMethods } from "../gateway/methods";
 import type { HermesGatewaySocket } from "../gateway/gatewaySocket";
+import type { MoaConfigResponse } from "@hermes-web/shared/types";
 
 const endpoint = ServerEndpoint.parse("https://dashboard.test/proxy/");
 const json = (value: unknown) => new Response(JSON.stringify(value), {
@@ -133,6 +134,51 @@ describe("HermesModelService", () => {
     await expect(second.getModelOptions()).resolves.toMatchObject({ providers: [{ slug: "profile-b" }] });
     expect(firstRpc).toHaveBeenCalledTimes(1);
     expect(secondRpc).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves MOA presets through the exact upstream PUT route and full config body", async () => {
+    const config: MoaConfigResponse = {
+      default_preset: "balanced",
+      active_preset: "balanced",
+      presets: {
+        balanced: {
+          reference_models: [
+            { provider: "openai", model: "gpt-x", reasoning_effort: null, enabled: true }
+          ],
+          aggregator: { provider: "anthropic", model: "claude-sonnet", reasoning_effort: "high", enabled: true },
+          reference_temperature: 0.2,
+          aggregator_temperature: 0.1,
+          reference_timeout: 60,
+          degraded_reference_policy: "loud",
+          fanout: "parallel",
+          max_tokens: 4096,
+          enabled: true
+        }
+      },
+      reference_models: [],
+      aggregator: { provider: "", model: "", reasoning_effort: null, enabled: true },
+      reference_temperature: null,
+      aggregator_temperature: null,
+      reference_timeout: null,
+      degraded_reference_policy: "loud",
+      fanout: null,
+      max_tokens: 4096,
+      enabled: true
+    };
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(json(config));
+    const service = new HermesModelService({
+      endpoint, authentication: { mode: "cookie" }, profile: "work", fetcher
+    });
+    await expect(service.saveMoaConfig(config)).resolves.toMatchObject({
+      default_preset: "balanced",
+      presets: { balanced: { aggregator: { provider: "anthropic", model: "claude-sonnet" } } }
+    });
+    const [url, init] = fetcher.mock.calls[0] ?? [];
+    expect(new URL(String(url)).pathname).toBe("/proxy/api/model/moa");
+    expect(new URL(String(url)).searchParams.get("profile")).toBe("work");
+    expect(init?.method).toBe("PUT");
+    expect(new Headers(init?.headers).get("content-type")).toBe("application/json");
+    expect(JSON.parse(String(init?.body))).toEqual(config);
   });
 
   it("submits exact main, auxiliary, reset and expensive-confirm assignment bodies", async () => {
