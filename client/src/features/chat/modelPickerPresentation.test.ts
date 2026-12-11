@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ModelProvider } from "@hermes-web/shared/types";
 import {
+  filterModelProviders,
   formatProviderUsageStatus,
   modelCapabilityLabels,
   providerUsageStatus
@@ -33,6 +34,22 @@ describe("model picker presentation", () => {
 
   it("prefers supports_reasoning over the legacy reasoning alias", () => {
     expect(modelCapabilityLabels({ reasoning: true, supports_reasoning: false })).toEqual(["no reasoning"]);
+  });
+
+  it("filters provider groups by model or provider name while retaining all models for a provider match", () => {
+    const providers = [
+      provider({ slug: "openai", name: "OpenAI", models: ["gpt-a", "gpt-b"] }),
+      provider({ slug: "anthropic", name: "Anthropic", models: ["claude-a", "claude-b"] })
+    ];
+    expect(filterModelProviders(providers, "claude")).toEqual([
+      { provider: providers[1], models: ["claude-a", "claude-b"] }
+    ]);
+    expect(filterModelProviders(providers, "openai")).toEqual([
+      { provider: providers[0], models: ["gpt-a", "gpt-b"] }
+    ]);
+    expect(filterModelProviders(providers, "gpt-a")).toEqual([
+      { provider: providers[0], models: ["gpt-a"] }
+    ]);
   });
 
   it("marks active provider-wide cooldowns as limited", () => {
