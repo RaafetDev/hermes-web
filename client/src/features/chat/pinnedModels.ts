@@ -1,3 +1,5 @@
+export const PINNED_MODELS_STORAGE_KEY = "hermes-web:pinned-models:v1";
+
 export interface PinnedModel {
   providerSlug: string;
   modelName: string;
