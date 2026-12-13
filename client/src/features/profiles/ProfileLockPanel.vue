@@ -11,7 +11,7 @@ import {
   profileLockPolicyState
 } from "../../services/profiles/profileLockRuntime";
 
-const props = defineProps<{ activeProfile: string }>();
+const props = defineProps<{ activeProfile: string; serverUrl: string }>();
 const pin = ref("");
 const confirmation = ref("");
 const busy = ref(false);
@@ -32,7 +32,7 @@ async function enableLock(): Promise<void> {
   busy.value = true;
   try {
     const next = await createProfileLockPolicy(
-      { connectionProfileId: null, profileName: props.activeProfile },
+      { connectionProfileId: null, connectionEndpoint: props.serverUrl, profileName: props.activeProfile },
       pin.value
     );
     if (!commitProfileLockPolicy(next)) {
