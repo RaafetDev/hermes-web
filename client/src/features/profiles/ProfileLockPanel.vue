@@ -18,7 +18,6 @@ const busy = ref(false);
 const message = ref("");
 const policy = computed(() => profileLockPolicyState.value);
 const unreadable = computed(() => policy.value.enabled && !policy.value.target);
-const coolingDown = computed(() => policy.value.lockoutUntilMs > Date.now());
 
 async function enableLock(): Promise<void> {
   message.value = "";
