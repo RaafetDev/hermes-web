@@ -43,6 +43,16 @@ function isBase64OfLength(value: unknown, expectedLength: number): value is stri
   }
 }
 
+function isSafeConnectionEndpoint(value: unknown): value is string {
+  if (typeof value !== "string" || value.trim().length === 0) return false;
+  try {
+    const url = new URL(value);
+    return (url.protocol === "http:" || url.protocol === "https:") && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
 function decodePolicy(raw: string): ProfileLockPolicy | null {
   let value: unknown;
   try {
@@ -68,6 +78,7 @@ function decodePolicy(raw: string): ProfileLockPolicy | null {
     typeof value.target.profileName !== "string" ||
     value.target.profileName.trim().length === 0 ||
     !(value.target.connectionProfileId === null || typeof value.target.connectionProfileId === "string") ||
+    (value.target.connectionEndpoint !== undefined && !isSafeConnectionEndpoint(value.target.connectionEndpoint)) ||
     !isBase64OfLength(value.pinHash, 32) ||
     !isBase64OfLength(value.pinSalt, 16)) return null;
 
@@ -75,6 +86,7 @@ function decodePolicy(raw: string): ProfileLockPolicy | null {
     enabled: true,
     target: {
       connectionProfileId: value.target.connectionProfileId as string | null,
+      ...(typeof value.target.connectionEndpoint === "string" ? { connectionEndpoint: value.target.connectionEndpoint } : {}),
       profileName: value.target.profileName
     },
     pinHash: value.pinHash,
