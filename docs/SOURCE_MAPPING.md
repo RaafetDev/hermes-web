@@ -427,3 +427,10 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 |---|---|---|
 | `ChatApprovalsDelegate.kt`, `SandboxApprovalCard.kt`, `ApprovalKind.kt` | `ChatView.vue` | Inline command/folder/site approval cards; backend-provided once/session/always/deny choices; permanent allow requires a second confirmation; sandbox deny may include a reason; duplicate prompts are suppressed |
 | `Approvals.kt`, `EventParser.kt`, `WsMethods.kt` | `eventParser.ts`, `gateway/methods.ts`, `ChatView.vue` | Validates sandbox path/host before display; sends `approval.received` acknowledgement for legacy requests; replays `approval.pending` after session resume and after legacy response; sends `approval.respond` with session, choice, all=false and request ID, or a same-ID JSON-RPC result when supplied |
+
+
+## Profile lock persistence
+
+| Web target | Android source | Ported behavior | Verification |
+|---|---|---|---|
+| `client/src/services/profiles/profileLockStore.ts` | `ProfileLockStore.kt` | Device-local policy storage; malformed or unavailable storage fails closed; writes are read back before success; failed writes attempt to restore the prior record. This is a local UI restriction, not server authorization. | `profileLockStore.test.ts` covers reload recovery, corrupt records, unavailable storage, failed writes, unlock-write failure and read-back mismatch. End-user integration remains pending. |
