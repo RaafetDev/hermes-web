@@ -30,21 +30,18 @@ It ports the source policy constants and pure decision rules:
 
 The implementation uses browser Web Crypto and does not store a plaintext PIN.
 
-## Important scope and security boundary
+## Current integration and remaining scope
 
-**This is not yet an end-user feature and must not be described as an active lock.**
+The browser app now exposes a setup/unlock panel on Overview, restores the saved policy at module initialization, returns to the locked profile before opening the Gateway, blocks protected navigation and profile switching, applies the source slash-command allowlist, and rejects global `config.set` at the Gateway transport boundary. Session-scoped config writes remain permitted. The default connection target is used because this web client does not yet expose Android's local connection-profile selector.
 
-The current increment contains policy and cryptographic primitives only. It does not yet provide:
+Remaining work before this feature can be called verified:
 
-- A Profile Lock setup/unlock UI.
-- App-start initialization and locked-state restoration.
-- Navigation stack enforcement.
-- Connection/profile re-homing to the lock target.
-- Enforcement at every profile switch, global config mutation and slash-command execution point.
-- Full DataScope fencing for in-flight operations.
-- Browser security review and end-to-end verification.
+- Fence every in-flight profile-scoped request and mutation with a DataScope/generation boundary.
+- Add browser-level E2E tests for reload restoration, route restrictions, unlock/cooldown UI and profile re-homing.
+- Verify lock behavior against a live Hermes Gateway and the pinned Android test cases.
+- Review browser threat model and storage recovery behavior.
 
-The Android source explicitly defines this as a device-local restriction, **not server authorization**. The web port must preserve that warning. Agent tools and server-side access require independent authorization controls.
+The Android source explicitly defines this as a device-local restriction, **not server authorization**. Browser localStorage is readable by same-origin JavaScript, so this feature cannot protect against same-origin script compromise. Agent tools and server-side access require independent authorization controls.
 
 ## Persistence increment completed
 
@@ -59,13 +56,11 @@ The isolated browser adapter is now in `client/src/services/profiles/profileLock
 
 This adapter uses browser localStorage, which is readable by same-origin JavaScript. It is a device-local deterrent, not a secure vault or server-side authorization boundary. A same-origin script compromise can bypass it; agent tools and server-side access need independent authorization controls.
 
-## Integration requirements
-
-After persistence is verified, integrate enforcement in the application shell and mutation boundaries. UI hiding alone is insufficient. At minimum, cover profile switching, connection switching, global `config.set`, protected navigation, and slash-command dispatch, while preserving the Android-allowed screens and commands.
-
 ## Verification status
 
 - Source behavior inspected at the pinned baseline.
-- Pure policy and PIN primitives added with unit tests.
-- Browser storage, UI, app enforcement and live Hermes integration: pending.
-- No feature-level `IMPLEMENTED`, `TESTED` or `VERIFIED` claim is made by this record.
+- Policy/PIN primitives and persistent store have unit tests.
+- Setup/unlock UI, app-shell navigation guard, profile-switch guard, slash-command guard and Gateway-level global config guard are implemented.
+- Gateway tests cover the global-versus-session config distinction.
+- Full DataScope fencing, browser E2E coverage and live Hermes verification remain pending.
+- Do not mark this feature `VERIFIED` until those remaining checks pass.
