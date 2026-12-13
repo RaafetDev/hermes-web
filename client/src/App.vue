@@ -88,7 +88,8 @@ const currentThemeLabel = computed(() => themeOptions.find((item) => item.id ===
 const media = window.matchMedia("(prefers-color-scheme: dark)");
 const updateSystemMode = (event: MediaQueryListEvent) => { systemDark.value = event.matches; };
 
-const serverUrl = ref(DEFAULT_BASE_URL);
+const lockedEndpoint = profileLockPolicyState.value.enabled ? profileLockPolicyState.value.target?.connectionEndpoint : null;
+const serverUrl = ref(lockedEndpoint ?? DEFAULT_BASE_URL);
 const outboxScope = ref("");
 const activeProfileId = ref(localStorage.getItem("hermes-active-profile")?.trim() || "default");
 const switchingProfileId = ref<string | null>(null);
@@ -289,7 +290,15 @@ function closeGatewaySocket(): void {
   gatewayStatus.value = "disconnected";
 }
 
-watch(serverUrl, () => {
+watch(serverUrl, (nextEndpoint, previousEndpoint) => {
+  if (profileLockPolicyState.value.enabled) {
+    const lockedEndpoint = profileLockPolicyState.value.target?.connectionEndpoint ?? DEFAULT_BASE_URL;
+    if (nextEndpoint !== lockedEndpoint) {
+      serverUrl.value = previousEndpoint;
+      authError.value = "Changing the dashboard connection is disabled while the profile lock is active.";
+      return;
+    }
+  }
   stopGatewayReconnect();
   closeGatewaySocket();
   authInfo.value = null;
@@ -808,7 +817,7 @@ onUnmounted(() => {
           <p class="muted">Authenticate with a dashboard to load session history.</p>
         </section>
         <template v-else>
-        <ProfileLockPanel v-if="authState === \"authenticated\" || profileLockPolicyState.enabled" :active-profile="activeProfileId" />
+        <ProfileLockPanel v-if="authState === \"authenticated\" || profileLockPolicyState.enabled" :active-profile="activeProfileId" :server-url="serverUrl" />
         <section class="page-intro">
           <h1>Hermes Mobile, on the web.</h1>
           <div class="muted">A source-faithful web port. Features are enabled only after their real dashboard and gateway contracts are implemented.</div>
