@@ -59,9 +59,13 @@ const props = defineProps<{
   systemService?: HermesSystemService;
   audioService?: HermesAudioService;
   sharedDraft?: string | null;
+  startNewChat?: boolean;
 }>();
 
-const emit = defineEmits<{ (event: "shared-draft-consumed"): void }>();
+const emit = defineEmits<{
+  (event: "shared-draft-consumed"): void;
+  (event: "new-chat-shortcut-consumed"): void;
+}>();
 
 const DESKTOP_SESSION_SOURCE = "desktop";
 const sessions = ref<SessionInfo[]>([]);
@@ -1177,12 +1181,24 @@ async function createNewSession(): Promise<void> {
       ...sessions.value.filter((session) => session.id !== storedId)
     ];
     notice.value = "New session created. Its stored transcript will appear after the first prompt.";
+    emit("new-chat-shortcut-consumed");
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : "Could not create a new session.";
   } finally {
     resuming.value = false;
   }
 }
+
+const startNewChatRequested = ref(false);
+watch([() => props.startNewChat, () => props.gateway.status], ([requested, status]) => {
+  if (!requested) {
+    startNewChatRequested.value = false;
+    return;
+  }
+  if (status !== "ready" || startNewChatRequested.value) return;
+  startNewChatRequested.value = true;
+  void createNewSession();
+});
 
 async function resumeSession(): Promise<void> {
   const requestGeneration = ++resumeRequestGeneration;
