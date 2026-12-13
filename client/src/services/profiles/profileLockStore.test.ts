@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   EMPTY_PROFILE_LOCK_POLICY,
   createProfileLockPolicy,
+  verifyProfileLockPin,
   type ProfileLockPolicy
 } from "./profileLockPolicy";
 import {
@@ -64,6 +65,21 @@ describe("profile lock persistent store", () => {
     expect(reloaded.enabled).toBe(true);
     expect(reloaded.target).toEqual(target);
     expect(reloaded.pinHash).toBe(policy.pinHash);
+  });
+
+  it("persists failed attempts and cooldown across reloads", async () => {
+    const storage = new MemoryStorage();
+    const policy = await createProfileLockPolicy(target, "2468");
+    let currentPolicy: ProfileLockPolicy = policy;
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const result = await verifyProfileLockPin(currentPolicy, "0000", 10_000);
+      currentPolicy = result.nextPolicy;
+    }
+    expect(currentPolicy.lockoutUntilMs).toBe(40_000);
+    expect(saveProfileLockPolicy(currentPolicy, storage)).toBe(true);
+    const restored = loadProfileLockPolicy(storage);
+    const correctDuringCooldown = await verifyProfileLockPin(restored, "2468", 11_000);
+    expect(correctDuringCooldown.result).toEqual({ kind: "cooling-down", retryAtMs: 40_000 });
   });
 
   it("fails closed for malformed JSON and malformed enabled records", () => {
