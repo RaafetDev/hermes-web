@@ -90,7 +90,7 @@ export function allowsProfileLockConnection(
   target: ProfileLockTarget | null,
   nextConnectionProfileId: string | null
 ): boolean {
-  const normalized = nextConnectionProfileId?.trim() || null;
+  const normalized = nextConnectionProfileId && nextConnectionProfileId.trim().length > 0 ? nextConnectionProfileId : null;
   return !locked || (target !== null && target.connectionProfileId === normalized);
 }
 
@@ -164,7 +164,7 @@ export async function createProfileLockPolicy(
   const hash = await derivePinHash(pin, salt);
   return {
     enabled: true,
-    target: { connectionProfileId: target.connectionProfileId?.trim() || null, profileName: target.profileName },
+    target: { connectionProfileId: target.connectionProfileId && target.connectionProfileId.trim().length > 0 ? target.connectionProfileId : null, profileName: target.profileName },
     pinHash: bytesToBase64(hash),
     pinSalt: bytesToBase64(salt),
     failedAttempts: 0,
