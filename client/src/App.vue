@@ -808,7 +808,7 @@ onUnmounted(() => {
           <p class="muted">Authenticate with a dashboard to load session history.</p>
         </section>
         <template v-else>
-        <ProfileLockPanel :active-profile="activeProfileId" />
+        <ProfileLockPanel v-if="authState === \"authenticated\" || profileLockPolicyState.enabled" :active-profile="activeProfileId" />
         <section class="page-intro">
           <h1>Hermes Mobile, on the web.</h1>
           <div class="muted">A source-faithful web port. Features are enabled only after their real dashboard and gateway contracts are implemented.</div>
