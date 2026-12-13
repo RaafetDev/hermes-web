@@ -105,7 +105,7 @@ export function allowsProfileLockRpc(
 
 export function allowsProfileLockSlashCommand(locked: boolean, command: string): boolean {
   if (!locked) return true;
-  const tokens = command.trim().split(/\\s+/);
+  const tokens = command.trim().split(/\s+/);
   const name = (tokens[0] ?? "").toLowerCase();
   if (!SLASH_ALLOWED_WHILE_LOCKED.has(name)) return false;
   return tokens.slice(1).every(token => !GLOBAL_FLAGS.has(token.toLowerCase()));
