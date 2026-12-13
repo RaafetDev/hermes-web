@@ -73,6 +73,7 @@ import { HermesVaultService } from "./services/vault/vaultService";
 import { HermesAudioService } from "./services/audio/audioService";
 import HostedRoomsView from "./features/hostedRooms/HostedRoomsView.vue";
 import { HermesHostedRoomsService } from "./services/hostedRooms/hostedRoomsService";
+import { parseWebLaunchIntent } from "./features/share/sharePayload";
 
 const storedTheme = localStorage.getItem("hermes-theme");
 const storedMode = localStorage.getItem("hermes-mode");
@@ -130,6 +131,12 @@ const audioService = shallowRef<HermesAudioService | null>(null);
 const hostedRoomsService = shallowRef<HermesHostedRoomsService | null>(null);
 const pairingRefreshKey = ref(0);
 const activeView = ref<"overview" | "sessions" | "chat" | "localModels" | "memory" | "skills" | "models" | "cron" | "webhooks" | "profiles" | "bots" | "analytics" | "achievements" | "logs" | "pairing" | "keys" | "billing" | "providers" | "system" | "mcp" | "toolsets" | "plugins" | "files" | "kanban" | "messaging" | "accountConnectors" | "vault" | "projects" | "hostedRooms">("overview");
+const launchIntent = parseWebLaunchIntent(new URL(window.location.href));
+const sharedDraft = ref<string | null>(launchIntent.sharedDraft);
+const launchShortcut = ref(launchIntent.shortcut);
+if (launchIntent.cleanUrl !== window.location.href) {
+  window.history.replaceState(window.history.state, "", launchIntent.cleanUrl);
+}
 const gatewayStatus = ref<GatewayConnectionStatus>("disconnected");
 const gatewayEventCount = ref(0);
 const serverRequestCount = ref(0);
@@ -145,6 +152,22 @@ let reconnectGeneration = 0;
 let gatewayAttachGeneration = 0;
 
 const authMode = computed(() => authInfo.value ? deriveAuthMode(authInfo.value, selectedProvider.value) : null);
+
+watch([gatewayStatus, authState], ([status, auth]) => {
+  if (auth !== "authenticated") return;
+  if (launchShortcut.value === "history") {
+    activeView.value = "sessions";
+    launchShortcut.value = null;
+    return;
+  }
+  if (status === "ready" && (sharedDraft.value !== null || launchShortcut.value === "new-chat")) {
+    activeView.value = "chat";
+    launchShortcut.value = null;
+  }
+});
+function clearSharedDraft(): void {
+  sharedDraft.value = null;
+}
 const canValidateCredentials = computed(() => {
   if (authState.value !== "ready") return false;
   if (authMode.value === "token") return token.value.trim().length > 0;
@@ -737,7 +760,7 @@ onUnmounted(() => {
         <section v-else-if="activeView === 'mcp' && !mcpService" class="panel"><h2>Connect to Hermes first</h2><p class="muted">Authenticate with a dashboard to manage MCP servers.</p></section>
         <SystemView v-else-if="activeView === 'system' && systemService" :service="systemService" />
         <section v-else-if="activeView === 'system' && !systemService" class="panel"><h2>Connect to Hermes first</h2><p class="muted">Authenticate with a dashboard to inspect host and gateway operations.</p></section>
-        <ChatView v-else-if="activeView === 'chat' && sessionService && gatewaySocket" :service="sessionService" :gateway="gatewaySocket" :scope="outboxScope" :model-service="modelService ?? undefined" :system-service="systemService ?? undefined" :audio-service="audioService ?? undefined" />
+        <ChatView v-else-if="activeView === 'chat' && sessionService && gatewaySocket" :service="sessionService" :gateway="gatewaySocket" :scope="outboxScope" :model-service="modelService ?? undefined" :system-service="systemService ?? undefined" :audio-service="audioService ?? undefined" :shared-draft="sharedDraft" @shared-draft-consumed="clearSharedDraft" />
         <LocalModelsView v-else-if="activeView === 'localModels' && localModelsService" :service="localModelsService" />
         <MemoryView v-else-if="activeView === 'memory' && memoryService" :service="memoryService" />
         <SkillsView v-else-if="activeView === 'skills' && skillsService" :service="skillsService" />
@@ -791,6 +814,12 @@ onUnmounted(() => {
           <p class="muted">Authenticate with a dashboard to load session history.</p>
         </section>
         <template v-else>
+        <section v-if="sharedDraft" class="panel">
+          <h2>Shared content ready</h2>
+          <p class="muted">The shared content is staged as a chat draft. Hermes will not send it until you review and submit it.</p>
+          <p>{{ sharedDraft }}</p>
+          <button class="primary-button" type="button" :disabled="!sessionService || gatewayStatus !== 'ready'" @click="activeView = 'chat'">Open in chat</button>
+        </section>
         <section class="page-intro">
           <h1>Hermes Mobile, on the web.</h1>
           <div class="muted">A source-faithful web port. Features are enabled only after their real dashboard and gateway contracts are implemented.</div>
