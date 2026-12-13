@@ -128,7 +128,7 @@ const sharedDraftStorage = (() => {
   }
 })();
 const restoredSharedDraft = ref(readSharedComposerDraft(sharedDraftStorage));
-draft = ref(restoredSharedDraft.value ?? "");
+const draft = ref(restoredSharedDraft.value ?? "");
 watch(draft, value => {
   const pendingShare = restoredSharedDraft.value;
   if (!pendingShare) return;
