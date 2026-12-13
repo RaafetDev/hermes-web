@@ -84,7 +84,7 @@ describe("profile lock policy primitives", () => {
     const attempt = await verifyProfileLockPin(almostLocked, "0000", 5000);
     expect(attempt.result).toEqual({ kind: "cooling-down", retryAtMs: 5000 + PROFILE_LOCKOUT_MS });
     expect(attempt.nextPolicy.failedAttempts).toBe(0);
-    const duringCooldown = await verifyProfileLockPin(policy, "2468", 5000 + 1000);
+    const duringCooldown = await verifyProfileLockPin(attempt.nextPolicy, "2468", 5000 + 1000);
     expect(duringCooldown.result).toEqual({ kind: "cooling-down", retryAtMs: 5000 + PROFILE_LOCKOUT_MS });
   });
 
