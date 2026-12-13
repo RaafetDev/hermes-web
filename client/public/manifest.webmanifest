@@ -1,0 +1,42 @@
+{
+  "id": "/",
+  "name": "Hermes Web",
+  "short_name": "Hermes",
+  "description": "Hermes Agent web companion",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#0f1416",
+  "theme_color": "#0f1416",
+  "icons": [
+    { "src": "/hermes-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ],
+  "shortcuts": [
+    {
+      "name": "New chat",
+      "short_name": "New chat",
+      "description": "Open Hermes chat",
+      "url": "/?shortcut=new-chat",
+      "icons": [{ "src": "/hermes-icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+    },
+    {
+      "name": "History",
+      "short_name": "History",
+      "description": "Open session history",
+      "url": "/?shortcut=history",
+      "icons": [{ "src": "/hermes-icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+    }
+  ],
+  "share_target": {
+    "action": "/share-target",
+    "method": "GET",
+    "enctype": "application/x-www-form-urlencoded",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  }
+}
