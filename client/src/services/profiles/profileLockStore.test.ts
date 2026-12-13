@@ -42,7 +42,7 @@ class MemoryStorage implements ProfileLockStorage {
   }
 }
 
-const target = { connectionProfileId: "connection-a", profileName: "work" };
+const target = { connectionProfileId: "connection-a", connectionEndpoint: "https://dashboard.test/hermes", profileName: "work" };
 
 describe("profile lock persistent store", () => {
   it("starts unlocked only when no record exists", () => {
@@ -87,6 +87,8 @@ describe("profile lock persistent store", () => {
     storage.values.set(PROFILE_LOCK_STORAGE_KEY, "{");
     expect(loadProfileLockPolicy(storage)).toEqual(UNREADABLE_PROFILE_LOCK_POLICY);
     storage.values.set(PROFILE_LOCK_STORAGE_KEY, JSON.stringify({ enabled: true, target: null }));
+    expect(loadProfileLockPolicy(storage)).toEqual(UNREADABLE_PROFILE_LOCK_POLICY);
+    storage.values.set(PROFILE_LOCK_STORAGE_KEY, JSON.stringify({ enabled: true, target: { profileName: "work", connectionProfileId: null, connectionEndpoint: "javascript:alert(1)" }, pinHash: "x", pinSalt: "y", failedAttempts: 0, lockoutUntilMs: 0 }));
     expect(loadProfileLockPolicy(storage)).toEqual(UNREADABLE_PROFILE_LOCK_POLICY);
   });
 
