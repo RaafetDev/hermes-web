@@ -91,7 +91,7 @@ async function disableLock(): Promise<void> {
       <p class="muted">This browser is locked to profile <strong>{{ policy.target?.profileName }}</strong>.</p>
       <label for="profile-lock-unlock-pin">PIN</label>
       <input id="profile-lock-unlock-pin" v-model="pin" class="control" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8" :disabled="busy" />
-      <button class="button" type="button" :disabled="busy || !pin" @click="disableLock">Unlock profile</button>
+      <button class="primary-button" type="button" :disabled="busy || !pin" @click="disableLock">Unlock profile</button>
     </template>
     <template v-else>
       <p class="muted">Restrict this browser to the currently active Hermes profile.</p>
