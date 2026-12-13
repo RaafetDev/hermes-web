@@ -616,6 +616,11 @@ async function validateCredentials(): Promise<void> {
     }
 
     gatewayCredential.value = credential;
+    const lockTarget = profileLockPolicyState.value.enabled ? profileLockPolicyState.value.target : null;
+    if (lockTarget && activeProfileId.value !== lockTarget.profileName) {
+      activeProfileId.value = lockTarget.profileName;
+      localStorage.setItem("hermes-active-profile", lockTarget.profileName);
+    }
     reconnectRequested = true;
     reconnectPolicy.reset();
     const outboxIdentity = credential.mode === "token"
