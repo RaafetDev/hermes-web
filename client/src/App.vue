@@ -73,6 +73,8 @@ import { HermesVaultService } from "./services/vault/vaultService";
 import { HermesAudioService } from "./services/audio/audioService";
 import HostedRoomsView from "./features/hostedRooms/HostedRoomsView.vue";
 import { HermesHostedRoomsService } from "./services/hostedRooms/hostedRoomsService";
+import ProfileLockPanel from "./features/profiles/ProfileLockPanel.vue";
+import { isProfileLockDestinationAllowed, isProfileLockProfileAllowed, profileLockPolicyState } from "./services/profiles/profileLockRuntime";
 
 const storedTheme = localStorage.getItem("hermes-theme");
 const storedMode = localStorage.getItem("hermes-mode");
@@ -145,6 +147,12 @@ let reconnectGeneration = 0;
 let gatewayAttachGeneration = 0;
 
 const authMode = computed(() => authInfo.value ? deriveAuthMode(authInfo.value, selectedProvider.value) : null);
+
+watch([activeView, profileLockPolicyState], ([destination, policy]) => {
+  if (policy.enabled && !isProfileLockDestinationAllowed(destination)) {
+    activeView.value = "overview";
+  }
+}, { flush: "sync" });
 const canValidateCredentials = computed(() => {
   if (authState.value !== "ready") return false;
   if (authMode.value === "token") return token.value.trim().length > 0;
@@ -523,6 +531,10 @@ async function switchActiveProfile(name: string): Promise<void> {
   const nextProfile = name.trim() || "default";
   const credential = gatewayCredential.value;
   if (!credential || nextProfile === activeProfileId.value || switchingProfileId.value) return;
+  if (!isProfileLockProfileAllowed(nextProfile)) {
+    authError.value = "Profile switching is disabled while this browser is locked to another profile.";
+    return;
+  }
   const previousProfile = activeProfileId.value;
   reconnectRequested = true;
   reconnectGeneration += 1;
@@ -791,6 +803,7 @@ onUnmounted(() => {
           <p class="muted">Authenticate with a dashboard to load session history.</p>
         </section>
         <template v-else>
+        <ProfileLockPanel :active-profile="activeProfileId" />
         <section class="page-intro">
           <h1>Hermes Mobile, on the web.</h1>
           <div class="muted">A source-faithful web port. Features are enabled only after their real dashboard and gateway contracts are implemented.</div>
