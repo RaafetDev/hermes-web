@@ -3,7 +3,7 @@ import { GatewayRpcError, HermesGatewaySocket } from "./gatewaySocket";
 import { ServerEndpoint } from "../network/serverEndpoint";
 import { mobileGatewayMethods } from "./methods";
 import { createProfileLockPolicy, EMPTY_PROFILE_LOCK_POLICY } from "../profiles/profileLockPolicy";
-import { commitProfileLockPolicy } from "../profiles/profileLockRuntime";
+import { commitProfileLockPolicy, refreshProfileLockPolicy } from "../profiles/profileLockRuntime";
 
 class FakeWebSocket {
   static readonly CONNECTING = 0;
@@ -58,6 +58,13 @@ describe("HermesGatewaySocket", () => {
   });
 
   it("blocks global config writes while allowing session-scoped config writes under profile lock", async () => {
+    const values = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => { values.set(key, value); },
+      removeItem: (key: string) => { values.delete(key); }
+    });
+    refreshProfileLockPolicy();
     let fake!: FakeWebSocket;
     const client = new HermesGatewaySocket((url) => { fake = new FakeWebSocket(url); return fake as unknown as WebSocket; });
     const opening = client.connect(ServerEndpoint.parse("https://dashboard.test/"), "token", "token-value");
@@ -76,6 +83,7 @@ describe("HermesGatewaySocket", () => {
       await expect(sessionWrite).resolves.toEqual({ key: "reasoning", value: "high" });
     } finally {
       expect(commitProfileLockPolicy({ ...EMPTY_PROFILE_LOCK_POLICY })).toBe(true);
+      vi.unstubAllGlobals();
     }
   });
 
