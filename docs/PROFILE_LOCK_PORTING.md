@@ -36,7 +36,6 @@ The implementation uses browser Web Crypto and does not store a plaintext PIN.
 
 The current increment contains policy and cryptographic primitives only. It does not yet provide:
 
-- A durable browser policy store with checked writes and fail-closed recovery.
 - A Profile Lock setup/unlock UI.
 - App-start initialization and locked-state restoration.
 - Navigation stack enforcement.
@@ -47,17 +46,18 @@ The current increment contains policy and cryptographic primitives only. It does
 
 The Android source explicitly defines this as a device-local restriction, **not server authorization**. The web port must preserve that warning. Agent tools and server-side access require independent authorization controls.
 
-## Persistence requirements for the next increment
+## Persistence increment completed
 
-Before exposing setup/unlock controls:
+The isolated browser adapter is now in `client/src/services/profiles/profileLockStore.ts`:
 
-1. Implement an isolated persistent policy store.
-2. Treat storage read errors and malformed enabled policies as locked/unreadable.
-3. Require a successful durable write before showing lock-enabled or unlocked success.
-4. Never persist the PIN itself.
-5. Preserve failed-attempt and cooldown state across reloads.
-6. Ensure a failed disable write cannot publish an unlocked state.
-7. Add tests for corrupt records, unavailable storage, failed commits and reload recovery.
+- No record means the lock is disabled; malformed records and storage read failures fail closed.
+- Enabled records require a valid target, 32-byte hash, 16-byte salt and bounded attempt state.
+- Writes are read back and validated before success is returned.
+- Failed writes attempt to restore the previous record; callers must keep the previous in-memory lock state unless save returns true.
+- PINs are never stored; failed-attempt and cooldown fields are persisted with the policy.
+- Tests cover reload recovery, corrupt data, unavailable storage, failed writes and read-back mismatch.
+
+This adapter uses browser localStorage, which is readable by same-origin JavaScript. It is a device-local deterrent, not a secure vault or server-side authorization boundary. A same-origin script compromise can bypass it; agent tools and server-side access need independent authorization controls.
 
 ## Integration requirements
 
