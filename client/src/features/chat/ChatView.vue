@@ -39,6 +39,7 @@ import { classifySlashCommand, parseReasoningSlashArgs } from "./slashCommands";
 import { normalizeModelSwitchResponseValue } from "./modelSwitchState";
 import { isModelPinned, loadPinnedModels, PINNED_MODELS_STORAGE_KEY, savePinnedModels, togglePinnedModel, type PinnedModel } from "./pinnedModels";
 import { filterModelProviders, formatProviderUsageStatus, modelCapabilityLabels, providerUsageStatus } from "./modelPickerPresentation";
+import { clearSharedComposerDraft, readSharedComposerDraft, writeSharedComposerDraft } from "./sharedDraftStore";
 import { DaybreakPreferenceController, isDaybreakListed } from "./daybreakPreference";
 import {
   ChatSendStore,
@@ -119,10 +120,36 @@ watch(busySendMode, mode => {
 });
 const outboxReady = ref(false);
 const pendingSends = ref<PendingSend[]>([]);
-const draft = ref("");
+const sharedDraftStorage = (() => {
+  try {
+    return typeof sessionStorage === "undefined" ? null : sessionStorage;
+  } catch {
+    return null;
+  }
+})();
+const restoredSharedDraft = ref(readSharedComposerDraft(sharedDraftStorage));
+draft = ref(restoredSharedDraft.value ?? "");
+watch(draft, value => {
+  const pendingShare = restoredSharedDraft.value;
+  if (!pendingShare) return;
+  if (!value.includes(pendingShare)) {
+    clearSharedComposerDraft(sharedDraftStorage);
+    restoredSharedDraft.value = null;
+  }
+});
 watch(() => props.sharedDraft, value => {
   if (!value) return;
-  draft.value = draft.value.trim() ? `${draft.value}\n\n${value}` : value;
+  const pendingShare = restoredSharedDraft.value;
+  if (pendingShare === value) {
+    emit("shared-draft-consumed");
+    return;
+  }
+  const nextDraft = draft.value.trim() ? `${draft.value}\n\n${value}` : value;
+  draft.value = nextDraft;
+  const nextPendingShare = pendingShare ? `${pendingShare}\n\n${value}` : value;
+  if (writeSharedComposerDraft(sharedDraftStorage, nextPendingShare)) {
+    restoredSharedDraft.value = nextPendingShare;
+  }
   emit("shared-draft-consumed");
 }, { immediate: true });
 const pendingAttachments = ref<File[]>([]);
