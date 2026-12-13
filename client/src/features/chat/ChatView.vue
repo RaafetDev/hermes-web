@@ -1198,7 +1198,7 @@ watch([() => props.startNewChat, () => props.gateway.status], ([requested, statu
   if (status !== "ready" || startNewChatRequested.value) return;
   startNewChatRequested.value = true;
   void createNewSession();
-});
+}, { immediate: true });
 
 async function resumeSession(): Promise<void> {
   const requestGeneration = ++resumeRequestGeneration;
