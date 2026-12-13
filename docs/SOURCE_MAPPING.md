@@ -14,8 +14,9 @@
 | `theme/**` | Theme tokens and presets | `client/src/themes/**` | Exact values extracted from source |
 | `notification/**` | Background lifecycle and alerts | Web Push/service worker/server | Browser lifecycle is not Android foreground service |
 | `assistant/**` | Voice assistant integration | Browser speech APIs where available | No parity claim without browser test |
-| `share/**` | Android share intents | Web Share API and upload UI | Feature detection required |
-| `shortcuts/**`, `tile/**` | Launcher shortcuts and Quick Settings | PWA shortcuts where supported; tile blocked | Android-only behavior must be documented |
+| `app/src/main/java/com/m57/hermescontrol/share/ShareInbox.kt`, `MainActivity.consumeShareIntent` | Android `ACTION_SEND` / `ACTION_SEND_MULTIPLE` text and URI ingestion into the share inbox | `client/src/features/share/sharePayload.ts`, `client/src/App.vue`, `client/src/features/chat/ChatView.vue`, `client/public/manifest.webmanifest` | Text/title/URL GET share is ported as an unsent composer draft. Android URI/file/multi-file inbox persistence and attachment handoff are not ported |
+| `app/src/main/java/com/m57/hermescontrol/shortcuts/LauncherShortcuts.kt`, `SessionShortcutPublisher.kt`, `MainActivity` | Static New chat/History actions plus authenticated, scope-aware dynamic recent-session shortcuts | `client/public/manifest.webmanifest`, `client/src/features/share/sharePayload.ts`, `client/src/App.vue`, `client/src/features/chat/ChatView.vue` | Static shortcuts are ported; dynamic recent-session shortcuts are not available in the current manifest implementation |
+| `tile/**` | Android Quick Settings tile | No direct browser equivalent | BLOCKED |
 
 This is a mapping plan, not proof that any row has been implemented.
 
@@ -426,3 +427,15 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 |---|---|---|
 | `ChatApprovalsDelegate.kt`, `SandboxApprovalCard.kt`, `ApprovalKind.kt` | `ChatView.vue` | Inline command/folder/site approval cards; backend-provided once/session/always/deny choices; permanent allow requires a second confirmation; sandbox deny may include a reason; duplicate prompts are suppressed |
 | `Approvals.kt`, `EventParser.kt`, `WsMethods.kt` | `eventParser.ts`, `gateway/methods.ts`, `ChatView.vue` | Validates sandbox path/host before display; sends `approval.received` acknowledgement for legacy requests; replays `approval.pending` after session resume and after legacy response; sends `approval.respond` with session, choice, all=false and request ID, or a same-ID JSON-RPC result when supplied |
+
+
+## Share target and launcher shortcut implementation
+
+| Pinned Android source (`Hy4ri/hermes-mobile` at `e08fedf5532fecc3ffda0dad072de21c646caefb`) | Web implementation | Status and parity boundary |
+|---|---|---|
+| `app/src/main/java/com/m57/hermescontrol/MainActivity.kt` (`consumeShareIntent`) and `share/ShareInbox.kt` | `client/public/manifest.webmanifest`, `client/src/features/share/sharePayload.ts`, `client/src/App.vue`, `client/src/features/chat/ChatView.vue` | Text/title/URL share launch is parsed, launch parameters are removed from browser history, and the payload is inserted into the chat composer without auto-send. Web implementation currently keeps the draft in the mounted ChatView component; persistence across navigation/reload is not guaranteed. |
+| `app/src/main/java/com/m57/hermescontrol/shortcuts/LauncherShortcuts.kt` | Static PWA shortcuts in `client/public/manifest.webmanifest`; dispatch in `client/src/App.vue` and `ChatView.vue` | New chat invokes the existing server-backed session creation flow; History navigates to session history after authentication. |
+| `app/src/main/java/com/m57/hermescontrol/shortcuts/SessionShortcutPublisher.kt` | No equivalent yet | Android dynamically publishes authenticated, scope-aware recent-session shortcuts. The current PWA manifest only declares static New chat and History shortcuts. |
+| Android share inbox URI/file ingestion (`ShareInbox.kt`) | No equivalent yet | Browser file and multi-file share ingestion, durable inbox storage, and attachment-pipeline handoff remain unimplemented. |
+
+Browser verification still required: HTTPS installation, actual OS share-sheet delivery, browser-specific shortcut display, offline navigation, and confirmation that authenticated API responses are never cached. CI verifies typecheck, production build, Docker image, container smoke test, and unit tests; it does not replace browser/device E2E testing.
