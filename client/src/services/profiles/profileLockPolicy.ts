@@ -17,6 +17,8 @@ const PROFILE_LOCK_HASH_DIGEST = "SHA-256";
 export interface ProfileLockTarget {
   /** Local connection profile id; null represents the default connection. */
   connectionProfileId: string | null;
+  /** Browser port extension: exact dashboard endpoint used as the single local connection target. */
+  connectionEndpoint?: string;
   /** Server-side Hermes profile name. */
   profileName: string;
 }
@@ -164,7 +166,11 @@ export async function createProfileLockPolicy(
   const hash = await derivePinHash(pin, salt);
   return {
     enabled: true,
-    target: { connectionProfileId: target.connectionProfileId && target.connectionProfileId.trim().length > 0 ? target.connectionProfileId : null, profileName: target.profileName },
+    target: {
+      connectionProfileId: target.connectionProfileId && target.connectionProfileId.trim().length > 0 ? target.connectionProfileId : null,
+      ...(target.connectionEndpoint ? { connectionEndpoint: target.connectionEndpoint } : {}),
+      profileName: target.profileName
+    },
     pinHash: bytesToBase64(hash),
     pinSalt: bytesToBase64(salt),
     failedAttempts: 0,
