@@ -17,6 +17,7 @@ class MemoryStorage implements ProfileLockStorage {
   failReads = false;
   failWrites = false;
   corruptNextRead = false;
+  corruptReadAfterWrite = false;
 
   getItem(key: string): string | null {
     if (this.failReads) throw new Error("storage read denied");
@@ -30,6 +31,7 @@ class MemoryStorage implements ProfileLockStorage {
   setItem(key: string, value: string): void {
     if (this.failWrites) throw new Error("storage write denied");
     this.values.set(key, value);
+    if (this.corruptReadAfterWrite) this.corruptNextRead = true;
   }
 
   removeItem(key: string): void {
@@ -102,7 +104,7 @@ describe("profile lock persistent store", () => {
     const policy = await createProfileLockPolicy(target, "2468");
     expect(saveProfileLockPolicy(policy, storage)).toBe(true);
     const previous = storage.values.get(PROFILE_LOCK_STORAGE_KEY);
-    storage.corruptNextRead = true;
+    storage.corruptReadAfterWrite = true;
     expect(saveProfileLockPolicy({ ...EMPTY_PROFILE_LOCK_POLICY }, storage)).toBe(false);
     expect(storage.values.get(PROFILE_LOCK_STORAGE_KEY)).toBe(previous);
   });
