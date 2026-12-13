@@ -4,6 +4,8 @@ import { classifyGatewayFrame, createJsonRpcRequest, type IncomingGatewayFrame, 
 import { ServerEndpoint } from "../network/serverEndpoint";
 import { decorateGatewayProfileParams } from "@hermes-web/shared/gateway/profileScope";
 import { GatewayReplayTracker, type SessionEventsSinceResult } from "./replayTracker";
+import { allowsProfileLockRpc } from "../profiles/profileLockPolicy";
+import { profileLockPolicyState } from "../profiles/profileLockRuntime";
 
 export type GatewayConnectionStatus = "disconnected" | "connecting" | "open" | "ready" | "closed" | "error" | "auth-expired";
 export type WebSocketFactory = (url: string) => WebSocket;
@@ -169,6 +171,9 @@ export class HermesGatewaySocket {
     params: Record<string, unknown> = {},
     timeoutMs = HermesGatewaySocket.REQUEST_TIMEOUT_MS
   ): Promise<T> {
+    if (!allowsProfileLockRpc(profileLockPolicyState.value.enabled, method, params)) {
+      return Promise.reject(new Error("Global configuration changes are disabled while the profile lock is active."));
+    }
     if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
       return Promise.reject(new TypeError("Gateway RPC timeout must be a positive finite number"));
     }
