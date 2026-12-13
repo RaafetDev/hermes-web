@@ -16,7 +16,7 @@ Pinned source: `Hy4ri/hermes-mobile@e08fedf5532fecc3ffda0dad072de21c646caefb`.
 - `client/public/service-worker.js` caches the app shell and static assets only. It never caches `/api/*` responses or authenticated Hermes data.
 - `client/src/features/share/sharePayload.ts` parses shared title, text and URL as plain text, then removes share parameters from the visible URL/history.
 - `App.vue` stages the payload and opens Chat after authentication and Gateway readiness.
-- `ChatView.vue` places the content into the composer as an unsent draft. User review and explicit send are required.
+- `ChatView.vue` places the content into the composer as an unsent draft. A tab-scoped `sessionStorage` entry restores the shared text after chat navigation or reload and is cleared when the shared text is removed from the composer or the composer is cleared after submission. If browser storage is unavailable, the draft remains only in the mounted component. User review and explicit send are always required.
 
 ## Known browser differences
 
@@ -27,4 +27,4 @@ Pinned source: `Hy4ri/hermes-mobile@e08fedf5532fecc3ffda0dad072de21c646caefb`.
 
 ## Verification
 
-Unit tests cover payload composition, empty payloads, safe shortcut allowlisting and URL cleanup. Still required: installation/share-sheet verification on supported Android browsers, end-to-end chat draft review, and file-share parity.
+Unit tests cover payload composition, empty payloads, safe shortcut allowlisting, URL cleanup, and shared-draft storage round-tripping, unavailable storage and cleanup. Still required: installation/share-sheet verification on supported Android browsers, end-to-end chat draft review, and file-share parity.
