@@ -23,6 +23,7 @@ class MemoryStorage implements ProfileLockStorage {
     if (this.failReads) throw new Error("storage read denied");
     if (this.corruptNextRead) {
       this.corruptNextRead = false;
+      this.corruptReadAfterWrite = false;
       return "{corrupt";
     }
     return this.values.get(key) ?? null;
