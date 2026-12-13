@@ -58,7 +58,10 @@ const props = defineProps<{
   modelService?: HermesModelService;
   systemService?: HermesSystemService;
   audioService?: HermesAudioService;
+  sharedDraft?: string | null;
 }>();
+
+const emit = defineEmits<{ (event: "shared-draft-consumed"): void }>();
 
 const DESKTOP_SESSION_SOURCE = "desktop";
 const sessions = ref<SessionInfo[]>([]);
@@ -113,6 +116,11 @@ watch(busySendMode, mode => {
 const outboxReady = ref(false);
 const pendingSends = ref<PendingSend[]>([]);
 const draft = ref("");
+watch(() => props.sharedDraft, value => {
+  if (!value) return;
+  draft.value = draft.value.trim() ? `${draft.value}\n\n${value}` : value;
+  emit("shared-draft-consumed");
+}, { immediate: true });
 const pendingAttachments = ref<File[]>([]);
 const pendingAttachmentSendOriginal = ref<Map<File, boolean>>(new Map());
 const fileInput = ref<HTMLInputElement | null>(null);
