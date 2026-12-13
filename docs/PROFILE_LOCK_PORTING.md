@@ -32,7 +32,7 @@ The implementation uses browser Web Crypto and does not store a plaintext PIN.
 
 ## Current integration and remaining scope
 
-The browser app now exposes a setup/unlock panel on Overview, restores the saved policy at module initialization, returns to the locked profile before opening the Gateway, blocks protected navigation and profile switching, applies the source slash-command allowlist, and rejects global `config.set` at the Gateway transport boundary. Session-scoped config writes remain permitted. The default connection target is used because this web client does not yet expose Android's local connection-profile selector.
+The browser app now exposes a setup/unlock panel on Overview, restores the saved policy and exact dashboard endpoint at module initialization, returns to the locked profile before opening the Gateway, blocks protected navigation, dashboard endpoint changes and profile switching, applies the source slash-command allowlist, and rejects global `config.set` at the Gateway transport boundary. Session-scoped config writes remain permitted. Because this web client has one dashboard connection rather than Android's local connection-profile selector, the browser port stores the endpoint as a web-specific connection target extension.
 
 Remaining work before this feature can be called verified:
 
