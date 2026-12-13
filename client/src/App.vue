@@ -146,6 +146,7 @@ let reconnectTimer: number | null = null;
 let readyTimer: number | null = null;
 let reconnectGeneration = 0;
 let gatewayAttachGeneration = 0;
+let revertingLockedEndpoint = false;
 
 const authMode = computed(() => authInfo.value ? deriveAuthMode(authInfo.value, selectedProvider.value) : null);
 
@@ -290,11 +291,16 @@ function closeGatewaySocket(): void {
   gatewayStatus.value = "disconnected";
 }
 
-watch(serverUrl, (nextEndpoint, previousEndpoint) => {
+watch(serverUrl, (nextEndpoint) => {
+  if (revertingLockedEndpoint) {
+    revertingLockedEndpoint = false;
+    return;
+  }
   if (profileLockPolicyState.value.enabled) {
     const lockedEndpoint = profileLockPolicyState.value.target?.connectionEndpoint ?? DEFAULT_BASE_URL;
     if (nextEndpoint !== lockedEndpoint) {
-      serverUrl.value = previousEndpoint;
+      revertingLockedEndpoint = true;
+      serverUrl.value = lockedEndpoint;
       authError.value = "Changing the dashboard connection is disabled while the profile lock is active.";
       return;
     }
