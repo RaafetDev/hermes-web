@@ -683,7 +683,27 @@ async function validateCredentials(): Promise<void> {
 
 function handleProfileLockStorage(event: StorageEvent): void {
   if (event.storageArea !== localStorage) return;
-  if (event.key === PROFILE_LOCK_STORAGE_KEY || event.key === null) refreshProfileLockPolicy();
+  if (event.key !== PROFILE_LOCK_STORAGE_KEY && event.key !== null) return;
+  const policy = refreshProfileLockPolicy();
+  const target = policy.enabled ? policy.target : null;
+  if (!target) return;
+
+  const lockedEndpoint = target.connectionEndpoint ?? DEFAULT_BASE_URL;
+  if (serverUrl.value !== lockedEndpoint) {
+    // The endpoint watcher tears down the old authenticated scope; re-authentication
+    // is required before the locked target can be attached.
+    serverUrl.value = lockedEndpoint;
+    return;
+  }
+
+  if (activeProfileId.value !== target.profileName) {
+    if (gatewayCredential.value) {
+      void switchActiveProfile(target.profileName);
+    } else {
+      activeProfileId.value = target.profileName;
+      localStorage.setItem("hermes-active-profile", target.profileName);
+    }
+  }
 }
 
 onMounted(() => {
