@@ -3,6 +3,8 @@ export type WebLaunchShortcut = "new-chat" | "history";
 export interface WebLaunchIntent {
   sharedDraft: string | null;
   shortcut: WebLaunchShortcut | null;
+  shareInboxPending: boolean;
+  shareInboxError: boolean;
   cleanUrl: string;
 }
 
@@ -17,8 +19,10 @@ export function parseWebLaunchIntent(input: URL): WebLaunchIntent {
   const requestedShortcut = url.searchParams.get("shortcut");
   const shortcut: WebLaunchShortcut | null =
     requestedShortcut === "new-chat" || requestedShortcut === "history" ? requestedShortcut : null;
+  const shareInboxPending = url.searchParams.get("shared") === "1";
+  const shareInboxError = url.searchParams.get("share-error") === "1";
 
-  for (const key of ["title", "text", "url", "shortcut"]) url.searchParams.delete(key);
+  for (const key of ["title", "text", "url", "shortcut", "shared", "share-error"]) url.searchParams.delete(key);
   if (url.pathname === "/share-target") url.pathname = "/";
-  return { sharedDraft, shortcut, cleanUrl: url.toString() };
+  return { sharedDraft, shortcut, shareInboxPending, shareInboxError, cleanUrl: url.toString() };
 }
