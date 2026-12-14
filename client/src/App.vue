@@ -74,7 +74,8 @@ import { HermesAudioService } from "./services/audio/audioService";
 import HostedRoomsView from "./features/hostedRooms/HostedRoomsView.vue";
 import { HermesHostedRoomsService } from "./services/hostedRooms/hostedRoomsService";
 import ProfileLockPanel from "./features/profiles/ProfileLockPanel.vue";
-import { isProfileLockDestinationAllowed, isProfileLockProfileAllowed, profileLockPolicyState } from "./services/profiles/profileLockRuntime";
+import { isProfileLockDestinationAllowed, isProfileLockProfileAllowed, profileLockPolicyState, refreshProfileLockPolicy } from "./services/profiles/profileLockRuntime";
+import { PROFILE_LOCK_STORAGE_KEY } from "./services/profiles/profileLockStore";
 
 const storedTheme = localStorage.getItem("hermes-theme");
 const storedMode = localStorage.getItem("hermes-mode");
@@ -680,14 +681,21 @@ async function validateCredentials(): Promise<void> {
   }
 }
 
+function handleProfileLockStorage(event: StorageEvent): void {
+  if (event.storageArea !== localStorage) return;
+  if (event.key === PROFILE_LOCK_STORAGE_KEY || event.key === null) refreshProfileLockPolicy();
+}
+
 onMounted(() => {
   media.addEventListener("change", updateSystemMode);
+  window.addEventListener("storage", handleProfileLockStorage);
   window.addEventListener("online", handleNetworkOnline);
   window.addEventListener("offline", handleNetworkOffline);
   document.addEventListener("visibilitychange", handleVisibilityChange);
 });
 onUnmounted(() => {
   stopGatewayReconnect();
+  window.removeEventListener("storage", handleProfileLockStorage);
   media.removeEventListener("change", updateSystemMode);
   window.removeEventListener("online", handleNetworkOnline);
   window.removeEventListener("offline", handleNetworkOffline);
