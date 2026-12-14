@@ -1,9 +1,10 @@
 /**
  * Source-faithful policy primitives for Android ProfileLock.kt / ProfileLockStore.kt.
  *
- * This module intentionally does not claim to persist or enforce the lock yet. Callers must
- * persist the returned policy successfully before publishing a state transition or allowing
- * navigation/profile changes. The lock is device-local UI restriction, never server authorization.
+ * This module contains the policy and cryptographic primitives. Persistence is implemented
+ * separately by profileLockStore.ts; callers must commit each returned policy successfully
+ * before publishing a state transition. Runtime guards are browser-side restrictions, never
+ * server authorization or a substitute for complete DataScope enforcement.
  */
 export const PROFILE_LOCK_MIN_PIN_LENGTH = 4;
 export const PROFILE_LOCK_MAX_PIN_LENGTH = 8;
