@@ -159,7 +159,7 @@ let gatewayAttachGeneration = 0;
 
 const authMode = computed(() => authInfo.value ? deriveAuthMode(authInfo.value, selectedProvider.value) : null);
 
-watch([gatewayStatus, authState], ([status, auth]) => {
+watch([gatewayStatus, authState, sharedDraft, () => sharedFiles.value.length], ([status, auth]) => {
   if (auth !== "authenticated") return;
   if (launchShortcut.value === "history") {
     activeView.value = "sessions";
