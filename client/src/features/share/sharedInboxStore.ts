@@ -29,7 +29,7 @@ const RECORD_KEY = "pending";
 
 export function isSharedInboxExpired(createdAt: unknown, now = Date.now()): boolean {
   return typeof createdAt !== "number" || !Number.isFinite(createdAt) ||
-    createdAt <= 0 || now - createdAt > SHARED_INBOX_MAX_AGE_MS;
+    createdAt <= 0 || now - createdAt >= SHARED_INBOX_MAX_AGE_MS;
 }
 
 function requestResult<T>(request: IDBRequest<T>): Promise<T> {
@@ -85,19 +85,20 @@ function fromStoredFile(file: StoredSharedFile): File | null {
 export async function cleanupExpiredSharedInbox(now = Date.now()): Promise<boolean> {
   const database = await openDatabase();
   try {
-    const readTransaction = database.transaction(STORE_NAME, "readonly");
-    const value = await Promise.all([
-      requestResult(readTransaction.objectStore(STORE_NAME).get(RECORD_KEY)),
-      transactionDone(readTransaction)
-    ]).then(([record]) => record);
-    if (!value || typeof value !== "object") return false;
-    const stored = value as StoredSharedInbox;
-    if (!isSharedInboxExpired(stored.createdAt, now)) return false;
-
-    const deleteTransaction = database.transaction(STORE_NAME, "readwrite");
-    deleteTransaction.objectStore(STORE_NAME).delete(RECORD_KEY);
-    await transactionDone(deleteTransaction);
-    return true;
+    const transaction = database.transaction(STORE_NAME, "readwrite");
+    const store = transaction.objectStore(STORE_NAME);
+    const request = store.get(RECORD_KEY);
+    let removed = false;
+    request.onsuccess = () => {
+      const value = request.result;
+      if (value && typeof value === "object" &&
+        isSharedInboxExpired((value as StoredSharedInbox).createdAt, now)) {
+        store.delete(RECORD_KEY);
+        removed = true;
+      }
+    };
+    await Promise.all([requestResult(request), transactionDone(transaction)]);
+    return removed;
   } finally {
     database.close();
   }
@@ -107,17 +108,21 @@ export async function cleanupExpiredSharedInbox(now = Date.now()): Promise<boole
 export async function readSharedInbox(): Promise<SharedInboxRecord | null> {
   const database = await openDatabase();
   try {
-    const transaction = database.transaction(STORE_NAME, "readonly");
-    const request = transaction.objectStore(STORE_NAME).get(RECORD_KEY);
+    const transaction = database.transaction(STORE_NAME, "readwrite");
+    const store = transaction.objectStore(STORE_NAME);
+    const request = store.get(RECORD_KEY);
+    let expired = false;
+    request.onsuccess = () => {
+      const value = request.result;
+      if (value && typeof value === "object" &&
+        isSharedInboxExpired((value as StoredSharedInbox).createdAt)) {
+        store.delete(RECORD_KEY);
+        expired = true;
+      }
+    };
     const [value] = await Promise.all([requestResult(request), transactionDone(transaction)]);
-    if (!value || typeof value !== "object") return null;
+    if (!value || typeof value !== "object" || expired) return null;
     const stored = value as StoredSharedInbox;
-    if (isSharedInboxExpired(stored.createdAt)) {
-      const cleanup = database.transaction(STORE_NAME, "readwrite");
-      cleanup.objectStore(STORE_NAME).delete(RECORD_KEY);
-      await transactionDone(cleanup);
-      return null;
-    }
     const restored = Array.isArray(stored.files)
       ? stored.files.map(fromStoredFile).filter((file): file is File => file !== null)
       : [];
