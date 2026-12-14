@@ -35,8 +35,10 @@ async function stageShareRequest(request) {
   const title = String(form.get("title") || "").trim();
   const text = String(form.get("text") || "").trim();
   const sharedUrl = String(form.get("url") || "").trim();
-  const textParts = [title, text, sharedUrl].filter(Boolean);
-  const sharedText = textParts.length ? textParts.join("\\n\\n") : null;
+  const body = [text, sharedUrl].filter(Boolean).join("\n");
+  const sharedText = body
+    ? (title && !body.includes(title) ? `${title}\n${body}` : body)
+    : null;
   const candidates = form.getAll("files").filter(value =>
     typeof File !== "undefined" && value instanceof File && value.name
   );
