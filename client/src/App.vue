@@ -148,6 +148,7 @@ let readyTimer: number | null = null;
 let reconnectGeneration = 0;
 let gatewayAttachGeneration = 0;
 let revertingLockedEndpoint = false;
+let pendingLockedProfile: string | null = null;
 
 const authMode = computed(() => authInfo.value ? deriveAuthMode(authInfo.value, selectedProvider.value) : null);
 
@@ -594,6 +595,17 @@ async function switchActiveProfile(name: string): Promise<void> {
     }
   } finally {
     switchingProfileId.value = null;
+    const pendingProfile = pendingLockedProfile;
+    pendingLockedProfile = null;
+    const currentLockTarget = profileLockPolicyState.value.enabled
+      ? profileLockPolicyState.value.target?.profileName
+      : null;
+    if (pendingProfile && pendingProfile === currentLockTarget &&
+      activeProfileId.value !== pendingProfile && gatewayCredential.value) {
+      // A lock change can arrive while another profile switch is in flight.
+      // Re-apply the locked target once the previous switch has fully settled.
+      void switchActiveProfile(pendingProfile);
+    }
   }
 }
 
@@ -698,7 +710,11 @@ function handleProfileLockStorage(event: StorageEvent): void {
 
   if (activeProfileId.value !== target.profileName) {
     if (gatewayCredential.value) {
-      void switchActiveProfile(target.profileName);
+      if (switchingProfileId.value) {
+        pendingLockedProfile = target.profileName;
+      } else {
+        void switchActiveProfile(target.profileName);
+      }
     } else {
       activeProfileId.value = target.profileName;
       localStorage.setItem("hermes-active-profile", target.profileName);
