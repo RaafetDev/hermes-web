@@ -29,7 +29,7 @@ const RECORD_KEY = "pending";
 
 export function isSharedInboxExpired(createdAt: unknown, now = Date.now()): boolean {
   return typeof createdAt !== "number" || !Number.isFinite(createdAt) ||
-    createdAt <= 0 || now - createdAt >= SHARED_INBOX_MAX_AGE_MS;
+    createdAt <= 0 || now - createdAt > SHARED_INBOX_MAX_AGE_MS;
 }
 
 function requestResult<T>(request: IDBRequest<T>): Promise<T> {
