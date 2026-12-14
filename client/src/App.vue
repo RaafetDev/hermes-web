@@ -74,7 +74,7 @@ import { HermesAudioService } from "./services/audio/audioService";
 import HostedRoomsView from "./features/hostedRooms/HostedRoomsView.vue";
 import { HermesHostedRoomsService } from "./services/hostedRooms/hostedRoomsService";
 import { parseWebLaunchIntent } from "./features/share/sharePayload";
-import { readSharedInbox, writeSharedInbox, type SharedInboxRecord } from "./features/share/sharedInboxStore";
+import { cleanupExpiredSharedInbox, readSharedInbox, writeSharedInbox, type SharedInboxRecord } from "./features/share/sharedInboxStore";
 
 const storedTheme = localStorage.getItem("hermes-theme");
 const storedMode = localStorage.getItem("hermes-mode");
@@ -177,7 +177,8 @@ async function persistShareInbox(): Promise<void> {
   const record: SharedInboxRecord = {
     text: previous?.text ?? null,
     files: sharedFiles.value,
-    failed: sharedFileFailures.value
+    failed: sharedFileFailures.value,
+    createdAt: previous?.createdAt ?? Date.now()
   };
   try {
     await writeSharedInbox(record);
@@ -709,6 +710,11 @@ async function validateCredentials(): Promise<void> {
 
 onMounted(async () => {
   media.addEventListener("change", updateSystemMode);
+  try {
+    await cleanupExpiredSharedInbox();
+  } catch {
+    // Share cleanup is best-effort; it must not block application startup.
+  }
   window.addEventListener("online", handleNetworkOnline);
   window.addEventListener("offline", handleNetworkOffline);
   document.addEventListener("visibilitychange", handleVisibilityChange);
