@@ -1,5 +1,86 @@
-const CACHE_NAME = "hermes-web-shell-v1";
+const CACHE_NAME = "hermes-web-shell-v2";
 const SHELL_ASSETS = ["/", "/manifest.webmanifest", "/hermes-icon.svg"];
+const SHARE_DATABASE = "hermes-web-share-inbox";
+const SHARE_STORE = "inbox";
+const SHARE_RECORD_KEY = "pending";
+const MAX_SHARE_FILES = 8;
+const MAX_SHARE_FILE_BYTES = 10 * 1024 * 1024;
+const MAX_SHARE_TOTAL_BYTES = 20 * 1024 * 1024;
+
+function sanitizeShareName(value) {
+  const name = String(value || "")
+    .split(/[\\\\/]/)
+    .at(-1)
+    .replace(/[\\x00-\\x1f\\x7f]/g, "")
+    .trim();
+  return name && name !== "." && name !== ".." ? name.slice(0, 240) : "file";
+}
+
+function openShareDatabase() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(SHARE_DATABASE, 1);
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains(SHARE_STORE)) {
+        request.result.createObjectStore(SHARE_STORE);
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error("Share inbox database unavailable"));
+    request.onblocked = () => reject(new Error("Share inbox database upgrade blocked"));
+  });
+}
+
+async function stageShareRequest(request) {
+  const form = await request.formData();
+  const title = String(form.get("title") || "").trim();
+  const text = String(form.get("text") || "").trim();
+  const sharedUrl = String(form.get("url") || "").trim();
+  const textParts = [title, text, sharedUrl].filter(Boolean);
+  const sharedText = textParts.length ? textParts.join("\\n\\n") : null;
+  const candidates = form.getAll("files").filter(value =>
+    typeof File !== "undefined" && value instanceof File && value.name
+  );
+  const files = [];
+  const failed = [];
+  let remaining = MAX_SHARE_TOTAL_BYTES;
+
+  for (const candidate of candidates) {
+    const name = sanitizeShareName(candidate.name);
+    if (
+      files.length >= MAX_SHARE_FILES ||
+      candidate.size <= 0 ||
+      candidate.size > MAX_SHARE_FILE_BYTES ||
+      candidate.size > remaining
+    ) {
+      failed.push(name);
+      continue;
+    }
+    files.push({
+      name,
+      type: candidate.type || "application/octet-stream",
+      lastModified: candidate.lastModified || Date.now(),
+      blob: candidate
+    });
+    remaining -= candidate.size;
+  }
+
+  const database = await openShareDatabase();
+  try {
+    const transaction = database.transaction(SHARE_STORE, "readwrite");
+    transaction.objectStore(SHARE_STORE).put({
+      text: sharedText,
+      files,
+      failed
+    }, SHARE_RECORD_KEY);
+    await new Promise((resolve, reject) => {
+      transaction.oncomplete = resolve;
+      transaction.onerror = () => reject(transaction.error || new Error("Share inbox write failed"));
+      transaction.onabort = () => reject(transaction.error || new Error("Share inbox write aborted"));
+    });
+  } finally {
+    database.close();
+  }
+}
 
 self.addEventListener("install", event => {
   event.waitUntil((async () => {
@@ -21,7 +102,21 @@ self.addEventListener("activate", event => {
 self.addEventListener("fetch", event => {
   const request = event.request;
   const url = new URL(request.url);
-  if (request.method !== "GET" || url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
+  if (url.origin !== self.location.origin) return;
+
+  if (request.method === "POST" && url.pathname === "/share-target") {
+    event.respondWith((async () => {
+      try {
+        await stageShareRequest(request);
+        return Response.redirect(new URL("/?shared=1", self.location.origin), 303);
+      } catch {
+        return Response.redirect(new URL("/?share-error=1", self.location.origin), 303);
+      }
+    })());
+    return;
+  }
+
+  if (request.method !== "GET" || url.pathname.startsWith("/api/")) return;
 
   if (request.mode === "navigate") {
     event.respondWith((async () => {
