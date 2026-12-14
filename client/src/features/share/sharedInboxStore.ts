@@ -1,0 +1,115 @@
+export interface SharedInboxRecord {
+  text: string | null;
+  files: File[];
+  failed: string[];
+}
+
+interface StoredSharedFile {
+  name: string;
+  type: string;
+  lastModified: number;
+  blob: Blob;
+}
+
+interface StoredSharedInbox {
+  text: string | null;
+  files: StoredSharedFile[];
+  failed: string[];
+}
+
+const DATABASE_NAME = "hermes-web-share-inbox";
+const STORE_NAME = "inbox";
+const RECORD_KEY = "pending";
+
+function requestResult<T>(request: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error("Share inbox database request failed"));
+  });
+}
+
+function transactionDone(transaction: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error ?? new Error("Share inbox transaction failed"));
+    transaction.onabort = () => reject(transaction.error ?? new Error("Share inbox transaction aborted"));
+  });
+}
+
+function openDatabase(): Promise<IDBDatabase> {
+  if (typeof indexedDB === "undefined") return Promise.reject(new Error("IndexedDB is unavailable"));
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DATABASE_NAME, 1);
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains(STORE_NAME)) request.result.createObjectStore(STORE_NAME);
+    };
+    request.onsuccess = () => {
+      const database = request.result;
+      database.onversionchange = () => database.close();
+      resolve(database);
+    };
+    request.onerror = () => reject(request.error ?? new Error("Could not open the share inbox"));
+    request.onblocked = () => reject(new Error("Share inbox database upgrade is blocked by another tab"));
+  });
+}
+
+function toStoredFile(file: File): StoredSharedFile {
+  return {
+    name: file.name,
+    type: file.type || "application/octet-stream",
+    lastModified: file.lastModified,
+    blob: file
+  };
+}
+
+function fromStoredFile(file: StoredSharedFile): File | null {
+  if (!file || !(file.blob instanceof Blob) || typeof file.name !== "string") return null;
+  return new File([file.blob], file.name, {
+    type: typeof file.type === "string" ? file.type : "application/octet-stream",
+    lastModified: Number.isFinite(file.lastModified) ? file.lastModified : Date.now()
+  });
+}
+
+/** Reads without deleting: the composer owns the share until the user removes or sends it. */
+export async function readSharedInbox(): Promise<SharedInboxRecord | null> {
+  const database = await openDatabase();
+  try {
+    const transaction = database.transaction(STORE_NAME, "readonly");
+    const request = transaction.objectStore(STORE_NAME).get(RECORD_KEY);
+    const [value] = await Promise.all([requestResult(request), transactionDone(transaction)]);
+    if (!value || typeof value !== "object") return null;
+    const stored = value as StoredSharedInbox;
+    const files = Array.isArray(stored.files)
+      ? stored.files.map(fromStoredFile).filter((file): file is File => file !== null)
+      : [];
+    const text = typeof stored.text === "string" && stored.text.trim() ? stored.text : null;
+    const failed = Array.isArray(stored.failed)
+      ? stored.failed.filter((name): name is string => typeof name === "string").slice(0, 8)
+      : [];
+    return text || files.length || failed.length ? { text, files, failed } : null;
+  } finally {
+    database.close();
+  }
+}
+
+/** Replaces the one-shot inbox record; null removes it after every item has been consumed. */
+export async function writeSharedInbox(record: SharedInboxRecord | null): Promise<void> {
+  const database = await openDatabase();
+  try {
+    const transaction = database.transaction(STORE_NAME, "readwrite");
+    const store = transaction.objectStore(STORE_NAME);
+    if (!record || (!record.text?.trim() && record.files.length === 0 && record.failed.length === 0)) {
+      store.delete(RECORD_KEY);
+    } else {
+      const stored: StoredSharedInbox = {
+        text: record.text?.trim() ? record.text : null,
+        files: record.files.map(toStoredFile),
+        failed: record.failed.slice(0, 8)
+      };
+      store.put(stored, RECORD_KEY);
+    }
+    await transactionDone(transaction);
+  } finally {
+    database.close();
+  }
+}
