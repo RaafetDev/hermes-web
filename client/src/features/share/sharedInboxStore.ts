@@ -1,9 +1,12 @@
 import { sanitizeSharedFileName, selectSharedFiles } from "./shareFilePolicy";
 
+export const SHARED_INBOX_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
 export interface SharedInboxRecord {
   text: string | null;
   files: File[];
   failed: string[];
+  createdAt: number;
 }
 
 interface StoredSharedFile {
@@ -17,11 +20,17 @@ interface StoredSharedInbox {
   text: string | null;
   files: StoredSharedFile[];
   failed: string[];
+  createdAt?: number;
 }
 
 const DATABASE_NAME = "hermes-web-share-inbox";
 const STORE_NAME = "inbox";
 const RECORD_KEY = "pending";
+
+export function isSharedInboxExpired(createdAt: unknown, now = Date.now()): boolean {
+  return typeof createdAt !== "number" || !Number.isFinite(createdAt) ||
+    createdAt <= 0 || now - createdAt > SHARED_INBOX_MAX_AGE_MS;
+}
 
 function requestResult<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -72,6 +81,28 @@ function fromStoredFile(file: StoredSharedFile): File | null {
   });
 }
 
+/** Removes only expired, staged share data; it never touches the live composer or its in-memory files. */
+export async function cleanupExpiredSharedInbox(now = Date.now()): Promise<boolean> {
+  const database = await openDatabase();
+  try {
+    const readTransaction = database.transaction(STORE_NAME, "readonly");
+    const value = await Promise.all([
+      requestResult(readTransaction.objectStore(STORE_NAME).get(RECORD_KEY)),
+      transactionDone(readTransaction)
+    ]).then(([record]) => record);
+    if (!value || typeof value !== "object") return false;
+    const stored = value as StoredSharedInbox;
+    if (!isSharedInboxExpired(stored.createdAt, now)) return false;
+
+    const deleteTransaction = database.transaction(STORE_NAME, "readwrite");
+    deleteTransaction.objectStore(STORE_NAME).delete(RECORD_KEY);
+    await transactionDone(deleteTransaction);
+    return true;
+  } finally {
+    database.close();
+  }
+}
+
 /** Reads without deleting: the composer owns the share until the user removes or sends it. */
 export async function readSharedInbox(): Promise<SharedInboxRecord | null> {
   const database = await openDatabase();
@@ -81,6 +112,12 @@ export async function readSharedInbox(): Promise<SharedInboxRecord | null> {
     const [value] = await Promise.all([requestResult(request), transactionDone(transaction)]);
     if (!value || typeof value !== "object") return null;
     const stored = value as StoredSharedInbox;
+    if (isSharedInboxExpired(stored.createdAt)) {
+      const cleanup = database.transaction(STORE_NAME, "readwrite");
+      cleanup.objectStore(STORE_NAME).delete(RECORD_KEY);
+      await transactionDone(cleanup);
+      return null;
+    }
     const restored = Array.isArray(stored.files)
       ? stored.files.map(fromStoredFile).filter((file): file is File => file !== null)
       : [];
@@ -93,7 +130,9 @@ export async function readSharedInbox(): Promise<SharedInboxRecord | null> {
         : []),
       ...selection.failed
     ].slice(0, 8);
-    return text || files.length || failed.length ? { text, files, failed } : null;
+    return text || files.length || failed.length
+      ? { text, files, failed, createdAt: stored.createdAt as number }
+      : null;
   } finally {
     database.close();
   }
@@ -119,7 +158,8 @@ export async function writeSharedInbox(record: SharedInboxRecord | null): Promis
       const stored: StoredSharedInbox = {
         text: record.text?.trim() ? record.text : null,
         files: safeFiles.map(toStoredFile),
-        failed: [...record.failed, ...selection.failed].slice(0, 8)
+        failed: [...record.failed, ...selection.failed].slice(0, 8),
+        createdAt: Number.isFinite(record.createdAt) && record.createdAt > 0 ? record.createdAt : Date.now()
       };
       store.put(stored, RECORD_KEY);
     }
