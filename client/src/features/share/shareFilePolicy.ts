@@ -6,7 +6,7 @@ export function sanitizeSharedFileName(value: string): string {
   const name = value
     .split(/[\\/]/)
     .at(-1)
-    ?.replace(/[\\x00-\\x1f\\x7f]/g, "")
+    ?.split("").filter(character => { const code = character.charCodeAt(0); return code >= 32 && code !== 127; }).join("")
     .trim() ?? "";
   return name && name !== "." && name !== ".." ? name.slice(0, 240) : "file";
 }
