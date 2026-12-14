@@ -144,7 +144,7 @@ export async function readSharedInbox(): Promise<SharedInboxRecord | null> {
 }
 
 /** Replaces the one-shot inbox record; null removes it after every item has been consumed. */
-export async function writeSharedInbox(record: SharedInboxRecord | null): Promise<void> {
+async function writeSharedInboxNow(record: SharedInboxRecord | null): Promise<void> {
   const database = await openDatabase();
   try {
     const transaction = database.transaction(STORE_NAME, "readwrite");
@@ -172,4 +172,25 @@ export async function writeSharedInbox(record: SharedInboxRecord | null): Promis
   } finally {
     database.close();
   }
+}
+
+
+/**
+ * IndexedDB serializes transactions, but async database opens can otherwise reorder
+ * concurrent writes from one tab. Snapshot each request and commit them in invocation order.
+ */
+let sharedInboxWriteQueue: Promise<void> = Promise.resolve();
+
+export function writeSharedInbox(record: SharedInboxRecord | null): Promise<void> {
+  const snapshot = record
+    ? {
+        text: record.text,
+        files: [...record.files],
+        failed: [...record.failed],
+        createdAt: record.createdAt
+      }
+    : null;
+  const operation = sharedInboxWriteQueue.then(() => writeSharedInboxNow(snapshot));
+  sharedInboxWriteQueue = operation.catch(() => undefined);
+  return operation;
 }
