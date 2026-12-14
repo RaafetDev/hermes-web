@@ -60,11 +60,13 @@ const props = defineProps<{
   systemService?: HermesSystemService;
   audioService?: HermesAudioService;
   sharedDraft?: string | null;
+  sharedFiles?: readonly File[] | null;
   startNewChat?: boolean;
 }>();
 
 const emit = defineEmits<{
   (event: "shared-draft-consumed"): void;
+  (event: "shared-files-consumed", files: readonly File[]): void;
   (event: "new-chat-shortcut-consumed"): void;
 }>();
 
@@ -153,6 +155,12 @@ watch(() => props.sharedDraft, value => {
   emit("shared-draft-consumed");
 }, { immediate: true });
 const pendingAttachments = ref<File[]>([]);
+watch(() => props.sharedFiles, files => {
+  if (!files?.length) return;
+  const existing = new Set(pendingAttachments.value.map(file => `${file.name}: ${file.size}: ${file.lastModified}`));
+  const additions = files.filter(file => !existing.has(`${file.name}: ${file.size}: ${file.lastModified}`));
+  if (additions.length) pendingAttachments.value = [...pendingAttachments.value, ...additions];
+}, { immediate: true });
 const pendingAttachmentSendOriginal = ref<Map<File, boolean>>(new Map());
 const fileInput = ref<HTMLInputElement | null>(null);
 const modelPickerOpen = ref(false);
@@ -997,6 +1005,7 @@ function removePendingAttachments(files: readonly File[]): void {
   const choices = new Map(pendingAttachmentSendOriginal.value);
   for (const file of removed) choices.delete(file);
   pendingAttachmentSendOriginal.value = choices;
+  emit("shared-files-consumed", files);
 }
 
 function removePendingFile(index: number): void {
