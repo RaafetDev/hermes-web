@@ -72,7 +72,8 @@ async function stageShareRequest(request) {
     transaction.objectStore(SHARE_STORE).put({
       text: sharedText,
       files,
-      failed
+      failed,
+      createdAt: Date.now()
     }, SHARE_RECORD_KEY);
     await new Promise((resolve, reject) => {
       transaction.oncomplete = resolve;
