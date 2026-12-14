@@ -197,10 +197,8 @@ function clearSharedDraft(): void {
 
 function removeSharedFiles(removed: readonly File[]): void {
   if (!removed.length) return;
-  const keys = new Set(removed.map(file => `${file.name}\u0000${file.size}\u0000${file.lastModified}`));
-  sharedFiles.value = sharedFiles.value.filter(file =>
-    !keys.has(`${file.name}\u0000${file.size}\u0000${file.lastModified}`)
-  );
+  const keys = new Set(removed);
+  sharedFiles.value = sharedFiles.value.filter(file => !keys.has(file));
   if (shareInboxRecord.value) {
     shareInboxRecord.value = { ...shareInboxRecord.value, files: sharedFiles.value };
     void persistShareInbox();
