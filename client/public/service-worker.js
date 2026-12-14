@@ -40,7 +40,7 @@ async function stageShareRequest(request) {
     ? (title && !body.includes(title) ? `${title}\n${body}` : body)
     : null;
   const candidates = form.getAll("files").filter(value =>
-    typeof File !== "undefined" && value instanceof File && value.name
+    typeof File !== "undefined" && value instanceof File
   );
   const files = [];
   const failed = [];
