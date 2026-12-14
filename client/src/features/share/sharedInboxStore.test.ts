@@ -4,7 +4,7 @@ import { isSharedInboxExpired, SHARED_INBOX_MAX_AGE_MS } from "./sharedInboxStor
 describe("shared inbox retention", () => {
   const now = 2_000_000_000_000;
 
-  it("matches the Android seven-day stale-share cleanup window", () => {
+  it("uses the seven-day retention window used by Android pasted-image cache cleanup", () => {
     expect(SHARED_INBOX_MAX_AGE_MS).toBe(7 * 24 * 60 * 60 * 1000);
   });
 
@@ -13,8 +13,8 @@ describe("shared inbox retention", () => {
     expect(isSharedInboxExpired(now, now)).toBe(false);
   });
 
-  it("expires records at or beyond seven days", () => {
-    expect(isSharedInboxExpired(now - SHARED_INBOX_MAX_AGE_MS, now)).toBe(true);
+  it("expires records older than seven days but keeps the exact cutoff", () => {
+    expect(isSharedInboxExpired(now - SHARED_INBOX_MAX_AGE_MS, now)).toBe(false);
     expect(isSharedInboxExpired(now - SHARED_INBOX_MAX_AGE_MS - 1, now)).toBe(true);
   });
 
