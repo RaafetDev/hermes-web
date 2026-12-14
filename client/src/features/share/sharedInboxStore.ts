@@ -89,14 +89,14 @@ export async function cleanupExpiredSharedInbox(now = Date.now()): Promise<boole
     const store = transaction.objectStore(STORE_NAME);
     const request = store.get(RECORD_KEY);
     let removed = false;
-    request.onsuccess = () => {
+    request.addEventListener("success", () => {
       const value = request.result;
       if (value && typeof value === "object" &&
         isSharedInboxExpired((value as StoredSharedInbox).createdAt, now)) {
         store.delete(RECORD_KEY);
         removed = true;
       }
-    };
+    });
     await Promise.all([requestResult(request), transactionDone(transaction)]);
     return removed;
   } finally {
@@ -112,14 +112,14 @@ export async function readSharedInbox(): Promise<SharedInboxRecord | null> {
     const store = transaction.objectStore(STORE_NAME);
     const request = store.get(RECORD_KEY);
     let expired = false;
-    request.onsuccess = () => {
+    request.addEventListener("success", () => {
       const value = request.result;
       if (value && typeof value === "object" &&
         isSharedInboxExpired((value as StoredSharedInbox).createdAt)) {
         store.delete(RECORD_KEY);
         expired = true;
       }
-    };
+    });
     const [value] = await Promise.all([requestResult(request), transactionDone(transaction)]);
     if (!value || typeof value !== "object" || expired) return null;
     const stored = value as StoredSharedInbox;
