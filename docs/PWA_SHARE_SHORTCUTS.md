@@ -16,7 +16,7 @@ Pinned source: `Hy4ri/hermes-mobile@e08fedf5532fecc3ffda0dad072de21c646caefb`.
 - `client/public/service-worker.js` caches the app shell and static assets only. It never caches `/api/*` responses or authenticated Hermes data.
 - `client/public/service-worker.js` intercepts only same-origin POSTs to `/share-target`, stages the multipart payload in IndexedDB, and redirects to a clean app URL. Other POST requests and all `/api/*` requests are left untouched.
 - `client/src/features/share/sharePayload.ts` parses text-share and inbox handoff markers, then removes launch parameters from the visible URL/history.
-- `client/src/features/share/sharedInboxStore.ts` restores the one-shot inbox record and retains files until the composer removes them or transfers them into a send receipt.
+- `client/src/features/share/sharedInboxStore.ts` restores the one-shot inbox record and retains files until the composer removes them or transfers them into a send receipt. Staged share data expires after seven days, matching Android's stale pasted-image cleanup window; expiry cleanup runs at app startup and never deletes in-memory composer attachments.
 - `client/src/features/share/shareFilePolicy.ts` enforces the Android inbox limits: 8 files, 10 MiB per file and 20 MiB total; unsafe path components and control characters are removed from filenames.
 - `App.vue` stages the payload and opens Chat after authentication and Gateway readiness.
 - `ChatView.vue` places the content into the composer as an unsent draft. A tab-scoped `sessionStorage` entry restores the shared text after chat navigation or reload and is cleared when the shared text is removed from the composer or the composer is cleared after submission. If browser storage is unavailable, the draft remains only in the mounted component. User review and explicit send are always required.
@@ -30,4 +30,4 @@ Pinned source: `Hy4ri/hermes-mobile@e08fedf5532fecc3ffda0dad072de21c646caefb`.
 
 ## Verification
 
-Unit tests cover text payload composition, empty payloads, safe shortcut allowlisting, URL cleanup, POST handoff markers, Android-compatible file count/size bounds and filename sanitization, plus shared-draft storage round-tripping and cleanup. Browser/device share-sheet verification remains required. Still required: installation/share-sheet verification on supported Android browsers, end-to-end chat draft review, and file-share parity.
+Unit tests cover text payload composition, empty payloads, safe shortcut allowlisting, URL cleanup, POST handoff markers, Android-compatible file count/size bounds and filename sanitization, plus shared-draft storage round-tripping and cleanup, and seven-day shared-inbox expiry boundaries. Browser/device share-sheet verification remains required. Still required: installation/share-sheet verification on supported Android browsers, end-to-end chat draft review, and file-share parity.
