@@ -1,3 +1,5 @@
+import { sanitizeSharedFileName, selectSharedFiles } from "./shareFilePolicy";
+
 export interface SharedInboxRecord {
   text: string | null;
   files: File[];
@@ -64,7 +66,7 @@ function toStoredFile(file: File): StoredSharedFile {
 
 function fromStoredFile(file: StoredSharedFile): File | null {
   if (!file || !(file.blob instanceof Blob) || typeof file.name !== "string") return null;
-  return new File([file.blob], file.name, {
+  return new File([file.blob], sanitizeSharedFileName(file.name), {
     type: typeof file.type === "string" ? file.type : "application/octet-stream",
     lastModified: Number.isFinite(file.lastModified) ? file.lastModified : Date.now()
   });
@@ -79,13 +81,18 @@ export async function readSharedInbox(): Promise<SharedInboxRecord | null> {
     const [value] = await Promise.all([requestResult(request), transactionDone(transaction)]);
     if (!value || typeof value !== "object") return null;
     const stored = value as StoredSharedInbox;
-    const files = Array.isArray(stored.files)
+    const restored = Array.isArray(stored.files)
       ? stored.files.map(fromStoredFile).filter((file): file is File => file !== null)
       : [];
+    const selection = selectSharedFiles(restored);
+    const files = selection.accepted;
     const text = typeof stored.text === "string" && stored.text.trim() ? stored.text : null;
-    const failed = Array.isArray(stored.failed)
-      ? stored.failed.filter((name): name is string => typeof name === "string").slice(0, 8)
-      : [];
+    const failed = [
+      ...(Array.isArray(stored.failed)
+        ? stored.failed.filter((name): name is string => typeof name === "string")
+        : []),
+      ...selection.failed
+    ].slice(0, 8);
     return text || files.length || failed.length ? { text, files, failed } : null;
   } finally {
     database.close();
@@ -101,10 +108,18 @@ export async function writeSharedInbox(record: SharedInboxRecord | null): Promis
     if (!record || (!record.text?.trim() && record.files.length === 0 && record.failed.length === 0)) {
       store.delete(RECORD_KEY);
     } else {
+      const selection = selectSharedFiles(record.files);
+      const safeFiles = selection.accepted.map(file => {
+        const name = sanitizeSharedFileName(file.name);
+        return name === file.name ? file : new File([file], name, {
+          type: file.type || "application/octet-stream",
+          lastModified: file.lastModified
+        });
+      });
       const stored: StoredSharedInbox = {
         text: record.text?.trim() ? record.text : null,
-        files: record.files.map(toStoredFile),
-        failed: record.failed.slice(0, 8)
+        files: safeFiles.map(toStoredFile),
+        failed: [...record.failed, ...selection.failed].slice(0, 8)
       };
       store.put(stored, RECORD_KEY);
     }
