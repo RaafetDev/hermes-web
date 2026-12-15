@@ -11,10 +11,18 @@ Pinned Android source: `Hy4ri/hermes-mobile@e08fedf5532fecc3ffda0dad072de21c646c
 
 ## Current web work
 
-The first isolated porting increment is in:
+The policy core, persistent adapter and app-shell integration are in:
 
 - `client/src/services/profiles/profileLockPolicy.ts`
 - `client/src/services/profiles/profileLockPolicy.test.ts`
+- `client/src/services/profiles/profileLockStore.ts`
+- `client/src/services/profiles/profileLockStore.test.ts`
+- `client/src/services/profiles/profileLockRuntime.ts`
+- `client/src/services/profiles/profileLockRuntime.test.ts`
+- `client/src/features/profiles/ProfileLockPanel.vue`
+- `client/src/App.vue`
+- `client/src/features/chat/ChatView.vue`
+- `client/src/services/gateway/gatewaySocket.ts`
 
 It ports the source policy constants and pure decision rules:
 
@@ -61,6 +69,7 @@ This adapter uses browser localStorage, which is readable by same-origin JavaScr
 - Source behavior inspected at the pinned baseline.
 - Policy/PIN primitives and persistent store have unit tests.
 - Setup/unlock UI, app-shell navigation guard, profile-switch guard, slash-command guard and Gateway-level global config guard are implemented.
-- Gateway tests cover the global-versus-session config distinction.
+- Same-origin tabs refresh lock state from storage events; an in-flight profile switch queues re-application of the current locked profile after the switch settles.
+- Runtime tests cover persisted-state refresh/removal and ensure failed writes do not publish an in-memory state transition; Gateway tests cover global-versus-session config writes.
 - Full DataScope fencing, browser E2E coverage and live Hermes verification remain pending.
 - Do not mark this feature `VERIFIED` until those remaining checks pass.
