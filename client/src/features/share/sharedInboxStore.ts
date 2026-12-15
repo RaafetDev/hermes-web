@@ -1,4 +1,5 @@
 import { sanitizeSharedFileName, selectSharedFiles } from "./shareFilePolicy";
+import { createSerialWriteQueue } from "./serialWriteQueue";
 
 export const SHARED_INBOX_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -179,18 +180,18 @@ async function writeSharedInboxNow(record: SharedInboxRecord | null): Promise<vo
  * IndexedDB serializes transactions, but async database opens can otherwise reorder
  * concurrent writes from one tab. Snapshot each request and commit them in invocation order.
  */
-let sharedInboxWriteQueue: Promise<void> = Promise.resolve();
-
-export function writeSharedInbox(record: SharedInboxRecord | null): Promise<void> {
-  const snapshot = record
+const enqueueSharedInboxWrite = createSerialWriteQueue(
+  writeSharedInboxNow,
+  (record: SharedInboxRecord | null): SharedInboxRecord | null => record
     ? {
         text: record.text,
         files: [...record.files],
         failed: [...record.failed],
         createdAt: record.createdAt
       }
-    : null;
-  const operation = sharedInboxWriteQueue.then(() => writeSharedInboxNow(snapshot));
-  sharedInboxWriteQueue = operation.catch(() => undefined);
-  return operation;
+    : null
+);
+
+export function writeSharedInbox(record: SharedInboxRecord | null): Promise<void> {
+  return enqueueSharedInboxWrite(record);
 }
