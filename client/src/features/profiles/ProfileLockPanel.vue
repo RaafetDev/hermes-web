@@ -66,15 +66,22 @@ async function disableLock(): Promise<void> {
       return;
     }
     if (result.result.kind !== "unlocked") {
+      pin.value = "";
       message.value = "The lock policy could not be verified. The app remains restricted.";
       return;
     }
     if (!commitProfileLockPolicy(result.nextPolicy)) {
+      pin.value = "";
       message.value = "Could not save the unlock. The lock remains active.";
       return;
     }
     pin.value = "";
     message.value = "Profile lock disabled.";
+  } catch (error) {
+    pin.value = "";
+    message.value = error instanceof Error
+      ? error.message
+      : "The lock could not be verified. The app remains restricted.";
   } finally {
     busy.value = false;
   }
