@@ -209,6 +209,18 @@ export function normalizeVoiceLiveStatus(raw: unknown): NormalizedVoiceLiveStatu
   };
 }
 
+export function availableVoiceLiveEngines(status: NormalizedVoiceLiveStatus): VoiceLiveEngine[] {
+  return VOICE_LIVE_ENGINES.filter(engine => status.engines[engine]?.available === true);
+}
+
+/** The gateway's resolved mode, not the selected preference, determines which engine can start next. */
+export function activeVoiceLiveEngine(status: NormalizedVoiceLiveStatus): VoiceLiveEngine | null {
+  if (!isVoiceLiveEngine(status.mode)) return null;
+  const engine = status.mode;
+  const row = status.engines[engine];
+  return row ? (row.available ? engine : null) : (status.available ? engine : null);
+}
+
 export function voiceLiveApiKeyRejected(detail: unknown): VoiceLiveApiKeyRejected | null {
   if (!isRecord(detail) || detail.kind !== "api_key_rejected") return null;
   return {
