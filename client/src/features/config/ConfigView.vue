@@ -23,6 +23,7 @@ const jsonDrafts = ref<Record<string, string>>({});
 const numberDrafts = ref<Record<string, string>>({});
 let alive = true;
 let generation = 0;
+let scopeGeneration = 0;
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
 
 const schemaKeys = computed(() => new Set(Object.keys(schema.value?.fields ?? {})));
@@ -91,19 +92,21 @@ function notify(message: string): void {
 }
 
 async function load(force = false): Promise<void> {
+  const service = props.service;
+  const scope = scopeGeneration;
   const current = ++generation;
   if (!values.value || force) loading.value = true;
   error.value = "";
   try {
-    const result = await props.service.getSnapshot();
-    if (!alive || current !== generation) return;
+    const result = await service.getSnapshot();
+    if (!alive || current !== generation || scope !== scopeGeneration || service !== props.service) return;
     values.value = { ...result.values, ...modified.value };
     schema.value = result.schema;
     defaults.value = result.defaults;
     configPath.value = result.path;
     if (!category.value || !categories.value.includes(category.value)) category.value = categories.value[0] ?? "";
   } catch (cause) {
-    if (!alive || current !== generation) return;
+    if (!alive || current !== generation || scope !== scopeGeneration || service !== props.service) return;
     error.value = cause instanceof Error ? cause.message : "Unknown error";
   } finally {
     if (alive && current === generation) loading.value = false;
@@ -138,10 +141,16 @@ function resetCategory(): void {
 
 async function save(): Promise<void> {
   if (!dirtyCount.value || saving.value) return;
+  const service = props.service;
+  const scope = scopeGeneration;
+  const submitted = { ...modified.value };
   saving.value = true;
   try {
-    await props.service.updateConfig(modified.value);
-    modified.value = {};
+    await service.updateConfig(submitted);
+    if (!alive || scope !== scopeGeneration || service !== props.service) return;
+    modified.value = Object.fromEntries(Object.entries(modified.value).filter(([key, value]) =>
+      key in submitted && JSON.stringify(value) !== JSON.stringify(submitted[key])
+    ));
     jsonDrafts.value = {};
     await load(true);
     notify("Configuration saved.");
@@ -157,11 +166,13 @@ async function toggleYaml(): Promise<void> {
     yamlMode.value = false;
     return;
   }
+  const service = props.service;
+  const scope = scopeGeneration;
   yamlMode.value = true;
   yamlLoading.value = true;
   try {
-    const result = await props.service.getRawConfig();
-    if (!alive) return;
+    const result = await service.getRawConfig();
+    if (!alive || scope !== scopeGeneration || service !== props.service) return;
     yamlText.value = result.yaml ?? "";
     configPath.value = result.path ?? configPath.value;
   } catch (cause) {
@@ -174,9 +185,12 @@ async function toggleYaml(): Promise<void> {
 
 async function saveYaml(): Promise<void> {
   if (yamlSaving.value) return;
+  const service = props.service;
+  const scope = scopeGeneration;
   yamlSaving.value = true;
   try {
-    await props.service.updateRawConfig(yamlText.value);
+    await service.updateRawConfig(yamlText.value);
+    if (!alive || scope !== scopeGeneration || service !== props.service) return;
     modified.value = {};
     await load(true);
     notify("YAML configuration saved.");
@@ -225,6 +239,8 @@ function commitJson(row: ConfigRow): void {
 }
 
 watch(() => props.service, () => {
+  scopeGeneration++;
+  generation++;
   values.value = null;
   schema.value = null;
   defaults.value = null;
