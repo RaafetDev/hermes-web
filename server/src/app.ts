@@ -18,8 +18,9 @@ app.use(helmet({
       objectSrc: ["'none'"],
       scriptSrc: ["'self'"],
       styleSrc: ["'self'", "'unsafe-inline'"],
-      imgSrc: ["'self'", "data:", "blob:"],
-      connectSrc: ["'self'", "ws:", "wss:"]
+      imgSrc: ["'self'", "data:", "blob:", "https:"],
+      // The dashboard endpoint is user-configurable, so allow its HTTPS/HTTP API and WS transports.
+      connectSrc: ["'self'", "https:", "http:", "ws:", "wss:"]
     }
   }
 }));
@@ -53,6 +54,12 @@ app.get("/api/health", (_request, response) => {
 
 if (process.env.SERVE_CLIENT === "true") {
   const clientDist = fileURLToPath(new URL("../../client/dist/", import.meta.url));
+  app.use((request, response, next) => {
+    if (request.path === "/service-worker.js" || request.path === "/manifest.webmanifest") {
+      response.setHeader("Cache-Control", "no-cache");
+    }
+    next();
+  });
   app.use(express.static(clientDist, {
     index: false,
     fallthrough: true,
