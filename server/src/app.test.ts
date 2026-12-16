@@ -14,6 +14,7 @@ const origin = await new Promise<string>((resolve) => {
 });
 
 after(async () => {
+  server.closeAllConnections();
   await new Promise<void>((resolve, reject) => {
     server.close((error) => error ? reject(error) : resolve());
   });
@@ -45,9 +46,11 @@ test("hosted UI Basic Auth challenges, rejects wrong credentials and accepts the
   try {
     const anonymous = await fetch(protectedOrigin);
     assert.equal(anonymous.status, 401);
+    await anonymous.arrayBuffer();
     assert.match(anonymous.headers.get("www-authenticate") ?? "", /Basic realm="Hermes Web"/);
     const rejected = await fetch(protectedOrigin, { headers: { authorization: `Basic ${Buffer.from("hermes-admin:wrong").toString("base64")}` } });
     assert.equal(rejected.status, 401);
+    await rejected.arrayBuffer();
     const accepted = await fetch(protectedOrigin, { headers: { authorization: `Basic ${Buffer.from("hermes-admin:test-only-secret").toString("base64")}` } });
     assert.equal(accepted.status, 200);
     assert.equal(await accepted.text(), "private");
@@ -57,6 +60,7 @@ test("hosted UI Basic Auth challenges, rejects wrong credentials and accepts the
     assert.equal(bearerRequest.status, 200);
     assert.equal(await bearerRequest.text(), "private");
   } finally {
+    protectedServer.closeAllConnections();
     await new Promise<void>((resolve, reject) => protectedServer.close(error => error ? reject(error) : resolve()));
   }
 });
@@ -90,6 +94,7 @@ test("CSP permits user-selected Hermes dashboard HTTP, HTTPS and WebSocket trans
   assert.match(policy, /connect-src[^;]*http:/);
   assert.match(policy, /connect-src[^;]*wss:/);
   assert.match(policy, /connect-src[^;]*ws:/);
+  await response.arrayBuffer();
 });
 
 test("unknown routes return a stable JSON 404", async () => {
