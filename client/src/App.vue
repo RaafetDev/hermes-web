@@ -99,6 +99,7 @@ const switchingProfileId = ref<string | null>(null);
 const authInfo = ref<GatewayAuthInfo | null>(null);
 const selectedProvider = ref("");
 const token = ref("");
+const proxyManagedAuth = computed(() => typeof window !== "undefined" && window.__HERMES_WEB_CONFIG__?.proxyManagedAuth === true);
 const username = ref("");
 const password = ref("");
 const authMessage = ref("");
@@ -447,11 +448,13 @@ async function probeServer(): Promise<void> {
     if (!info) throw new Error("The dashboard did not return a supported authentication status.");
     authInfo.value = info;
     selectedProvider.value = info.providers[0]?.name ?? "";
-    token.value = info.extractedToken ?? "";
+    token.value = proxyManagedAuth.value ? "proxy-managed" : info.extractedToken ?? "";
     authState.value = "ready";
     authMessage.value = info.authRequired
       ? "Dashboard authentication is required. Choose one of the methods advertised by the server."
-      : "Dashboard is reachable without an authentication gate. Enter the session token if it was not detected automatically.";
+      : proxyManagedAuth.value
+        ? "A protected server-side gateway credential is in use. No Hermes token is exposed to this browser."
+        : "Dashboard is reachable without an authentication gate. Enter the session token if it was not detected automatically.";
   } catch (error) {
     authState.value = "error";
     authError.value = error instanceof Error ? error.message : "Could not reach the Hermes dashboard.";
@@ -1003,7 +1006,7 @@ onUnmounted(() => {
               <div v-if="authInfo" class="auth-details">
                 <div class="auth-mode-line">
                   <span class="status-dot"></span>
-                  <strong>{{ authMode === "token" ? "Session token" : authMode === "password" ? "Password sign-in" : "Browser sign-in" }}</strong>
+                  <strong>{{ proxyManagedAuth && authMode === "token" ? "Server-managed gateway credential" : authMode === "token" ? "Session token" : authMode === "password" ? "Password sign-in" : "Browser sign-in" }}</strong>
                 </div>
 
                 <div v-if="authInfo.providers.length > 1" class="field">
@@ -1013,7 +1016,10 @@ onUnmounted(() => {
                   </select>
                 </div>
 
-                <div v-if="authMode === 'token'" class="field">
+                <p v-if="authMode === 'token' && proxyManagedAuth" class="muted">
+                  The gateway token remains on the Hermes host and is injected by the private tunnel. You do not need to paste a token.
+                </p>
+                <div v-else-if="authMode === 'token'" class="field">
                   <label class="field-label" for="session-token">Session token</label>
                   <input id="session-token" v-model="token" class="field-input" type="password" autocomplete="off" spellcheck="false" />
                 </div>
