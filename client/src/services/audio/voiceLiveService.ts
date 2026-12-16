@@ -84,9 +84,32 @@ export class HermesVoiceLiveService {
     }
   }
 
-  fetchGeminiModels(includeAll = false): Promise<GeminiLiveModelsResponse> {
+  async fetchGeminiModels(includeAll = false): Promise<GeminiLiveModelsResponse> {
     const query = new URLSearchParams({ include_all: String(includeAll) });
-    return this.client.request<GeminiLiveModelsResponse>(`api/audio/voice-live/gemini/models?${query.toString()}`);
+    const raw = await this.client.request<unknown>(`api/audio/voice-live/gemini/models?${query.toString()}`);
+    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+      throw new Error("Hermes returned an invalid Gemini Live model catalogue");
+    }
+    const value = raw as Record<string, unknown>;
+    if (!Array.isArray(value.models)) throw new Error("Hermes returned an invalid Gemini Live model list");
+    const models = value.models.map(item => {
+      if (typeof item !== "object" || item === null || Array.isArray(item) || typeof (item as Record<string, unknown>).id !== "string") {
+        throw new Error("Hermes returned a Gemini Live model without its required ID");
+      }
+      const row = item as Record<string, unknown>;
+      return {
+        id: row.id as string,
+        label: typeof row.label === "string" ? row.label : "",
+        description: typeof row.description === "string" ? row.description : "",
+        conversational: typeof row.conversational === "boolean" ? row.conversational : true
+      };
+    });
+    return {
+      ok: value.ok === true,
+      available: value.available === true,
+      models,
+      default: typeof value.default === "string" ? value.default : null
+    };
   }
 }
 
