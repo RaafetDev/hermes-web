@@ -15,7 +15,7 @@
 | `theme/**` | Theme tokens and presets | `client/src/themes/**` | Exact values extracted from source |
 | `notification/**` | Background lifecycle and alerts | Web Push/service worker/server | Browser lifecycle is not Android foreground service |
 | `assistant/**` | Voice assistant integration | Browser speech APIs where available | No parity claim without browser test |
-| `share/**` | Android share intents | Web Share API and upload UI | Feature detection required |
+| `MainActivity.kt`, `share/ShareInbox.kt`, `ShareStaging.kt` | Android `ACTION_SEND` / `ACTION_SEND_MULTIPLE` text and URI staging | `client/public/manifest.webmanifest`, `client/public/service-worker.js`, `client/src/features/share/`, `client/src/App.vue`, `client/src/features/chat/ChatView.vue` | GET text share and multipart POST file/multi-file share are staged as unsent composer content. Browser file bounds mirror Android: 8 files, 10 MiB per file, 20 MiB total. Existing chat attachment pipeline sends only after explicit submission |
 | `shortcuts/**`, `tile/**` | Launcher shortcuts and Quick Settings | PWA shortcuts where supported; tile blocked | Android-only behavior must be documented |
 
 This is a mapping plan, not proof that any row has been implemented.
