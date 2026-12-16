@@ -806,6 +806,10 @@ onMounted(async () => {
       shareInboxError.value = true;
     }
   }
+  if (proxyManagedAuth.value) {
+    await probeServer();
+    if (authState.value === "ready") await validateCredentials();
+  }
 });
 onUnmounted(() => {
   stopGatewayReconnect();
