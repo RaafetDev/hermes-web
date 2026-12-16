@@ -381,7 +381,8 @@ watch(serverUrl, (nextEndpoint) => {
       return;
     }
   }
-  const matchingConnection = savedConnections.value.find(profile => profile.baseUrl === nextEndpoint);
+  const normalizedEndpoint = normalizedConnectionUrl(nextEndpoint);
+  const matchingConnection = savedConnections.value.find(profile => profile.baseUrl === normalizedEndpoint);
   activeConnectionId.value = matchingConnection?.id ?? "";
   if (matchingConnection) localStorage.setItem("hermes-active-connection", matchingConnection.id);
   else localStorage.removeItem("hermes-active-connection");
@@ -582,6 +583,11 @@ function disconnectGateway(): void {
   gatewaySocket?.disconnect();
 }
 
+function normalizedConnectionUrl(value: string): string {
+  try { return ServerEndpoint.parseForBuild(value).baseUrl.toString(); }
+  catch { return ""; }
+}
+
 function saveConnectionProfile(profile: SavedConnectionProfile): void {
   const wasActive = activeConnectionId.value === profile.id;
   savedConnections.value = upsertSavedConnection(savedConnections.value, profile);
@@ -589,7 +595,7 @@ function saveConnectionProfile(profile: SavedConnectionProfile): void {
     authError.value = "Browser storage is unavailable; this connection was not saved permanently.";
     return;
   }
-  if (profile.baseUrl === serverUrl.value || wasActive) {
+  if (profile.baseUrl === normalizedConnectionUrl(serverUrl.value) || wasActive) {
     activeConnectionId.value = profile.id;
     localStorage.setItem("hermes-active-connection", profile.id);
     if (wasActive && profile.baseUrl !== serverUrl.value) serverUrl.value = profile.baseUrl;
