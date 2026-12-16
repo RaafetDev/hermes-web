@@ -21,6 +21,7 @@ const error = ref("");
 const toast = ref("");
 const jsonDrafts = ref<Record<string, string>>({});
 const numberDrafts = ref<Record<string, string>>({});
+const selectDrafts = ref<Record<string, string>>({});
 let alive = true;
 let generation = 0;
 let scopeGeneration = 0;
@@ -201,6 +202,17 @@ async function saveYaml(): Promise<void> {
   }
 }
 
+function updateSearchableSelectDraft(row: ConfigRow, raw: string): void {
+  selectDrafts.value = { ...selectDrafts.value, [row.key]: raw };
+}
+function commitSearchableSelect(row: ConfigRow): void {
+  const raw = selectDrafts.value[row.key] ?? configValueText(row.value);
+  if (row.options.includes(raw)) changeField(row.key, raw);
+  else notify("Choose one of the schema-provided options.");
+  const next = { ...selectDrafts.value };
+  delete next[row.key];
+  selectDrafts.value = next;
+}
 function updateNumberDraft(row: ConfigRow, raw: string): void {
   numberDrafts.value = { ...numberDrafts.value, [row.key]: raw };
   const parsed = raw.trim() === "" ? null : Number(raw);
