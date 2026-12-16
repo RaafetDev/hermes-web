@@ -31,6 +31,17 @@ HOP_BY_HOP = {
 }
 
 
+def rewrite_managed_token_query(path: str) -> str:
+    if not GATEWAY_TOKEN:
+        return path
+    parts = urlsplit(path)
+    query = [
+        (key, GATEWAY_TOKEN if key == "token" and value == "proxy-managed" else value)
+        for key, value in parse_qsl(parts.query, keep_blank_values=True)
+    ]
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
+
+
 class HermesDashboardProxyHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     rbufsize = 0
@@ -144,14 +155,7 @@ class HermesDashboardProxyHandler(BaseHTTPRequestHandler):
         try:
             upstream = socket.create_connection((DASHBOARD_HOST, DASHBOARD_PORT), timeout=10)
             upstream.settimeout(None)
-            path = self.path
-            if GATEWAY_TOKEN:
-                parts = urlsplit(path)
-                query = [
-                    (key, GATEWAY_TOKEN if key == "token" and value == "proxy-managed" else value)
-                    for key, value in parse_qsl(parts.query, keep_blank_values=True)
-                ]
-                path = urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
+            path = rewrite_managed_token_query(self.path)
             lines = [f"{self.command} {path} HTTP/1.1"]
             saw_authorization = False
             for name, value in self.headers.items():
