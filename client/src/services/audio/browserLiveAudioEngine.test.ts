@@ -24,6 +24,7 @@ function makeFakeContext() {
     createBufferSource: vi.fn(() => {
       const source = {
         start: vi.fn(),
+        connect: vi.fn(),
         stop: vi.fn(() => source.onended?.()),
         disconnect: vi.fn(),
         onended: null as (() => void) | null
@@ -121,6 +122,7 @@ describe("BrowserLiveAudioEngine", () => {
   it("closes the audio context and rejects future capture", async () => {
     const fake = makeFakeContext();
     const engine = new BrowserLiveAudioEngine({ audioContextFactory: () => fake.context });
+    engine.enqueuePlayback(new Uint8Array([0, 0]));
     await engine.close();
     expect(fake.raw.close).toHaveBeenCalledOnce();
     await expect(engine.startCapture(16_000, () => undefined, () => undefined)).rejects.toThrow(/closed/);
