@@ -333,7 +333,7 @@ onUnmounted(() => {
           </div>
           <label v-else-if="row.type === 'select' && row.searchable" class="config-field">
             <span>{{ row.label }}</span>
-            <input class="field" :list="'config-options-' + row.key.replaceAll('.', '-')" :value="configValueText(row.value)" @change="changeField(row.key, ($event.target as HTMLInputElement).value)">
+            <input class="field" :list="'config-options-' + row.key.replaceAll('.', '-')" :value="selectDrafts[row.key] ?? configValueText(row.value)" @input="updateSearchableSelectDraft(row, ($event.target as HTMLInputElement).value)" @change="commitSearchableSelect(row)">
             <datalist :id="'config-options-' + row.key.replaceAll('.', '-')">
               <option v-for="option in row.options" :key="option" :value="option" />
             </datalist>
