@@ -79,12 +79,11 @@ export class HermesConfigService {
       : null;
     const defaults = defaultsResult.status === "fulfilled" ? flattenConfig(defaultsResult.value) : null;
     const rawValues = flattenConfig(configResult.value);
-    const raw = schema ? null : null;
     return {
       values: rawValues,
       schema,
       defaults,
-      path: raw
+      path: null
     };
   }
 
