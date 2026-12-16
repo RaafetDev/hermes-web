@@ -220,7 +220,7 @@ export class GptLiveWebRtcTransport implements VoiceLiveTransport {
     this.audio = this.audioElement ?? this.audio ?? this.audioElementFactory();
     const audio = this.audio;
     audio.autoplay = true;
-    audio.playsInline = true;
+    audio.setAttribute("playsinline", "");
     const remoteStream = event.streams[0] ?? new MediaStream([event.track]);
     audio.srcObject = remoteStream;
     event.track.onunmute = () => this.handlers.onSpeakingChange?.(true);
