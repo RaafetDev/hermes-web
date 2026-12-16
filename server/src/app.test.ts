@@ -29,6 +29,15 @@ test("health endpoint returns service identity without exposing framework header
   });
 });
 
+test("CSP permits user-selected Hermes dashboard HTTP, HTTPS and WebSocket transports", async () => {
+  const response = await fetch(`${origin}/api/health`);
+  const policy = response.headers.get("content-security-policy") ?? "";
+  assert.match(policy, /connect-src[^;]*https:/);
+  assert.match(policy, /connect-src[^;]*http:/);
+  assert.match(policy, /connect-src[^;]*wss:/);
+  assert.match(policy, /connect-src[^;]*ws:/);
+});
+
 test("unknown routes return a stable JSON 404", async () => {
   const response = await fetch(`${origin}/api/not-a-route`);
   assert.equal(response.status, 404);
