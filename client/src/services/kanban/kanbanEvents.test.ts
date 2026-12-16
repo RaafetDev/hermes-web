@@ -4,6 +4,7 @@ import { HermesKanbanEventsClient, parseKanbanEventsFrame } from "./kanbanEvents
 
 class FakeWebSocket {
   readyState = 0;
+  constructor(readonly url: string) {}
   onopen: ((event: Event) => void) | null = null;
   onmessage: ((event: MessageEvent) => void) | null = null;
   onerror: ((event: Event) => void) | null = null;
@@ -50,7 +51,7 @@ describe("HermesKanbanEventsClient", () => {
     const client = new HermesKanbanEventsClient({
       endpoint,
       authentication: { mode: "token", accessToken: "session-token" },
-      socketFactory: url => { urls.push(url); const socket = new FakeWebSocket(); sockets.push(socket); return socket as unknown as WebSocket; }
+      socketFactory: url => { urls.push(url); const socket = new FakeWebSocket(url); sockets.push(socket); return socket as unknown as WebSocket; }
     });
     client.connect("work", 12, envelope => batches.push(envelope.cursor ?? 0), status => statuses.push(status));
     await Promise.resolve();
@@ -76,11 +77,12 @@ describe("HermesKanbanEventsClient", () => {
       endpoint,
       authentication: { mode: "cookie" },
       fetcher,
-      socketFactory: () => { const socket = new FakeWebSocket(); sockets.push(socket); return socket as unknown as WebSocket; }
+      socketFactory: url => { const socket = new FakeWebSocket(url); sockets.push(socket); return socket as unknown as WebSocket; }
     });
     client.connect("work", 4, () => undefined, () => undefined);
     await vi.waitFor(() => expect(sockets).toHaveLength(1));
-    expect(new URL((sockets[0] as unknown as { url?: string }).url ?? "wss://dashboard.test/").searchParams.get("ticket")).toBeNull();
+    expect(new URL(sockets[0]!.url).searchParams.get("ticket")).toBe("fresh-ticket");
+    expect(fetcher).toHaveBeenCalledOnce();
     client.disconnect();
   });
 });
