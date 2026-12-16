@@ -72,7 +72,7 @@ describe("HermesVoiceLiveService", () => {
     expect(url.searchParams.get("profile")).toBe("default");
     expect(new Headers(init?.headers).has("Authorization")).toBe(false);
     expect(JSON.parse(String(init?.body))).toEqual({
-      engine: "gemini-live", sdp: "", resume_handle: "resume-1", no_search: true
+      engine: "gemini-live", resume_handle: "resume-1", no_search: true
     });
     expect(init?.signal).toBeInstanceOf(AbortSignal);
     expect(result.token).toBe("one-use");
@@ -84,8 +84,7 @@ describe("HermesVoiceLiveService", () => {
     const history = [{ type: "message", role: "user", content: [{ type: "input_text", text: "hello" }] }];
     await service.createSession("gpt-live", { sdp: "offer-sdp", history, model: " realtime ", voice: " alloy " });
     expect(JSON.parse(String(fetcher.mock.calls[0]![1]?.body))).toEqual({
-      engine: "gpt-live", sdp: "offer-sdp", history, model: "realtime", voice: "alloy",
-      resume_handle: "", no_search: false
+      engine: "gpt-live", sdp: "offer-sdp", history, model: "realtime", voice: "alloy"
     });
   });
 
