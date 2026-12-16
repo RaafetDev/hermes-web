@@ -23,6 +23,12 @@ export interface KanbanTask {
   createdAt?: number | null;
   latestSummary?: string | null;
   commentCount?: number;
+  linkCounts?: { parents: number; children: number } | null;
+  progress?: { done: number; total: number } | null;
+  warnings?: { count: number; highestSeverity?: string | null } | null;
+  startedAt?: number | null;
+  workerPid?: number | null;
+  lastHeartbeatAt?: number | null;
   currentRunId?: number | null;
   workflowTemplateId?: string | null;
   currentStepKey?: string | null;
