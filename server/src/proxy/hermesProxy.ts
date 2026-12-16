@@ -25,7 +25,7 @@ function parseUpstream(raw: string | undefined): URL | null {
   if (!raw?.trim()) return null;
   const url = new URL(raw);
   if (url.protocol !== "http:" && url.protocol !== "https:") throw new TypeError("Hermes upstream must use HTTP or HTTPS");
-  const loopback = url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "::1";
+  const loopback = url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "::1" || url.hostname === "[::1]";
   if (url.protocol === "http:" && !loopback) throw new TypeError("Remote Hermes upstreams must use HTTPS to protect credentials and transcripts");
   if (url.username || url.password || url.search || url.hash || url.pathname !== "/") {
     throw new TypeError("Hermes upstream must be an origin URL without credentials, path, query or fragment");
@@ -93,6 +93,7 @@ function rewriteSetCookie(value: string): string {
 }
 
 function rewriteLocation(value: string, upstreamOrigin: string, internalOrigin: string): string {
+  if (value.startsWith("/") && !value.startsWith("/proxy/")) return `/proxy${value}`;
   try {
     const location = new URL(value);
     if (location.origin === upstreamOrigin || location.origin === internalOrigin) {
