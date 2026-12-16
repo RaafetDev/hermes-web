@@ -51,3 +51,50 @@ export interface UpdateKanbanTaskResponse { task?: KanbanTask | null; }
 export interface BulkKanbanTaskResult { id: string; ok: boolean; error?: string | null; }
 export interface BulkKanbanTasksResponse { results: BulkKanbanTaskResult[]; }
 export interface KanbanTaskAction { targetStatus: string; needsConfirm?: boolean; needsSummary?: boolean; }
+
+
+// Task-detail contracts copied from KanbanTaskModels.kt and KanbanActivityModels.kt.
+export interface KanbanTaskLinks { parents: string[]; children: string[]; }
+export interface KanbanTaskComment { id: number; author: string; body: string; createdAt: number; }
+export interface KanbanTaskDetailEvent { id: number; kind: string; payload?: unknown; createdAt: number; }
+export interface KanbanTaskDiagnosticAction { kind: string; label: string; payload?: Record<string, unknown>; suggested?: boolean; }
+export interface KanbanTaskDiagnostic { kind: string; severity: string; title: string; detail: string; actions?: KanbanTaskDiagnosticAction[]; count?: number; lastSeenAt?: number; data?: Record<string, unknown>; }
+export interface KanbanTaskFull extends KanbanTask {
+  maxRuntimeSeconds?: number | null; result?: string | null; createdBy?: string | null;
+  modelOverride?: string | null; providerOverride?: string | null; reasoningEffort?: string | null;
+  completedAt?: number | null; lastFailureError?: string | null; workspaceKind?: string | null;
+  workspacePath?: string | null; branchName?: string | null; consecutiveFailures?: number;
+  diagnostics?: KanbanTaskDiagnostic[];
+}
+export interface KanbanTaskRun {
+  id: number; taskId?: string | null; profile?: string | null; stepKey?: string | null;
+  status: string; claimLock?: string | null; claimExpires?: number | null;
+  maxRuntimeSeconds?: number | null; lastHeartbeatAt?: number | null; outcome?: string | null;
+  summary?: string | null; error?: string | null; metadata?: unknown; workerPid?: number | null;
+  startedAt?: number | null; endedAt?: number | null;
+}
+export interface KanbanTaskAttachment {
+  id: number; taskId?: string | null; filename: string; contentType?: string | null;
+  size?: number | null; uploadedBy?: string | null; storedPath?: string | null; createdAt?: number | null;
+}
+export interface KanbanTaskDetailResponse {
+  task: KanbanTaskFull; comments?: KanbanTaskComment[]; events?: KanbanTaskDetailEvent[];
+  attachments?: KanbanTaskAttachment[] | null; links?: KanbanTaskLinks; childResults?: Array<{
+    id: string; title: string; status: string; latestSummary?: string | null; result?: string | null;
+  }>; runs?: KanbanTaskRun[];
+}
+export interface KanbanWorkerLog { taskId: string; path?: string | null; exists?: boolean; sizeBytes?: number; content?: string; truncated?: boolean; }
+export interface KanbanTaskEstimate { ok: boolean; reason?: string | null; estTokens?: number | null; complexity?: string | null; rationale?: string | null; model?: string | null; }
+export interface KanbanTaskReassignRequest { profile?: string | null; reclaimFirst?: boolean; reason?: string | null; }
+export interface KanbanTaskReassignResponse { ok?: boolean; taskId: string; assignee?: string | null; }
+export interface KanbanTaskReclaimResponse { ok?: boolean; taskId: string; }
+export interface KanbanTaskLinkResponse { ok: boolean; gated?: boolean; }
+export interface KanbanTaskLinkRequest { parentId: string; childId: string; }
+export interface KanbanTaskRunResponse { run: KanbanTaskRun; }
+export interface KanbanTaskRunInspection {
+  runId: number; alive: boolean; pid?: number | null; reason?: string | null;
+  cpuPercent?: number | null; memoryRssBytes?: number | null; memoryVmsBytes?: number | null;
+  numThreads?: number | null; numFds?: number | null; status?: string | null;
+  createTime?: number | null; cmdline?: string[] | null; error?: string | null;
+}
+export interface KanbanTaskTerminateResponse { ok: boolean; runId: number; taskId: string; }
