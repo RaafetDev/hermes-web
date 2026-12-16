@@ -1,6 +1,6 @@
 import http, { type IncomingMessage, type Server, type ServerResponse, type OutgoingHttpHeaders } from "node:http";
 import https from "node:https";
-import type { Socket } from "node:net";
+import type { Duplex } from "node:stream";
 import type { RequestHandler } from "express";
 import { isWebAuthAuthorized } from "../security/basicAuth.js";
 
@@ -160,7 +160,7 @@ export function createHermesProxyMiddleware(options: HermesProxyOptions): Reques
   };
 }
 
-function writeUpgradeFailure(socket: Socket, status: number, label: string): void {
+function writeUpgradeFailure(socket: Duplex, status: number, label: string): void {
   const body = `${label}\n`;
   socket.end(
     `HTTP/1.1 ${status} ${label}\r\nConnection: close\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`
