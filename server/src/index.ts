@@ -14,6 +14,7 @@ if (process.env.SERVE_CLIENT === "true") {
     upstreamHostHeader: process.env.HERMES_UPSTREAM_HOST_HEADER,
     upstreamOrigin: process.env.HERMES_UPSTREAM_ORIGIN,
     upstreamCaBase64: process.env.HERMES_UPSTREAM_CA_BASE64,
+    upstreamProxySecret: process.env.HERMES_UPSTREAM_PROXY_SECRET,
     authUsername: process.env.HERMES_WEB_AUTH_USERNAME,
     authPassword: process.env.HERMES_WEB_AUTH_PASSWORD,
     authSecret: process.env.HERMES_WEB_AUTH_SECRET
