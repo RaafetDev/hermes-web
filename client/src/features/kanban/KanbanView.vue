@@ -214,7 +214,7 @@ async function downloadTaskAttachment(attachment: KanbanTaskAttachment): Promise
     const anchor = document.createElement("a");
     anchor.href = url; anchor.download = attachment.filename || `attachment-${attachment.id}`;
     document.body.appendChild(anchor); anchor.click(); anchor.remove();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   } catch (cause) { error.value = cause instanceof Error ? cause.message : "Could not download attachment."; }
   finally { attachmentBusy.value = false; }
 }
