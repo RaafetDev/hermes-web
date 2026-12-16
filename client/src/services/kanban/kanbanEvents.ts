@@ -105,7 +105,7 @@ export class HermesKanbanEventsClient {
     this.cursor = null;
     this.onEvents = undefined;
     this.onStatus = undefined;
-    if (socket && socket.readyState < WebSocket.CLOSING) {
+    if (socket && socket.readyState < 2) {
       try { socket.close(1000, "Kanban stream stopped"); } catch { socket.close(); }
     }
     if (notify && wasActive) this.emitStatus("disconnected");
