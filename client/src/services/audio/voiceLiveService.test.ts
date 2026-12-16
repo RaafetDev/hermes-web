@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { HermesApiError } from "../http/httpClient";
 import { ServerEndpoint } from "../network/serverEndpoint";
 import { HermesVoiceLiveService } from "./voiceLiveService";
-import { normalizeVoiceLiveStatus, voiceLiveApiKeyRejected } from "@hermes-web/shared/types";
+import { activeVoiceLiveEngine, availableVoiceLiveEngines, normalizeVoiceLiveStatus, voiceLiveApiKeyRejected } from "@hermes-web/shared/types";
 
 const endpoint = ServerEndpoint.parse("https://dashboard.test/gateway/");
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), {
@@ -36,6 +36,17 @@ describe("normalizeVoiceLiveStatus", () => {
 
   it("falls back to chained when no auto engine is available", () => {
     expect(normalizeVoiceLiveStatus({ selected: "auto", mode: "auto", engines: {} }).mode).toBe("chained");
+  });
+
+  it("offers the resolved available engine, not merely the selected preference", () => {
+    const status = normalizeVoiceLiveStatus({
+      selected: "auto", mode: "gemini-live", available: false,
+      engines: { "gemini-live": { available: true }, "grok-live": { available: true } }
+    });
+    expect(activeVoiceLiveEngine(status)).toBe("gemini-live");
+    expect(availableVoiceLiveEngines(status)).toEqual(["grok-live", "gemini-live"]);
+    const unavailable = normalizeVoiceLiveStatus({ selected: "gpt-live", mode: "gpt-live", available: false, engines: { "gpt-live": { available: false } } });
+    expect(activeVoiceLiveEngine(unavailable)).toBeNull();
   });
 
   it("recognizes the structured vendor API-key rejection detail", () => {
@@ -111,6 +122,18 @@ describe("HermesVoiceLiveService", () => {
     expect(url.pathname).toBe("/gateway/api/audio/voice-live/gemini/models");
     expect(url.searchParams.get("include_all")).toBe("true");
     expect(result.models[0]?.id).toBe("gemini-live");
+  });
+
+  it("applies Android defaults to omitted Gemini model fields", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(json({
+      ok: true, available: true, models: [{ id: "gemini-live" }]
+    }));
+    const service = new HermesVoiceLiveService({ endpoint, authentication: { mode: "cookie" }, fetcher });
+    await expect(service.fetchGeminiModels()).resolves.toEqual({
+      ok: true, available: true,
+      models: [{ id: "gemini-live", label: "", description: "", conversational: true }],
+      default: null
+    });
   });
 
   it("rejects unsupported engines before sending a request", async () => {
