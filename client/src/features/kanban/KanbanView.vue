@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import type { KanbanBoard, KanbanBoardResponse, KanbanTask, KanbanTaskDetailResponse, KanbanWorkerLog } from "@hermes-web/shared/types";
+import type { KanbanBoard, KanbanBoardResponse, KanbanTask, KanbanTaskAttachment, KanbanTaskDetailResponse, KanbanWorkerLog } from "@hermes-web/shared/types";
 import { HermesKanbanService } from "../../services/kanban/kanbanService";
 import { filterKanbanTasks, kanbanActionsForStatus, kanbanTaskStatusLabel } from "./kanbanModel";
 
@@ -30,6 +30,8 @@ const detailTaskId = ref("");
 const commentDraft = ref("");
 const taskLog = ref<KanbanWorkerLog | null>(null);
 const logLoading = ref(false);
+const attachmentBusy = ref(false);
+const attachmentInput = ref<HTMLInputElement | null>(null);
 let generation = 0;
 
 const allTasks = computed(() => boardData.value?.columns.flatMap(column => column.tasks) ?? []);
@@ -173,6 +175,56 @@ async function loadTaskLog(): Promise<void> {
   catch (cause) { error.value = cause instanceof Error ? cause.message : "Could not load worker log."; }
   finally { logLoading.value = false; }
 }
+async function refreshAttachments(): Promise<void> {
+  if (!detail.value || !selectedBoard.value) return;
+  const taskId = detail.value.task.id;
+  attachmentBusy.value = true;
+  try {
+    const result = await props.service.listAttachments(taskId, selectedBoard.value);
+    if (detail.value?.task.id === taskId) detail.value = { ...detail.value, attachments: result.attachments ?? [] };
+  } catch (cause) { error.value = cause instanceof Error ? cause.message : "Could not load attachments."; }
+  finally { attachmentBusy.value = false; }
+}
+async function uploadAttachments(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement;
+  const files = Array.from(input.files ?? []);
+  input.value = "";
+  if (!files.length || !detail.value || !selectedBoard.value) return;
+  const taskId = detail.value.task.id;
+  attachmentBusy.value = true; error.value = "";
+  try {
+    for (const file of files) await props.service.uploadAttachment(taskId, selectedBoard.value, file);
+    await refreshAttachments();
+    notice.value = files.length === 1 ? "Attachment uploaded." : `${files.length} attachments uploaded.`;
+  } catch (cause) { error.value = cause instanceof Error ? cause.message : "Could not upload attachment."; }
+  finally { attachmentBusy.value = false; }
+}
+async function downloadTaskAttachment(attachment: KanbanTaskAttachment): Promise<void> {
+  if (!selectedBoard.value) return;
+  attachmentBusy.value = true; error.value = "";
+  try {
+    const response = await props.service.downloadAttachment(attachment.id, selectedBoard.value);
+    if (!response.ok) throw new Error(`Download failed (HTTP ${response.status}).`);
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url; anchor.download = attachment.filename || `attachment-${attachment.id}`;
+    document.body.appendChild(anchor); anchor.click(); anchor.remove();
+    URL.revokeObjectURL(url);
+  } catch (cause) { error.value = cause instanceof Error ? cause.message : "Could not download attachment."; }
+  finally { attachmentBusy.value = false; }
+}
+async function deleteTaskAttachment(attachment: KanbanTaskAttachment): Promise<void> {
+  if (!selectedBoard.value || !detail.value) return;
+  if (!window.confirm(`Delete attachment "${attachment.filename}"?`)) return;
+  attachmentBusy.value = true; error.value = "";
+  try {
+    await props.service.deleteAttachment(attachment.id, selectedBoard.value);
+    await refreshAttachments();
+    notice.value = "Attachment deleted.";
+  } catch (cause) { error.value = cause instanceof Error ? cause.message : "Could not delete attachment."; }
+  finally { attachmentBusy.value = false; }
+}
 async function deleteTask(): Promise<void> {
   const task = confirmDeleteTask.value;
   if (!task || !selectedBoard.value) return;
@@ -275,6 +327,18 @@ onUnmounted(() => { generation++; });
         <form class="kanban-comment-form" @submit.prevent="postComment"><label for="kanban-comment">Add a comment</label><textarea id="kanban-comment" v-model="commentDraft" class="field-input" rows="2" maxlength="10000" required /><button class="primary-button" :disabled="saving || !commentDraft.trim()">Post comment</button></form>
         <div v-if="detail.events?.length" class="kanban-detail-section"><h4>Activity</h4><ul><li v-for="event in detail.events" :key="event.id">{{ event.kind }} · {{ new Date(event.createdAt * 1000).toLocaleString() }}</li></ul></div>
         <div v-if="detail.runs?.length" class="kanban-detail-section"><h4>Runs</h4><ul><li v-for="run in detail.runs" :key="run.id">#{{ run.id }} · {{ run.status }}<span v-if="run.summary"> — {{ run.summary }}</span></li></ul></div>
+        <div class="kanban-detail-section kanban-attachments">
+          <div class="kanban-attachments-heading"><h4>Attachments ({{ detail.attachments?.length ?? 0 }})</h4><div class="kanban-toolbar">
+            <button class="control compact" :disabled="attachmentBusy" @click="refreshAttachments">{{ attachmentBusy ? "Working…" : "Refresh files" }}</button>
+            <button class="primary-button compact" :disabled="attachmentBusy" @click="attachmentInput?.click()">Upload files</button>
+            <input ref="attachmentInput" class="visually-hidden" type="file" multiple @change="uploadAttachments" />
+          </div></div>
+          <p v-if="!detail.attachments?.length" class="muted">No attachments yet.</p>
+          <ul v-else class="kanban-attachment-list"><li v-for="attachment in detail.attachments" :key="attachment.id">
+            <div class="kanban-attachment-info"><strong>{{ attachment.filename || `File #${attachment.id}` }}</strong><span class="muted">{{ attachment.size != null ? `${Math.ceil(attachment.size / 1024)} KB` : "" }}<template v-if="attachment.uploadedBy"> · {{ attachment.uploadedBy }}</template></span></div>
+            <div class="kanban-toolbar"><button class="control compact" :disabled="attachmentBusy" @click="downloadTaskAttachment(attachment)">Download</button><button class="control compact danger" :disabled="attachmentBusy" @click="deleteTaskAttachment(attachment)">Delete</button></div>
+          </li></ul>
+        </div>
         <div class="kanban-detail-section"><button class="control" :disabled="logLoading" @click="loadTaskLog">{{ logLoading ? "Loading log…" : "Load worker log" }}</button><pre v-if="taskLog" class="kanban-log">{{ taskLog.content || "No worker log content." }}</pre></div>
       </template>
     </section>
@@ -288,5 +352,5 @@ onUnmounted(() => { generation++; });
 </template>
 
 <style scoped>
-.kanban-view{display:grid;gap:16px;min-width:0}.kanban-detail{display:grid;gap:12px}.kanban-detail-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.kanban-detail-heading h3{margin:0}.kanban-detail-heading p{margin:4px 0}.kanban-detail-body{white-space:pre-wrap;overflow-wrap:anywhere}.kanban-detail-section{display:grid;gap:8px}.kanban-detail-section h4{margin:0}.kanban-comment{padding:10px;border-radius:10px;background:var(--md-sys-color-surface-container-low)}.kanban-comment p{margin:5px 0 0;white-space:pre-wrap}.kanban-comment-form{display:grid;gap:8px}.kanban-comment-form textarea{width:100%}.kanban-log{max-height:320px;overflow:auto;padding:12px;border-radius:10px;background:var(--md-sys-color-surface-container-high);white-space:pre-wrap;overflow-wrap:anywhere}.kanban-heading,.kanban-toolbar,.kanban-boardbar,.kanban-taskbar,.kanban-board-actions,.kanban-task-title,.kanban-task-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.kanban-heading,.kanban-boardbar,.kanban-taskbar{justify-content:space-between}.kanban-heading h2{margin:0}.kanban-heading p{margin:5px 0 0}.kanban-form,.kanban-inline-form{display:grid;gap:12px;max-width:620px}.kanban-form h3{margin:0}.kanban-form label,.kanban-inline-form label,.kanban-board-select{display:grid;gap:6px;min-width:0}.kanban-form .field-input,.kanban-inline-form .field-input,.kanban-board-select .field-input,.kanban-search{width:100%;min-width:0}.kanban-boardbar{padding:12px 0;border-block:1px solid var(--md-sys-color-outline-variant)}.kanban-board-select{min-width:min(320px,100%);flex:1}.kanban-search{max-width:480px;flex:1}.kanban-columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px;align-items:start}.kanban-column{min-width:0;border:1px solid var(--md-sys-color-outline-variant);border-radius:16px;padding:12px;background:var(--md-sys-color-surface-container-low)}.kanban-column>header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.kanban-column h3{margin:0;font-size:1rem}.kanban-count{border-radius:999px;padding:2px 9px;background:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container);font-size:.8rem}.kanban-empty{color:var(--md-sys-color-on-surface-variant);font-size:.88rem}.kanban-task{padding:12px;margin:0 0 10px;display:grid;gap:8px;background:var(--md-sys-color-surface-container)}.kanban-task-title{justify-content:space-between;align-items:flex-start}.kanban-task-title strong{overflow-wrap:anywhere}.kanban-task-body{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:100px;overflow:auto}.kanban-meta{display:flex;gap:8px;flex-wrap:wrap;color:var(--md-sys-color-on-surface-variant);font-size:.78rem}.kanban-task-id{font: .72rem ui-monospace,monospace;color:var(--md-sys-color-on-surface-variant);overflow-wrap:anywhere}.kanban-task-actions{padding-top:6px;border-top:1px solid var(--md-sys-color-outline-variant)}.compact{font-size:.76rem;padding:5px 9px}.danger{color:var(--md-sys-color-error)}.danger-button{background:var(--md-sys-color-error)!important;color:var(--md-sys-color-on-error)!important}.kanban-confirm{position:sticky;bottom:12px;z-index:2;box-shadow:0 6px 24px #0002}.kanban-inline-form{grid-template-columns:minmax(0,1fr) auto auto;align-items:end}.kanban-inline-form label{grid-column:1/-1}@media(max-width:640px){.kanban-inline-form{grid-template-columns:1fr 1fr}.kanban-inline-form label{grid-column:1/-1}.kanban-heading{align-items:flex-start}.kanban-taskbar{align-items:stretch}.kanban-taskbar>*{width:100%;max-width:none}}
+.kanban-view{display:grid;gap:16px;min-width:0}.kanban-detail{display:grid;gap:12px}.kanban-detail-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.kanban-detail-heading h3{margin:0}.kanban-detail-heading p{margin:4px 0}.kanban-detail-body{white-space:pre-wrap;overflow-wrap:anywhere}.kanban-detail-section{display:grid;gap:8px}.kanban-attachments-heading,.kanban-attachment-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.kanban-attachments-heading h4{margin:0}.kanban-attachment-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}.kanban-attachment-list li{padding:10px;border:1px solid var(--md-sys-color-outline-variant);border-radius:10px}.kanban-attachment-info{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}.visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.kanban-detail-section h4{margin:0}.kanban-comment{padding:10px;border-radius:10px;background:var(--md-sys-color-surface-container-low)}.kanban-comment p{margin:5px 0 0;white-space:pre-wrap}.kanban-comment-form{display:grid;gap:8px}.kanban-comment-form textarea{width:100%}.kanban-log{max-height:320px;overflow:auto;padding:12px;border-radius:10px;background:var(--md-sys-color-surface-container-high);white-space:pre-wrap;overflow-wrap:anywhere}.kanban-heading,.kanban-toolbar,.kanban-boardbar,.kanban-taskbar,.kanban-board-actions,.kanban-task-title,.kanban-task-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.kanban-heading,.kanban-boardbar,.kanban-taskbar{justify-content:space-between}.kanban-heading h2{margin:0}.kanban-heading p{margin:5px 0 0}.kanban-form,.kanban-inline-form{display:grid;gap:12px;max-width:620px}.kanban-form h3{margin:0}.kanban-form label,.kanban-inline-form label,.kanban-board-select{display:grid;gap:6px;min-width:0}.kanban-form .field-input,.kanban-inline-form .field-input,.kanban-board-select .field-input,.kanban-search{width:100%;min-width:0}.kanban-boardbar{padding:12px 0;border-block:1px solid var(--md-sys-color-outline-variant)}.kanban-board-select{min-width:min(320px,100%);flex:1}.kanban-search{max-width:480px;flex:1}.kanban-columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px;align-items:start}.kanban-column{min-width:0;border:1px solid var(--md-sys-color-outline-variant);border-radius:16px;padding:12px;background:var(--md-sys-color-surface-container-low)}.kanban-column>header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.kanban-column h3{margin:0;font-size:1rem}.kanban-count{border-radius:999px;padding:2px 9px;background:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container);font-size:.8rem}.kanban-empty{color:var(--md-sys-color-on-surface-variant);font-size:.88rem}.kanban-task{padding:12px;margin:0 0 10px;display:grid;gap:8px;background:var(--md-sys-color-surface-container)}.kanban-task-title{justify-content:space-between;align-items:flex-start}.kanban-task-title strong{overflow-wrap:anywhere}.kanban-task-body{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:100px;overflow:auto}.kanban-meta{display:flex;gap:8px;flex-wrap:wrap;color:var(--md-sys-color-on-surface-variant);font-size:.78rem}.kanban-task-id{font: .72rem ui-monospace,monospace;color:var(--md-sys-color-on-surface-variant);overflow-wrap:anywhere}.kanban-task-actions{padding-top:6px;border-top:1px solid var(--md-sys-color-outline-variant)}.compact{font-size:.76rem;padding:5px 9px}.danger{color:var(--md-sys-color-error)}.danger-button{background:var(--md-sys-color-error)!important;color:var(--md-sys-color-on-error)!important}.kanban-confirm{position:sticky;bottom:12px;z-index:2;box-shadow:0 6px 24px #0002}.kanban-inline-form{grid-template-columns:minmax(0,1fr) auto auto;align-items:end}.kanban-inline-form label{grid-column:1/-1}@media(max-width:640px){.kanban-inline-form{grid-template-columns:1fr 1fr}.kanban-inline-form label{grid-column:1/-1}.kanban-heading{align-items:flex-start}.kanban-taskbar{align-items:stretch}.kanban-taskbar>*{width:100%;max-width:none}}
 </style>
