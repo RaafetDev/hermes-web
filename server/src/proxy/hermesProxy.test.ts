@@ -19,7 +19,7 @@ async function listen(server: Server): Promise<string> {
 }
 afterEach(async () => {
   await Promise.all(servers.splice(0).map(server => new Promise<void>(resolve => {
-    for (const socket of (server as Server & { _connections?: Set<net.Socket> })._connections ?? []) socket.destroy();
+    server.closeAllConnections();
     server.close(() => resolve());
   })));
 });
@@ -96,9 +96,9 @@ test("WebSocket upgrade proxy authenticates the UI cookie and rewrites the gatew
   const expires = Date.now() + 60_000;
   const sessionCookie = createWebAuthSessionToken(expires, secret);
   const upstream = createServer();
-  let upstreamRequest: { url?: string; host?: string; origin?: string; cookie?: string } | null = null;
+  const upstreamRequest: { current: { url?: string; host?: string; origin?: string; cookie?: string } | null } = { current: null };
   upstream.on("upgrade", (request, socket) => {
-    upstreamRequest = {
+    upstreamRequest.current = {
       url: request.url,
       host: request.headers.host,
       origin: request.headers.origin,
@@ -153,9 +153,9 @@ test("WebSocket upgrade proxy authenticates the UI cookie and rewrites the gatew
     setTimeout(() => reject(new Error("WebSocket proxy handshake timed out")), 3_000);
   });
   assert.match(responseText, /^HTTP\/1\.1 101 Switching Protocols/);
-  assert.equal(upstreamRequest?.url, "/api/ws?ticket=one-use");
-  assert.equal(upstreamRequest?.host, "127.0.0.1:9119");
-  assert.equal(upstreamRequest?.origin, "http://127.0.0.1:9119");
-  assert.equal(upstreamRequest?.cookie, "upstream_session=keep");
+  assert.equal(upstreamRequest.current?.url, "/api/ws?ticket=one-use");
+  assert.equal(upstreamRequest.current?.host, "127.0.0.1:9119");
+  assert.equal(upstreamRequest.current?.origin, "http://127.0.0.1:9119");
+  assert.equal(upstreamRequest.current?.cookie, "upstream_session=keep");
   socket.destroy();
 });
