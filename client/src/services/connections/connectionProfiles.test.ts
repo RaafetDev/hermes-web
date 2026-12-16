@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ServerEndpoint } from "../network/serverEndpoint";
 import {
   loadSavedConnections,
   normalizeSavedConnection,
@@ -25,7 +26,8 @@ describe("saved dashboard connections", () => {
     });
     expect(() => normalizeSavedConnection({ id: "a", name: "Bad", baseUrl: "https://user:pass@host/" })).toThrow();
     expect(() => normalizeSavedConnection({ id: "a", name: "Bad", baseUrl: "https://host/?token=x" })).toThrow();
-    expect(() => normalizeSavedConnection({ id: "a", name: "Bad", baseUrl: "http://host/" })).toThrow();
+    expect(normalizeSavedConnection({ id: "a", name: "Trusted LAN", baseUrl: "http://host/" }).baseUrl).toBe("http://host/");
+    expect(ServerEndpoint.parseForBuild("http://host/").securityWarning).toBeTruthy();
   });
 
   it("keeps trusted development HTTP URLs but marks them through the endpoint policy", () => {
