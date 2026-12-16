@@ -117,13 +117,13 @@ watch(() => props.locked, locked => {
       </div>
     </form>
 
-    <div v-if="!sortedProfiles.length && !name" class="panel connections-empty">
+    <div v-if="!sortedProfiles.length && !editorOpen" class="panel connections-empty">
       <h2>No saved connections</h2>
       <p class="muted">Add a dashboard address to keep it available for quick switching. The current connection can be saved too.</p>
       <button class="primary-button" type="button" :disabled="locked" @click="beginAdd">Add first connection</button>
     </div>
 
-    <div v-else class="connections-list">
+    <div v-else-if="sortedProfiles.length" class="connections-list">
       <article v-for="profile in sortedProfiles" :key="profile.id" class="panel connection-card" :class="{ 'connection-active': profile.baseUrl === activeNormalized }">
         <div class="connection-main">
           <div class="connection-title-row">
