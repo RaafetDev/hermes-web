@@ -72,7 +72,7 @@ test("REST proxy rewrites Host and Origin, forwards bearer/cookies and strips th
   assert.equal(payload.body, JSON.stringify({ prompt: "hello" }));
   assert.match(response.headers.get("set-cookie") ?? "", /upstream_session=abc/);
   assert.doesNotMatch(response.headers.get("set-cookie") ?? "", /Domain=/i);
-  assert.match(response.headers.get("set-cookie") ?? "", /Path=\\/proxy\\//);
+  assert.match(response.headers.get("set-cookie") ?? "", /Path=\/proxy\//);
   assert.equal(response.headers.get("location"), "/proxy/login");
 });
 
