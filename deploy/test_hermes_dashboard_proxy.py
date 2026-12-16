@@ -22,6 +22,7 @@ class FakeDashboardHandler(BaseHTTPRequestHandler):
             "path": self.path,
             "host": self.headers.get("Host"),
             "origin": self.headers.get("Origin"),
+            "authorization": self.headers.get("Authorization"),
             "secret": self.headers.get("X-Hermes-Proxy-Secret"),
             "body": body.decode("utf-8"),
         }
@@ -51,6 +52,7 @@ class DashboardProxyTests(unittest.TestCase):
         cls.dashboard_port = cls.dashboard.server_address[1]
         os.environ["HERMES_DASHBOARD_PORT"] = str(cls.dashboard_port)
         os.environ["HERMES_PROXY_SHARED_SECRET"] = cls.secret
+        os.environ["GATEWAY_TOKEN"] = "test-gateway-token"
         spec = importlib.util.spec_from_file_location(
             "hermes_dashboard_proxy",
             Path(__file__).with_name("hermes_dashboard_proxy.py"),
@@ -102,6 +104,27 @@ class DashboardProxyTests(unittest.TestCase):
             self.assertEqual(payload["origin"], f"http://127.0.0.1:{self.dashboard_port}")
             self.assertIsNone(payload["secret"])
             self.assertIn("dashboard_session=ok", response.headers.get("Set-Cookie", ""))
+
+    def test_rest_bridge_injects_server_gateway_token_without_browser_secret(self) -> None:
+        request = Request(
+            f"{self.origin}/api/status",
+            headers={"X-Hermes-Proxy-Secret": self.secret},
+        )
+        with urlopen(request, timeout=3) as response:
+            payload = json.loads(response.read())
+        self.assertEqual(payload["authorization"], "Bearer test-gateway-token")
+
+    def test_rest_bridge_preserves_an_explicit_user_token(self) -> None:
+        request = Request(
+            f"{self.origin}/api/status",
+            headers={
+                "X-Hermes-Proxy-Secret": self.secret,
+                "Authorization": "Bearer user-supplied-token",
+            },
+        )
+        with urlopen(request, timeout=3) as response:
+            payload = json.loads(response.read())
+        self.assertEqual(payload["authorization"], "Bearer user-supplied-token")
 
     def test_rest_bridge_preserves_post_body(self) -> None:
         body = b'{"prompt":"keep this body"}'
