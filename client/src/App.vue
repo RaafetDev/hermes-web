@@ -882,7 +882,9 @@ onUnmounted(() => {
       </header>
 
       <div class="content">
-        <McpServersView v-if="activeView === 'mcp' && mcpService" :service="mcpService" :gateway="gatewaySocket" :gateway-status="gatewayStatus" />
+        <ConfigView v-if="activeView === 'config' && configService" :service="configService" />
+         <section v-else-if="activeView === 'config' && !configService" class="panel"><h2>Connect to Hermes first</h2><p class="muted">Authenticate with a dashboard to inspect and edit the active configuration.</p></section>
+         <McpServersView v-if="activeView === 'mcp' && mcpService" :service="mcpService" :gateway="gatewaySocket" :gateway-status="gatewayStatus" />
          <ToolsetsView v-else-if="activeView === 'toolsets' && toolsetsService" :service="toolsetsService" />
          <PluginsView v-else-if="activeView === 'plugins' && pluginsService" :service="pluginsService" />
          <FilesView v-else-if="activeView === 'files' && filesService" :service="filesService" />
