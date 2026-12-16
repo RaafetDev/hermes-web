@@ -81,7 +81,11 @@ describe("HermesKanbanService", () => {
     const init = fetcher.mock.calls[0]![1]!;
     expect(init.method).toBe("POST");
     expect(init.body).toBeInstanceOf(FormData);
-    expect((init.body as FormData).get("file")).toBe(file);
+    const uploaded = (init.body as FormData).get("file");
+    expect(uploaded).toBeInstanceOf(File);
+    expect((uploaded as File).name).toBe(file.name);
+    expect((uploaded as File).type).toBe(file.type);
+    expect(await (uploaded as File).text()).toBe(await file.text());
     expect(new Headers(init.headers).has("Content-Type")).toBe(false);
   });
   it("creates and updates tasks with board query and encoded task IDs", async () => {
