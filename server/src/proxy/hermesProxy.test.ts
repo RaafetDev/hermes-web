@@ -30,6 +30,7 @@ test("REST proxy rewrites Host and Origin, forwards bearer/cookies and strips th
     for await (const chunk of request) chunks.push(Buffer.from(chunk));
     response.setHeader("content-type", "application/json");
     response.setHeader("set-cookie", "upstream_session=abc; Path=/; Domain=127.0.0.1; HttpOnly");
+    response.setHeader("location", "http://127.0.0.1:9119/login");
     response.end(JSON.stringify({
       method: request.method,
       url: request.url,
@@ -68,6 +69,8 @@ test("REST proxy rewrites Host and Origin, forwards bearer/cookies and strips th
   assert.equal(payload.body, JSON.stringify({ prompt: "hello" }));
   assert.match(response.headers.get("set-cookie") ?? "", /upstream_session=abc/);
   assert.doesNotMatch(response.headers.get("set-cookie") ?? "", /Domain=/i);
+  assert.match(response.headers.get("set-cookie") ?? "", /Path=\\/proxy\\//);
+  assert.equal(response.headers.get("location"), "/proxy/login");
 });
 
 test("proxy refuses cleartext remote upstreams but permits loopback development", () => {
