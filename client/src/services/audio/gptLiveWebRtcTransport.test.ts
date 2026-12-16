@@ -83,6 +83,7 @@ describe("GptLiveWebRtcTransport", () => {
     expect(f.handlers.onTranscript).toHaveBeenCalledWith(expect.objectContaining({ speaker: "user", text: "do this" }));
     f.peer.channel.message({ type: "session.delegation.created", delegation: { id: "delegation-1" } });
     expect(f.handlers.onDelegation).toHaveBeenCalledWith("delegation-1", expect.any(Array), null);
+    f.peer.channel.send.mockClear();
     f.transport.speak("delegation-1", "Working now.");
     expect(JSON.parse(f.peer.channel.send.mock.calls[0]![0])).toMatchObject({
       type: "session.commentary.append", delegation_id: "delegation-1", content: "Working now."
