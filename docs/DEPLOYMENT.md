@@ -22,21 +22,25 @@ docker compose logs -f hermes-web
 
 The container serves the compiled Vue application and Node API on port 3000. A health check is available at `GET /api/health`. The image runs as the unprivileged `node` user, uses a read-only root filesystem in Compose, drops Linux capabilities and enables `no-new-privileges`.
 
-## TLS and reverse proxy
+## TLS and same-origin Hermes proxy
 
-The container does not terminate TLS. Put it behind a trusted HTTPS reverse proxy and set `TRUST_PROXY=true` only when the proxy is the only trusted upstream hop. Preserve WebSocket upgrade headers for `/api/ws` only if a future same-origin gateway proxy is deployed; the current client connects directly to the configured Hermes dashboard.
+The container does not terminate browser-facing TLS. Put it behind a trusted HTTPS reverse proxy and set `TRUST_PROXY=true` only when that proxy is the only trusted upstream hop.
 
-Use HTTPS for the Hermes dashboard. Browser mixed-content restrictions can block an HTTP dashboard when Hermes Web itself is loaded over HTTPS.
+When `HERMES_UPSTREAM_URL` is configured, the Node server exposes a same-origin REST and WebSocket bridge at `/proxy/`. The runtime `/config.js` then selects that URL as the default endpoint, so browser requests do not depend on upstream credentialed CORS. The bridge forwards REST streams and WebSocket upgrades, rewrites the upstream `Host`/`Origin` to the loopback Dashboard origin, strips the UI-auth cookie before forwarding, and rewrites upstream cookie paths and redirects for the `/proxy/` prefix.
+
+The upstream URL is fixed in server environment configuration; request parameters cannot choose a target. Remote upstreams **must use HTTPS**. HTTP is accepted only for loopback development. A private/self-signed HTTPS endpoint can be pinned with `HERMES_UPSTREAM_CA_BASE64`. If the upstream tunnel has its own access gate, `HERMES_UPSTREAM_PROXY_SECRET` is injected as a server-to-server header and is never sent to the browser.
+
+Browser-facing hosted UI authentication uses HTTP Basic Auth once, then exchanges it for a signed, HttpOnly, Secure (production), SameSite=Strict session cookie. This allows subsequent Hermes Bearer-token requests and WebSocket handshakes to remain authenticated to the web UI without overwriting the Hermes `Authorization` header. WebSocket upgrades are authenticated separately because Express middleware does not receive upgrade requests.
 
 ## Important current boundaries
 
-- This is a private/self-hosted single-user style web client, not a multi-tenant SaaS service. The hosted UI is protected by HTTP Basic Auth when `SERVE_CLIENT=true`; the server fails closed with `503` if the username or password is missing. The health endpoint is intentionally exempt for hosting health checks. Use a unique strong password and still prefer a private network, VPN or trusted access proxy.
-- The Node server currently serves static assets and its own health endpoint. It is **not** an upstream Hermes reverse proxy and does not store dashboard credentials.
-- The browser connects directly to the configured Hermes dashboard. Cross-origin REST login requires the upstream dashboard to permit the web origin through credentialed CORS. `CORS_ORIGIN` configures this Node service only; it does not alter CORS on the upstream dashboard.
-- Browser cookies are managed by the browser. Cookie-based login may fail when upstream cookie SameSite/Secure policy or CORS settings do not permit the configured deployment topology.
-- The Content Security Policy allows `https:`, `http:`, `wss:` and `ws:` connections because the Hermes dashboard URL is user-configurable. `ServerEndpoint` rejects embedded credentials and restricts requests to the configured origin/path; cleartext HTTP is explicitly warned about.
-- `service-worker.js` and `manifest.webmanifest` are served with `Cache-Control: no-cache` so PWA updates are not pinned by the immutable asset cache.
-- Browser WebSocket handshakes cannot include arbitrary custom headers. Exact custom-header and client-certificate parity needs a separately threat-modelled Node transport bridge; none is enabled in this release.
+- This is a private/self-hosted single-user style web client, not a multi-tenant SaaS service. The hosted UI fails closed with `503` unless username, password and signing secret are configured. The health endpoint is intentionally exempt for hosting health checks. Use a unique strong password and a long random signing secret.
+- The Node server can proxy to one fixed Hermes Dashboard origin. It does not store Hermes dashboard credentials or select an upstream from user-controlled request data.
+- The same-origin proxy solves browser CORS for a reachable upstream; it does not create network reachability. The configured upstream/tunnel must be online and reachable from the Node host.
+- Cookie-based upstream login is forwarded through the proxy. Upstream `Set-Cookie` Domain attributes are removed and paths are scoped beneath `/proxy/`.
+- Browser WebSocket APIs cannot attach arbitrary user-defined headers. The bridge forwards browser handshake headers and token/ticket query parameters, and injects only its configured private-tunnel secret. Exact client-certificate and arbitrary custom-header parity is not claimed.
+- The Content Security Policy allows `https:`, `http:`, `wss:` and `ws:` connections for direct user-selected endpoints. `ServerEndpoint` rejects embedded credentials and restricts requests to the configured origin/path; cleartext HTTP is explicitly warned about.
+- `service-worker.js` and `manifest.webmanifest` are served with `Cache-Control: no-cache`; all `/proxy/` requests bypass service-worker caching.
 - Native PKCE login, automatic reconnect, replay, server-request handlers and feature-level chat screens remain incomplete. See [FEATURE_PARITY.md](FEATURE_PARITY.md) and [PLATFORM_DIFFERENCES.md](PLATFORM_DIFFERENCES.md).
 
 ## Environment
@@ -46,8 +50,14 @@ Use HTTPS for the Hermes dashboard. Browser mixed-content restrictions can block
 | `PORT` | Node listener port (default `3000`) |
 | `SERVE_CLIENT` | Serve `client/dist` from Node in production (`true` in Docker) |
 | `TRUST_PROXY` | Trust one configured reverse proxy when set to `true`; leave false otherwise |
-| `CORS_ORIGIN` | Optional comma-separated origins for this Node API; not the upstream dashboard CORS setting |
-| `HERMES_WEB_AUTH_USERNAME` | Required username for hosted UI Basic Auth when `SERVE_CLIENT=true` |
-| `HERMES_WEB_AUTH_PASSWORD` | Required password for hosted UI Basic Auth; keep secret and do not commit it |
+| `CORS_ORIGIN` | Optional comma-separated origins for this Node API; not the upstream Dashboard CORS setting |
+| `HERMES_WEB_AUTH_USERNAME` | Required username for hosted UI Basic Auth |
+| `HERMES_WEB_AUTH_PASSWORD` | Required hosted UI password |
+| `HERMES_WEB_AUTH_SECRET` | Required long random HMAC secret for the HttpOnly UI session cookie |
+| `HERMES_UPSTREAM_URL` | Optional fixed Hermes Dashboard origin; remote hosts must use HTTPS |
+| `HERMES_UPSTREAM_HOST_HEADER` | Host header expected by the upstream Dashboard (default `127.0.0.1:9119`) |
+| `HERMES_UPSTREAM_ORIGIN` | Origin expected by the upstream Dashboard (default `http://127.0.0.1:9119`) |
+| `HERMES_UPSTREAM_CA_BASE64` | Optional base64-encoded CA certificate for a private/self-signed HTTPS upstream |
+| `HERMES_UPSTREAM_PROXY_SECRET` | Optional server-only shared secret for a private tunnel endpoint |
 
-Do not place Hermes tokens, passwords, client private keys or certificates in this environment file.
+Do not place Hermes API tokens, upstream passwords, client private keys or certificates in browser configuration. Keep all tunnel secrets and TLS private keys server-side.
