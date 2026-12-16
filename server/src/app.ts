@@ -2,6 +2,7 @@ import compression from "compression";
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
+import { createBasicAuthMiddleware } from "./security/basicAuth.js";
 import { fileURLToPath } from "node:url";
 
 export const app = express();
@@ -51,6 +52,13 @@ app.get("/api/health", (_request, response) => {
     version: process.env.npm_package_version ?? "0.1.0"
   });
 });
+
+if (process.env.SERVE_CLIENT === "true") {
+  app.use(createBasicAuthMiddleware({
+    username: process.env.HERMES_WEB_AUTH_USERNAME,
+    password: process.env.HERMES_WEB_AUTH_PASSWORD
+  }));
+}
 
 if (process.env.SERVE_CLIENT === "true") {
   const clientDist = fileURLToPath(new URL("../../client/dist/", import.meta.url));
