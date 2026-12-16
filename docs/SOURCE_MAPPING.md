@@ -434,3 +434,8 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 |---|---|---|---|
 | `client/src/services/kanban/kanbanService.ts` | `KanbanApiService.kt`, `KanbanTaskModels.kt`, `KanbanActivityModels.kt` | Task detail GET with board and run-state filters; comment POST; reassign/reclaim; worker log; estimate; parent/child task link; run detail/inspection/termination | `kanbanService.test.ts` covers task-detail query encoding, comment payload, worker-log tail and encoded task IDs; remaining methods require dedicated endpoint tests |
 | `shared/src/types/kanban.ts` | `KanbanTaskModels.kt`, `KanbanActivityModels.kt` | Task detail, comments, activity events, diagnostics, links, child results, attachments, runs, worker logs, estimate and run inspection DTOs | TypeScript strict typecheck; live Dashboard contract verification remains pending |
+
+
+## Additional Kanban REST coverage
+
+The web service now exposes the remaining Android `KanbanApiService.kt` operations: board workflow-template/current-step filters, board switch/export/import, new-task estimate, attachment upload/list/streaming download/delete, active workers, task specification, profile description/auto-description, orchestration read/update, projects and dispatcher nudge. Multipart uploads intentionally leave `Content-Type` to the browser so its boundary is generated correctly; downloads use the HTTP client's streaming response path. Response DTOs not yet verified against live Dashboard payloads remain opaque rather than guessing their wire shape.
