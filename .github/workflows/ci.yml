@@ -34,7 +34,7 @@ jobs:
         run: docker build --tag hermes-web:ci .
       - name: Smoke test production container
         run: |
-          docker run -d --name hermes-web-smoke -e HERMES_WEB_AUTH_USERNAME=ci -e HERMES_WEB_AUTH_PASSWORD=ci-test-only -e HERMES_WEB_AUTH_SECRET=ci-session-secret -p 127.0.0.1:3000:3000 hermes-web:ci
+          docker run -d --name hermes-web-smoke -e HERMES_WEB_AUTH_USERNAME=ci -e HERMES_WEB_AUTH_PASSWORD=ci-test-only -e HERMES_WEB_AUTH_SECRET=ci-session-secret -e HERMES_UPSTREAM_URL=http://127.0.0.1:9119 -p 127.0.0.1:3000:3000 hermes-web:ci
           trap 'docker rm -f hermes-web-smoke >/dev/null 2>&1 || true' EXIT
           for attempt in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:3000/api/health > /tmp/hermes-health.json; then break; fi
@@ -42,5 +42,5 @@ jobs:
           done
           cat /tmp/hermes-health.json
           curl -fsS -u ci:ci-test-only http://127.0.0.1:3000/ | grep -q "Hermes Web"
-      curl -fsS -u ci:ci-test-only http://127.0.0.1:3000/config.js | grep -q "proxyEnabled: false"
+      curl -fsS -u ci:ci-test-only http://127.0.0.1:3000/config.js | grep -q "proxyEnabled: true"
       - run: npm test
