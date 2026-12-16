@@ -73,6 +73,9 @@ export interface KanbanTaskRun {
   summary?: string | null; error?: string | null; metadata?: unknown; workerPid?: number | null;
   startedAt?: number | null; endedAt?: number | null;
 }
+export interface KanbanAttachmentListResponse { attachments: KanbanTaskAttachment[]; }
+export interface KanbanAttachmentUploadResponse { attachment?: KanbanTaskAttachment | null; }
+export interface KanbanAttachmentDeleteResponse { ok: boolean; id: number; }
 export interface KanbanTaskAttachment {
   id: number; taskId?: string | null; filename: string; contentType?: string | null;
   size?: number | null; uploadedBy?: string | null; storedPath?: string | null; createdAt?: number | null;
