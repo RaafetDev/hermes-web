@@ -36,6 +36,8 @@ import { canApplyUsageModelUpdate, clearUsageContextWindow, createInitialChatAux
 import { matchesCancelledServerRequest, matchesPromptExpiry } from "./requestCancellation";
 import { createBrowserChatLocalProjectionStore, type ChatLocalProjection } from "./chatProjectionStore";
 import { classifySlashCommand, parseReasoningSlashArgs } from "./slashCommands";
+import { allowsProfileLockSlashCommand } from "../../services/profiles/profileLockPolicy";
+import { profileLockPolicyState } from "../../services/profiles/profileLockRuntime";
 import { normalizeModelSwitchResponseValue } from "./modelSwitchState";
 import { isModelPinned, loadPinnedModels, PINNED_MODELS_STORAGE_KEY, savePinnedModels, togglePinnedModel, type PinnedModel } from "./pinnedModels";
 import { filterModelProviders, formatProviderUsageStatus, modelCapabilityLabels, providerUsageStatus } from "./modelPickerPresentation";
@@ -2039,6 +2041,9 @@ function slashString(value: unknown): string | null {
 }
 
 async function executeSlashCommand(command: string, depth = 0, dispatchOnly = false): Promise<void> {
+  if (!allowsProfileLockSlashCommand(profileLockPolicyState.value.enabled, command)) {
+    throw new Error("This command is unavailable while the profile lock is active. Unlock the profile to continue.");
+  }
   if (depth > 5) throw new Error("Slash command alias recursion limit reached.");
   const sessionId = runtimeSessionId.value;
   if (!sessionId) throw new Error("Create or resume a conversation before running this command.");
@@ -2154,6 +2159,10 @@ async function handleReasoningSlashCommand(argument: string): Promise<void> {
 
 async function handleComposerSubmit(mode: BusySendMode): Promise<void> {
   const original = draft.value;
+  if (original.trim().startsWith("/") && !allowsProfileLockSlashCommand(profileLockPolicyState.value.enabled, original)) {
+    error.value = "This command is unavailable while the profile lock is active. Unlock the profile to continue.";
+    return;
+  }
   const route = classifySlashCommand(original);
   if (route.kind === "not-command") {
     await submitDraft(mode);

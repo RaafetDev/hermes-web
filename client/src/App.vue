@@ -73,6 +73,9 @@ import { HermesVaultService } from "./services/vault/vaultService";
 import { HermesAudioService } from "./services/audio/audioService";
 import HostedRoomsView from "./features/hostedRooms/HostedRoomsView.vue";
 import { HermesHostedRoomsService } from "./services/hostedRooms/hostedRoomsService";
+import ProfileLockPanel from "./features/profiles/ProfileLockPanel.vue";
+import { isProfileLockDestinationAllowed, isProfileLockProfileAllowed, profileLockPolicyState, refreshProfileLockPolicy } from "./services/profiles/profileLockRuntime";
+import { PROFILE_LOCK_STORAGE_KEY } from "./services/profiles/profileLockStore";
 
 const storedTheme = localStorage.getItem("hermes-theme");
 const storedMode = localStorage.getItem("hermes-mode");
@@ -86,7 +89,8 @@ const currentThemeLabel = computed(() => themeOptions.find((item) => item.id ===
 const media = window.matchMedia("(prefers-color-scheme: dark)");
 const updateSystemMode = (event: MediaQueryListEvent) => { systemDark.value = event.matches; };
 
-const serverUrl = ref(DEFAULT_BASE_URL);
+const lockedEndpoint = profileLockPolicyState.value.enabled ? profileLockPolicyState.value.target?.connectionEndpoint : null;
+const serverUrl = ref(lockedEndpoint ?? DEFAULT_BASE_URL);
 const outboxScope = ref("");
 const activeProfileId = ref(localStorage.getItem("hermes-active-profile")?.trim() || "default");
 const switchingProfileId = ref<string | null>(null);
@@ -143,8 +147,16 @@ let reconnectTimer: number | null = null;
 let readyTimer: number | null = null;
 let reconnectGeneration = 0;
 let gatewayAttachGeneration = 0;
+let revertingLockedEndpoint = false;
+let pendingLockedProfile: string | null = null;
 
 const authMode = computed(() => authInfo.value ? deriveAuthMode(authInfo.value, selectedProvider.value) : null);
+
+watch([activeView, profileLockPolicyState], ([destination, policy]) => {
+  if (policy.enabled && !isProfileLockDestinationAllowed(destination)) {
+    activeView.value = "overview";
+  }
+}, { flush: "sync" });
 const canValidateCredentials = computed(() => {
   if (authState.value !== "ready") return false;
   if (authMode.value === "token") return token.value.trim().length > 0;
@@ -281,7 +293,20 @@ function closeGatewaySocket(): void {
   gatewayStatus.value = "disconnected";
 }
 
-watch(serverUrl, () => {
+watch(serverUrl, (nextEndpoint) => {
+  if (revertingLockedEndpoint) {
+    revertingLockedEndpoint = false;
+    return;
+  }
+  if (profileLockPolicyState.value.enabled) {
+    const lockedEndpoint = profileLockPolicyState.value.target?.connectionEndpoint ?? DEFAULT_BASE_URL;
+    if (nextEndpoint !== lockedEndpoint) {
+      revertingLockedEndpoint = true;
+      serverUrl.value = lockedEndpoint;
+      authError.value = "Changing the dashboard connection is disabled while the profile lock is active.";
+      return;
+    }
+  }
   stopGatewayReconnect();
   closeGatewaySocket();
   authInfo.value = null;
@@ -523,6 +548,10 @@ async function switchActiveProfile(name: string): Promise<void> {
   const nextProfile = name.trim() || "default";
   const credential = gatewayCredential.value;
   if (!credential || nextProfile === activeProfileId.value || switchingProfileId.value) return;
+  if (!isProfileLockProfileAllowed(nextProfile)) {
+    authError.value = "Profile switching is disabled while this browser is locked to another profile.";
+    return;
+  }
   const previousProfile = activeProfileId.value;
   reconnectRequested = true;
   reconnectGeneration += 1;
@@ -566,6 +595,17 @@ async function switchActiveProfile(name: string): Promise<void> {
     }
   } finally {
     switchingProfileId.value = null;
+    const pendingProfile = pendingLockedProfile;
+    pendingLockedProfile = null;
+    const currentLockTarget = profileLockPolicyState.value.enabled
+      ? profileLockPolicyState.value.target?.profileName
+      : null;
+    if (pendingProfile && pendingProfile === currentLockTarget &&
+      activeProfileId.value !== pendingProfile && gatewayCredential.value) {
+      // A lock change can arrive while another profile switch is in flight.
+      // Re-apply the locked target once the previous switch has fully settled.
+      void switchActiveProfile(pendingProfile);
+    }
   }
 }
 
@@ -604,6 +644,11 @@ async function validateCredentials(): Promise<void> {
     }
 
     gatewayCredential.value = credential;
+    const lockTarget = profileLockPolicyState.value.enabled ? profileLockPolicyState.value.target : null;
+    if (lockTarget && activeProfileId.value !== lockTarget.profileName) {
+      activeProfileId.value = lockTarget.profileName;
+      localStorage.setItem("hermes-active-profile", lockTarget.profileName);
+    }
     reconnectRequested = true;
     reconnectPolicy.reset();
     const outboxIdentity = credential.mode === "token"
@@ -648,14 +693,45 @@ async function validateCredentials(): Promise<void> {
   }
 }
 
+function handleProfileLockStorage(event: StorageEvent): void {
+  if (event.storageArea !== localStorage) return;
+  if (event.key !== PROFILE_LOCK_STORAGE_KEY && event.key !== null) return;
+  const policy = refreshProfileLockPolicy();
+  const target = policy.enabled ? policy.target : null;
+  if (!target) return;
+
+  const lockedEndpoint = target.connectionEndpoint ?? DEFAULT_BASE_URL;
+  if (serverUrl.value !== lockedEndpoint) {
+    // The endpoint watcher tears down the old authenticated scope; re-authentication
+    // is required before the locked target can be attached.
+    serverUrl.value = lockedEndpoint;
+    return;
+  }
+
+  if (activeProfileId.value !== target.profileName) {
+    if (gatewayCredential.value) {
+      if (switchingProfileId.value) {
+        pendingLockedProfile = target.profileName;
+      } else {
+        void switchActiveProfile(target.profileName);
+      }
+    } else {
+      activeProfileId.value = target.profileName;
+      localStorage.setItem("hermes-active-profile", target.profileName);
+    }
+  }
+}
+
 onMounted(() => {
   media.addEventListener("change", updateSystemMode);
+  window.addEventListener("storage", handleProfileLockStorage);
   window.addEventListener("online", handleNetworkOnline);
   window.addEventListener("offline", handleNetworkOffline);
   document.addEventListener("visibilitychange", handleVisibilityChange);
 });
 onUnmounted(() => {
   stopGatewayReconnect();
+  window.removeEventListener("storage", handleProfileLockStorage);
   media.removeEventListener("change", updateSystemMode);
   window.removeEventListener("online", handleNetworkOnline);
   window.removeEventListener("offline", handleNetworkOffline);
@@ -791,6 +867,7 @@ onUnmounted(() => {
           <p class="muted">Authenticate with a dashboard to load session history.</p>
         </section>
         <template v-else>
+        <ProfileLockPanel v-if="authState === 'authenticated' || profileLockPolicyState.enabled" :active-profile="activeProfileId" :server-url="serverUrl" />
         <section class="page-intro">
           <h1>Hermes Mobile, on the web.</h1>
           <div class="muted">A source-faithful web port. Features are enabled only after their real dashboard and gateway contracts are implemented.</div>

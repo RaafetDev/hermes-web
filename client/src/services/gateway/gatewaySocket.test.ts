@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { GatewayRpcError, HermesGatewaySocket } from "./gatewaySocket";
 import { ServerEndpoint } from "../network/serverEndpoint";
 import { mobileGatewayMethods } from "./methods";
+import { createProfileLockPolicy, EMPTY_PROFILE_LOCK_POLICY } from "../profiles/profileLockPolicy";
+import { commitProfileLockPolicy, refreshProfileLockPolicy } from "../profiles/profileLockRuntime";
 
 class FakeWebSocket {
   static readonly CONNECTING = 0;
@@ -53,6 +55,36 @@ describe("HermesGatewaySocket", () => {
     expect(request).toMatchObject({ jsonrpc: "2.0", method: "session.list", params: { limit: 10 } });
     fake.receive({ jsonrpc: "2.0", id: request.id, result: { ok: true } });
     await expect(response).resolves.toEqual({ ok: true });
+  });
+
+  it("blocks global config writes while allowing session-scoped config writes under profile lock", async () => {
+    const values = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => { values.set(key, value); },
+      removeItem: (key: string) => { values.delete(key); }
+    });
+    refreshProfileLockPolicy();
+    let fake!: FakeWebSocket;
+    const client = new HermesGatewaySocket((url) => { fake = new FakeWebSocket(url); return fake as unknown as WebSocket; });
+    const opening = client.connect(ServerEndpoint.parse("https://dashboard.test/"), "token", "token-value");
+    fake.open();
+    await opening;
+    const policy = await createProfileLockPolicy({ connectionProfileId: null, profileName: "work" }, "2468");
+    expect(commitProfileLockPolicy(policy)).toBe(true);
+    try {
+      await expect(client.sendRpc("config.set", { key: "model", value: "x", scope: "global" }))
+        .rejects.toThrow("Global configuration changes are disabled");
+      expect(fake.sent).toHaveLength(0);
+      const sessionWrite = client.sendRpc("config.set", { key: "reasoning", value: "high", scope: "session" });
+      const request = JSON.parse(fake.sent[0]!);
+      expect(request.params.scope).toBe("session");
+      fake.receive({ jsonrpc: "2.0", id: request.id, result: { key: "reasoning", value: "high" } });
+      await expect(sessionWrite).resolves.toEqual({ key: "reasoning", value: "high" });
+    } finally {
+      expect(commitProfileLockPolicy({ ...EMPTY_PROFILE_LOCK_POLICY })).toBe(true);
+      vi.unstubAllGlobals();
+    }
   });
 
   it("sends the web client identity after gateway.ready without claiming server-request support", async () => {
