@@ -1,4 +1,4 @@
-import type { VoiceLiveEngine, VoiceLiveHistoryMessage } from "@hermes-web/shared/types";
+import type { VoiceLiveHistoryMessage } from "@hermes-web/shared/types";
 import { HermesVoiceLiveService } from "./voiceLiveService";
 import { decodeVoiceLiveServerEvent, encodeVoiceLiveClientEvent, parseVoiceLiveProtocol, voiceLiveChunkForCommentary } from "./voiceLiveWireCodec";
 import {
@@ -217,7 +217,8 @@ export class GptLiveWebRtcTransport implements VoiceLiveTransport {
   }
 
   private attachRemoteAudio(event: RTCTrackEvent): void {
-    const audio = this.audioElement ?? this.audio ?? (this.audio = this.audioElementFactory());
+    this.audio = this.audioElement ?? this.audio ?? this.audioElementFactory();
+    const audio = this.audio;
     audio.autoplay = true;
     audio.playsInline = true;
     const remoteStream = event.streams[0] ?? new MediaStream([event.track]);
@@ -239,7 +240,7 @@ export class GptLiveWebRtcTransport implements VoiceLiveTransport {
       const session = isRecord(event.session) ? event.session : null;
       if (!this.greeted && this.greeting) {
         this.greeted = true;
-        this.appendCommentary(null, this.greeting);
+        this.appendCommentary(null, voiceLiveGreetingInstruction(this.greeting));
       }
       this.started = true;
       if (typeof session?.id === "string" && session.id) this.sessionIdValue = session.id;
@@ -361,9 +362,10 @@ export class GptLiveWebRtcTransport implements VoiceLiveTransport {
       try { peer.close(); } catch { /* already closed */ }
     }
     this.stopLocalMedia();
-    if (this.audio) {
-      this.audio.pause();
-      this.audio.srcObject = null;
+    const audio = this.audio ?? this.audioElement;
+    if (audio) {
+      audio.pause();
+      audio.srcObject = null;
       this.audio = null;
     }
   }
