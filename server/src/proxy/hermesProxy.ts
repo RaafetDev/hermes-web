@@ -77,14 +77,42 @@ function outgoingHeaders(
 }
 
 function rewriteSetCookie(value: string): string {
-  return value.replace(/;\s*Domain=[^;]*/ig, "");
+  let cookie = value.replace(/;\\s*Domain=[^;]*/ig, "");
+  const path = /;\\s*Path=([^;]*)/i.exec(cookie);
+  if (path) {
+    const upstreamPath = path[1]!.trim();
+    const proxyPath = upstreamPath === "/" ? "/proxy/" : `/proxy${upstreamPath.startsWith("/") ? upstreamPath : `/${upstreamPath}`}`;
+    cookie = cookie.replace(path[0], `; Path=${proxyPath}`);
+  } else {
+    cookie += "; Path=/proxy/";
+  }
+  return cookie;
 }
 
-function copyResponseHeaders(upstream: IncomingMessage, response: ServerResponse): void {
-  for (const [name, value] of Object.entries(upstream.headers)) {
+function rewriteLocation(value: string, upstreamOrigin: string, internalOrigin: string): string {
+  try {
+    const location = new URL(value);
+    if (location.origin === upstreamOrigin || location.origin === internalOrigin) {
+      return `/proxy${location.pathname}${location.search}${location.hash}`;
+    }
+  } catch {
+    // Relative redirects already remain on the proxy origin.
+  }
+  return value;
+}
+
+function copyResponseHeaders(
+  upstreamResponse: IncomingMessage,
+  response: ServerResponse,
+  upstreamOrigin: string,
+  internalOrigin: string
+): void {
+  for (const [name, value] of Object.entries(upstreamResponse.headers)) {
     if (HOP_BY_HOP_HEADERS.has(name.toLowerCase()) || value === undefined) continue;
     if (name.toLowerCase() === "set-cookie") {
       response.setHeader(name, Array.isArray(value) ? value.map(rewriteSetCookie) : rewriteSetCookie(value));
+    } else if (name.toLowerCase() === "location" && typeof value === "string") {
+      response.setHeader(name, rewriteLocation(value, upstreamOrigin, internalOrigin));
     } else {
       response.setHeader(name, value);
     }
@@ -113,7 +141,7 @@ export function createHermesProxyMiddleware(options: HermesProxyOptions): Reques
       ...(target.protocol === "https:" && upstreamCa ? { ca: upstreamCa } : {})
     }, upstreamResponse => {
       response.status(upstreamResponse.statusCode ?? 502);
-      copyResponseHeaders(upstreamResponse, response);
+      copyResponseHeaders(upstreamResponse, response, upstream.origin, origin);
       upstreamResponse.pipe(response);
     });
     proxyRequest.on("error", error => {
