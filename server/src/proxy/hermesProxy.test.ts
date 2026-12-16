@@ -70,6 +70,11 @@ test("REST proxy rewrites Host and Origin, forwards bearer/cookies and strips th
   assert.doesNotMatch(response.headers.get("set-cookie") ?? "", /Domain=/i);
 });
 
+test("proxy refuses cleartext remote upstreams but permits loopback development", () => {
+  assert.throws(() => createHermesProxyMiddleware({ upstreamUrl: "http://example.com:38525" }), /Remote Hermes upstreams must use HTTPS/);
+  assert.doesNotThrow(() => createHermesProxyMiddleware({ upstreamUrl: "http://127.0.0.1:9119" }));
+});
+
 test("REST proxy fails closed when no upstream is configured", async () => {
   const proxyApp = express();
   proxyApp.use("/proxy", createHermesProxyMiddleware({}));
