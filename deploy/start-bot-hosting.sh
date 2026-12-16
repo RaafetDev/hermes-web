@@ -49,6 +49,17 @@ gateway_pid=$!
 dashboard_pid=""
 proxy_pid=""
 tunnel_pid=""
+supervise() {
+  child_pid=""
+  trap 'if [ -n "$child_pid" ]; then kill "$child_pid" 2>/dev/null || true; fi; exit 0' INT TERM
+  while true; do
+    "$@" &
+    child_pid=$!
+    wait "$child_pid" || true
+    echo "[hermes-start] Supervised process exited; retrying in 5 seconds." >&2
+    sleep 5
+  done
+}
 cleanup() {
   for pid in "$tunnel_pid" "$proxy_pid" "$dashboard_pid" "$gateway_pid"; do
     if [ -n "$pid" ]; then kill "$pid" 2>/dev/null || true; fi
@@ -98,14 +109,8 @@ if [ "$dashboard_ready" -ne 1 ]; then
 fi
 
 echo "[hermes-start] Starting the shared-secret local proxy on port $PROXY_PORT..."
-(
-  while true; do
-    HERMES_DASHBOARD_PORT="$DASHBOARD_PORT" HERMES_PROXY_BIND_PORT="$PROXY_PORT" \
-      python3 "$APP_DIR/hermes_dashboard_proxy.py"
-    echo "[hermes-start] Local proxy exited; retrying in 5 seconds." >&2
-    sleep 5
-  done
-) &
+supervise env HERMES_DASHBOARD_PORT="$DASHBOARD_PORT" HERMES_PROXY_BIND_PORT="$PROXY_PORT" \
+  python3 "$APP_DIR/hermes_dashboard_proxy.py" &
 proxy_pid=$!
 
 proxy_ready=0
@@ -124,13 +129,7 @@ if [ "$proxy_ready" -ne 1 ]; then
 fi
 
 echo "[hermes-start] Connecting the private Dashboard proxy to Cloudflare Tunnel..."
-(
-  while true; do
-    "$CLOUDFLARED_BIN" tunnel run --token "$HERMES_CLOUDFLARE_TUNNEL_TOKEN"
-    echo "[hermes-start] cloudflared exited; reconnecting in 5 seconds." >&2
-    sleep 5
-  done
-) &
+supervise "$CLOUDFLARED_BIN" tunnel run --token "$HERMES_CLOUDFLARE_TUNNEL_TOKEN" &
 tunnel_pid=$!
 
 echo "[hermes-start] Gateway, Dashboard API, private proxy and Cloudflare Tunnel are running."
