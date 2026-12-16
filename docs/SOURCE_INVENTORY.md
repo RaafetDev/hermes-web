@@ -48,6 +48,35 @@ The following sections record reviewed source responsibilities, related web modu
 
 The web form supports schema-declared boolean, select, searchable select, number, string, object and list fields. Paths not covered by the schema remain read-only, matching Android. The raw YAML editor uses the dedicated `/api/config/raw` contract; structured form saves use `PUT /api/config` with nested JSON changes. No local YAML parser or invented endpoint is introduced.
 
+## Saved dashboard connections
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `ui/connect/ConnectScreen.kt`, `ConnectViewModel.kt` | Endpoint entry, validation, auth probing and connect flow | `client/src/App.vue`, `client/src/features/connections/ConnectionsView.vue` | Endpoint selection and auth probe are present |
+| `ui/settings/components/ConnectionSection.kt` | List, add, edit, delete and switch named server profiles | `client/src/features/connections/ConnectionsView.vue` | CRUD/switch UI added; browser tests and live multi-server verification pending |
+| `data/config/ConnectionProfile.kt`, `ServerStore.kt`, `ServerStoreState.kt` | Stable profile identity, endpoint persistence and active selection | `shared/src/types/connections.ts`, `client/src/services/connections/connectionProfiles.ts`, `client/src/App.vue` | URL-only profile persistence and active endpoint restoration are tested; credentials are deliberately not persisted in browser storage |
+
+The browser adaptation stores only ID/name/normalized base URL. Switching endpoints clears in-memory credentials and requires authentication again. Android's encrypted per-profile credentials and custom headers are not represented as if they were ported.
+
+## Landing and onboarding
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `ui/landing/LandingScreen.kt`, `ui/common/AppLanguageMenu.kt` | First-run landing, app language, connection/login actions and locked state | `client/src/App.vue` Overview, `ConnectionsView.vue`, `ProfileLockPanel.vue` | PARTIAL: theme/mode/direction, endpoint/auth and profile-lock surfaces exist; language localization and exact landing composition remain pending |
+
+## Notifications and background connection
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `notification/NotificationDeliveryCoordinator.kt`, `BackgroundConnectionPolicy.kt`, `BackgroundConnectionController.kt`, `ChatNotificationService.kt` | Durable notification delivery, background WebSocket lease and Android foreground service | `client/src/App.vue` Gateway frame counters | PARTIAL: browser only counts notification/server-request frames; no persistent background socket or OS notification delivery |
+| `notification/ApprovalActionHandler.kt`, `CronBackgroundAlertMonitor.kt`, `KanbanBackgroundAlertMonitor.kt`, `DetachedReplyAlerts.kt` | Scoped approval actions, detached reply recovery, cron/Kanban notifications and delivery deduplication | No exact browser counterpart | NOT PORTED; closed-tab push requires an authenticated server delivery API |
+
+## Android AppLock platform boundary
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `applock/AppLockController.kt`, `AppLockSession.kt`, `AppLockPolicy.kt`, `AppLockGate.kt`, `PrivateWindows.kt`, `PrivateWindowVisibility.kt` | Biometric/device credential gate, screen-off/lifecycle relock, `FLAG_SECURE` and native private-window hiding | Existing profile-lock surface only; no global AppLock counterpart | BLOCKED for exact parity: browser cannot guarantee Android screenshot protection, device-credential integration or OS-level lifecycle/window control |
+
 ## Local models
 
 - The Android screen calls the managed local-model REST API directly; the browser port uses the same five source-confirmed routes and payload fields.
