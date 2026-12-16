@@ -107,13 +107,14 @@ test("WebSocket upgrade proxy authenticates the UI cookie and rewrites the gatew
   const expires = Date.now() + 60_000;
   const sessionCookie = createWebAuthSessionToken(expires, secret);
   const upstream = createServer();
-  const upstreamRequest: { current: { url?: string; host?: string; origin?: string; cookie?: string } | null } = { current: null };
+  const upstreamRequest: { current: { url?: string; host?: string; origin?: string; cookie?: string; proxySecret?: string } | null } = { current: null };
   upstream.on("upgrade", (request, socket) => {
     upstreamRequest.current = {
       url: request.url,
       host: request.headers.host,
       origin: request.headers.origin,
-      cookie: request.headers.cookie
+      cookie: request.headers.cookie,
+      proxySecret: request.headers["x-hermes-proxy-secret"] as string | undefined
     };
     const key = request.headers["sec-websocket-key"] ?? "";
     const accept = createHash("sha1").update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest("base64");
@@ -169,5 +170,6 @@ test("WebSocket upgrade proxy authenticates the UI cookie and rewrites the gatew
   assert.equal(upstreamRequest.current?.host, "127.0.0.1:9119");
   assert.equal(upstreamRequest.current?.origin, "http://127.0.0.1:9119");
   assert.equal(upstreamRequest.current?.cookie, "upstream_session=keep");
+  assert.equal(upstreamRequest.current?.proxySecret, "shared-tunnel-secret");
   socket.destroy();
 });
