@@ -103,7 +103,7 @@ const updateSystemMode = (event: MediaQueryListEvent) => { systemDark.value = ev
 
 const savedConnections = ref<SavedConnectionProfile[]>(loadSavedConnections());
 const storedConnectionId = localStorage.getItem("hermes-active-connection")?.trim() || "";
-const initialConnection = savedConnections.value.find(profile => profile.id === storedConnectionId);
+const initialConnection = profileLockPolicyState.value.enabled ? undefined : savedConnections.value.find(profile => profile.id === storedConnectionId);
 const activeConnectionId = ref(initialConnection?.id ?? "");
 const lockedEndpoint = profileLockPolicyState.value.enabled ? profileLockPolicyState.value.target?.connectionEndpoint : null;
 const serverUrl = ref(lockedEndpoint ?? initialConnection?.baseUrl ?? DEFAULT_BASE_URL);
@@ -583,14 +583,16 @@ function disconnectGateway(): void {
 }
 
 function saveConnectionProfile(profile: SavedConnectionProfile): void {
+  const wasActive = activeConnectionId.value === profile.id;
   savedConnections.value = upsertSavedConnection(savedConnections.value, profile);
   if (!persistSavedConnections(savedConnections.value)) {
     authError.value = "Browser storage is unavailable; this connection was not saved permanently.";
     return;
   }
-  if (profile.baseUrl === serverUrl.value) {
+  if (profile.baseUrl === serverUrl.value || wasActive) {
     activeConnectionId.value = profile.id;
     localStorage.setItem("hermes-active-connection", profile.id);
+    if (wasActive && profile.baseUrl !== serverUrl.value) serverUrl.value = profile.baseUrl;
   }
 }
 
