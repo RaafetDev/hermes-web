@@ -6,7 +6,8 @@ import type {
   UpdateKanbanTaskRequest, UpdateKanbanTaskResponse, BulkKanbanTasksResponse,
   KanbanTaskDetailResponse, KanbanWorkerLog, KanbanTaskEstimate, KanbanTaskReassignRequest,
   KanbanTaskReassignResponse, KanbanTaskReclaimResponse, KanbanTaskLinkRequest, KanbanTaskLinkResponse,
-  KanbanTaskRunResponse, KanbanTaskRunInspection, KanbanTaskTerminateResponse
+  KanbanTaskRunResponse, KanbanTaskRunInspection, KanbanTaskTerminateResponse,
+  KanbanAttachmentListResponse, KanbanAttachmentUploadResponse, KanbanAttachmentDeleteResponse
 } from "@hermes-web/shared/types";
 
 export interface KanbanServiceOptions {
@@ -97,17 +98,17 @@ export class HermesKanbanService {
   estimateNew(body: Record<string, string>): Promise<KanbanTaskEstimate> {
     return this.client.request("api/plugins/kanban/estimate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   }
-  uploadAttachment(taskId: string, board: string, file: File): Promise<unknown> {
+  uploadAttachment(taskId: string, board: string, file: File): Promise<KanbanAttachmentUploadResponse> {
     const query = new URLSearchParams({ board }); const form = new FormData(); form.append("file", file, file.name);
     return this.client.request(`api/plugins/kanban/tasks/${pathId(taskId)}/attachments?${query.toString()}`, { method: "POST", body: form });
   }
-  listAttachments(taskId: string, board: string): Promise<unknown> {
+  listAttachments(taskId: string, board: string): Promise<KanbanAttachmentListResponse> {
     const query = new URLSearchParams({ board }); return this.client.request(`api/plugins/kanban/tasks/${pathId(taskId)}/attachments?${query.toString()}`);
   }
   downloadAttachment(attachmentId: number, board: string): Promise<Response> {
     const query = new URLSearchParams({ board }); return this.client.requestStream(`api/plugins/kanban/attachments/${pathId(String(attachmentId))}?${query.toString()}`);
   }
-  deleteAttachment(attachmentId: number, board: string): Promise<unknown> {
+  deleteAttachment(attachmentId: number, board: string): Promise<KanbanAttachmentDeleteResponse> {
     const query = new URLSearchParams({ board }); return this.client.request(`api/plugins/kanban/attachments/${pathId(String(attachmentId))}?${query.toString()}`, { method: "DELETE" });
   }
   getActiveWorkers(board: string): Promise<unknown> {
