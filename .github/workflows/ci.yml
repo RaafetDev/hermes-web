@@ -47,5 +47,7 @@ jobs:
           done
           cat /tmp/hermes-health.json
           curl -fsS -u ci:ci-test-only http://127.0.0.1:3000/ | grep -q "Hermes Web"
-          curl -fsS -u ci:ci-test-only http://127.0.0.1:3000/config.js | grep -q "proxyEnabled: true"\n          curl -fsS -u ci:ci-test-only http://127.0.0.1:3000/config.js | grep -q "proxyManagedAuth: true"
+          curl -fsS -u ci:ci-test-only http://127.0.0.1:3000/config.js -o /tmp/hermes-config.js
+          grep -q "proxyEnabled: true" /tmp/hermes-config.js
+          grep -q "proxyManagedAuth: true" /tmp/hermes-config.js
       - run: npm test
