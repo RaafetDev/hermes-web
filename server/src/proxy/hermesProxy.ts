@@ -66,6 +66,10 @@ function outgoingHeaders(
   headers.host = hostHeader;
   headers.origin = origin;
   headers.referer = `${origin}/`;
+  if (incoming.headers.upgrade) {
+    headers.connection = "Upgrade";
+    headers.upgrade = incoming.headers.upgrade;
+  }
   return headers;
 }
 
