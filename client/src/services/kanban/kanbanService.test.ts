@@ -78,6 +78,32 @@ describe("HermesKanbanService", () => {
     expect(new URL(String(fetcher.mock.calls[5]![0])).pathname).toContain("/workers/active");
     expect(fetcher.mock.calls[6]![1]?.method).toBe("POST");
   });
+  it("covers task assignment, reclaim, estimates, links and run lifecycle contracts", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ ok: true, taskId: "task-1", assignee: "worker-a" }))
+      .mockResolvedValueOnce(json({ ok: true, taskId: "task-1" }))
+      .mockResolvedValueOnce(json({ ok: true, estTokens: 1200, complexity: "medium" }))
+      .mockResolvedValueOnce(json({ ok: true, gated: false }))
+      .mockResolvedValueOnce(json({ run: { id: 9, status: "running" } }))
+      .mockResolvedValueOnce(json({ runId: 9, alive: true, pid: 42 }))
+      .mockResolvedValueOnce(json({ ok: true, runId: 9, taskId: "task-1" }))
+      .mockResolvedValueOnce(json({ ok: true, taskId: "task-1" }));
+    const service = new HermesKanbanService({ endpoint, authentication: { mode: "cookie" }, fetcher });
+    await service.reassignTask("task-1", "work", { profile: "worker-a", reclaimFirst: true });
+    await service.reclaimTask("task-1", "work");
+    const estimate = await service.estimateTask("task-1", "work");
+    await service.createTaskLink("work", { parentId: "parent", childId: "task-1" });
+    await service.getRun(9, "work");
+    const inspection = await service.inspectRun(9, "work");
+    await service.terminateRun(9, "work", "operator request");
+    await service.specifyTask("task-1", "work", { author: "operator" });
+    expect(estimate.estTokens).toBe(1200);
+    expect(inspection.pid).toBe(42);
+    expect(JSON.parse(String(fetcher.mock.calls[0]![1]?.body))).toEqual({ profile: "worker-a", reclaimFirst: true });
+    expect(JSON.parse(String(fetcher.mock.calls[6]![1]?.body))).toEqual({ reason: "operator request" });
+    expect(new URL(String(fetcher.mock.calls[3]![0])).pathname).toBe("/proxy/api/plugins/kanban/links");
+    expect(new URL(String(fetcher.mock.calls[7]![0])).pathname).toContain("/tasks/task-1/specify");
+  });
   it("uploads attachments as multipart without forcing a JSON content type", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(json({ attachment: { id: 1, filename: "hello.txt", size: 5 } }));
     const service = new HermesKanbanService({ endpoint, authentication: { mode: "cookie" }, fetcher });
