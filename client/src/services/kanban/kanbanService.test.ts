@@ -27,6 +27,27 @@ describe("HermesKanbanService", () => {
     expect(new URL(String(fetcher.mock.calls[2]![0])).searchParams.get("delete")).toBe("false");
     expect(() => service.archiveBoard("default")).toThrow("default");
   });
+  it("loads task detail, posts comments, and reads logs with source-defined routes", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ task: { id: "task/1", title: "One", status: "ready" }, comments: [], events: [], links: { parents: [], children: [] }, runs: [] }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(json({ taskId: "task/1", exists: true, content: "worker output" }));
+    const service = new HermesKanbanService({ endpoint, authentication: { mode: "cookie" }, profile: "ops", fetcher });
+    const detail = await service.getTask("task/1", "work", "active", "execute");
+    await service.addComment("task/1", "work", "Reviewed");
+    const log = await service.getTaskLog("task/1", "work", 4096);
+    const detailUrl = new URL(String(fetcher.mock.calls[0]![0]));
+    expect(detailUrl.pathname).toBe("/proxy/api/plugins/kanban/tasks/task%2F1");
+    expect(detailUrl.searchParams.get("run_state_type")).toBe("active");
+    expect(detailUrl.searchParams.get("run_state_name")).toBe("execute");
+    expect(detail.task.id).toBe("task/1");
+    expect(fetcher.mock.calls[1]![1]?.method).toBe("POST");
+    expect(JSON.parse(String(fetcher.mock.calls[1]![1]?.body))).toEqual({ body: "Reviewed" });
+    const logUrl = new URL(String(fetcher.mock.calls[2]![0]));
+    expect(logUrl.pathname).toBe("/proxy/api/plugins/kanban/tasks/task%2F1/log");
+    expect(logUrl.searchParams.get("tail")).toBe("4096");
+    expect(log.content).toBe("worker output");
+  });
   it("creates and updates tasks with board query and encoded task IDs", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(json({ task: { id: "task 1", title: "One", status: "todo" } })).mockResolvedValueOnce(json({ task: { id: "task 1", title: "One", status: "ready" } })).mockResolvedValueOnce(new Response(null, { status: 204 }));
     const service = new HermesKanbanService({ endpoint, authentication: { mode: "cookie" }, fetcher });
