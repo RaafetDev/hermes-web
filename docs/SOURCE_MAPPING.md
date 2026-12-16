@@ -294,12 +294,14 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 
 ## Kanban board and task core
 
+| `client/src/services/kanban/kanbanEvents.ts` | `KanbanEventsClient.kt`, `KanbanSyncCoordinator.kt` | Board-scoped `api/plugins/kanban/events` WebSocket with token/ticket auth, `since` cursor replay, envelope parsing, exponential reconnect and auth/board-unavailable states | `kanbanEvents.test.ts` covers snake_case parsing, malformed frames, token URL scoping, event delivery, policy-close and cookie ticket minting |
+
 | Web target | Android source | Ported behavior | Verification |
 |---|---|---|---|
-| `client/src/services/kanban/kanbanService.ts` | `KanbanApiService.kt` | GET boards/board, POST board/task, PATCH board/task, DELETE board/task; board and task query parameters are encoded and the generic `/api/plugins` profile-scope allowlist applies | `kanbanService.test.ts` verifies methods, payloads, query values, encoded IDs and active profile |
-| `shared/src/types/kanban.ts` | `KanbanBoardModels.kt`, `KanbanTaskModels.kt` | Typed board, column, task and mutation request/response shapes for the basic board surface | TypeScript typecheck |
+| `client/src/services/kanban/kanbanService.ts` | `KanbanApiService.kt`, `KanbanTaskModels.kt`, `KanbanActivityModels.kt` | Board/task CRUD plus detail query, comments, activity, runs, worker logs, estimates, reassign/reclaim, links, inspection/termination, diagnostics, workflow filters/switch/export/import, attachment list/multipart upload/stream download/delete, active workers, specification, profiles, orchestration, projects and dispatcher REST contracts | `kanbanService.test.ts` covers task detail/query encoding, comments, logs, board filters/switch, multipart upload, stream download, worker/dispatcher and bulk partial-result payloads |
+| `shared/src/types/kanban.ts` | `KanbanBoardModels.kt`, `KanbanTaskModels.kt`, `KanbanActivityModels.kt` | Typed board/task detail, comments, activity, diagnostics, links, child results, attachments, runs, worker logs, estimates, reassignment/reclaim, bulk and run inspection DTOs | TypeScript strict typecheck |
 | `client/src/features/kanban/kanbanModel.ts` | `KanbanStatusConstraints.kt`, `KanbanViewModel.kt` | Runtime-owned target exclusions and exact per-status transition action matrix, plus case-insensitive task search | Unit tests cover locked targets, allowed transitions and search |
-| `client/src/features/kanban/KanbanView.vue` | `KanbanScreen.kt`, `KanbanViewModel.kt` | Board selection/create/rename/archive, column rendering, search, task create, allowed status transitions and delete confirmation | CI typecheck/build/tests; task detail, comments, live WS sync, ordering and import/export remain |
+| `client/src/features/kanban/KanbanView.vue` | `KanbanScreen.kt`, `KanbanViewModel.kt`, `KanbanTaskScreen.kt`, `KanbanTaskViewModel.kt`, `KanbanSyncCoordinator.kt` | Board selection/create/rename/archive, task CRUD/status transitions, detail sections for overview/discussion/runs/activity/files, diagnostics/progress, estimates/reassign/reclaim, run inspection/termination, attachment UI, multi-select bulk move/assign/unassign/archive/delete with failed-task retention, board-scoped live event refresh with cursor replay/reconnect/fallback polling | CI typecheck/build/Docker smoke/unit tests; live dashboard/device behavior, dispatcher/orchestration UI, import/export UI, drag ordering and full Android visual parity remain |
 
 
 ## Messaging channel configuration
@@ -434,3 +436,11 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 | Web target | Android source | Ported behavior | Verification |
 |---|---|---|---|
 | `client/src/services/profiles/profileLockStore.ts` | `ProfileLockStore.kt` | Device-local policy storage; malformed or unavailable storage fails closed; writes are read back before success; failed writes attempt to restore the prior record. Browser extension pins the exact dashboard endpoint. This is a local UI restriction, not server authorization. | `profileLockStore.test.ts` covers reload recovery, endpoint validation, corrupt records, unavailable storage, failed writes, unlock-write failure and read-back mismatch. |
+
+
+## Kanban task detail REST contracts
+
+| Web target | Android source | Ported contract | Verification |
+|---|---|---|---|
+| `client/src/services/kanban/kanbanService.ts` | `KanbanApiService.kt`, `KanbanTaskModels.kt`, `KanbanActivityModels.kt` | Task detail GET with board and run-state filters; comment POST; reassign/reclaim; worker log; estimate; parent/child task link; run detail/inspection/termination; board workflow filters/switch/export/import; attachment list/multipart upload/stream download/delete; active workers, specification, profiles, orchestration, projects and dispatcher | `kanbanService.test.ts` covers task-detail query encoding, comment payload, worker-log tail, encoded task IDs, board filters/switch, multipart file transport, stream download and worker/dispatcher routes |
+| `shared/src/types/kanban.ts` | `KanbanTaskModels.kt`, `KanbanActivityModels.kt` | Task detail, comments, activity events, diagnostics, links, child results, attachments, runs, worker logs, estimates and run inspection DTOs | TypeScript strict typecheck; live Dashboard contract verification remains pending |
