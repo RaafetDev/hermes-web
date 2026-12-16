@@ -119,12 +119,22 @@ function changeField(key: string, value: ConfigJsonValue): void {
   if (values.value) values.value = { ...values.value, [key]: value };
 }
 
+function clearFieldDrafts(key: string): void {
+  const json = { ...jsonDrafts.value }; delete json[key]; jsonDrafts.value = json;
+  const numbers = { ...numberDrafts.value }; delete numbers[key]; numberDrafts.value = numbers;
+  const selects = { ...selectDrafts.value }; delete selects[key]; selectDrafts.value = selects;
+}
+
 function resetField(key: string): void {
   const value = defaults.value?.[key];
-  if (value !== undefined) changeField(key, value);
+  if (value !== undefined) {
+    clearFieldDrafts(key);
+    changeField(key, value);
+  }
 }
 
 function clearField(key: string): void {
+  clearFieldDrafts(key);
   changeField(key, "");
 }
 
@@ -136,6 +146,9 @@ function resetCategory(): void {
     }
   }
   modified.value = changes;
+  for (const key of Object.keys(changes)) {
+    if ((schema.value?.fields[key]?.category || "general") === category.value) clearFieldDrafts(key);
+  }
   if (values.value) values.value = { ...values.value, ...changes };
   notify("Category reset to defaults. Save to apply.");
 }
@@ -256,8 +269,16 @@ watch(() => props.service, () => {
   values.value = null;
   schema.value = null;
   defaults.value = null;
+  configPath.value = null;
   modified.value = {};
+  jsonDrafts.value = {};
+  numberDrafts.value = {};
+  selectDrafts.value = {};
+  yamlText.value = "";
+  error.value = "";
+  toast.value = "";
   category.value = "";
+  query.value = "";
   yamlMode.value = false;
   void load();
 });
