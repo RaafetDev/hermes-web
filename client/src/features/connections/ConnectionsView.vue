@@ -16,6 +16,7 @@ const emit = defineEmits<{
 }>();
 
 const editingId = ref<string | null>(null);
+const editorOpen = ref(false);
 const name = ref("");
 const baseUrl = ref("");
 const error = ref("");
@@ -32,6 +33,7 @@ function createId(): string {
 }
 
 function beginAdd(): void {
+  editorOpen.value = true;
   editingId.value = null;
   name.value = "";
   baseUrl.value = props.activeUrl || "https://";
@@ -40,6 +42,7 @@ function beginAdd(): void {
 
 function beginEdit(profile: SavedConnectionProfile): void {
   if (props.locked) return;
+  editorOpen.value = true;
   editingId.value = profile.id;
   name.value = profile.name;
   baseUrl.value = profile.baseUrl;
@@ -47,6 +50,7 @@ function beginEdit(profile: SavedConnectionProfile): void {
 }
 
 function cancelEdit(): void {
+  editorOpen.value = false;
   editingId.value = null;
   name.value = "";
   baseUrl.value = "";
