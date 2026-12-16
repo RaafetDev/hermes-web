@@ -432,7 +432,7 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 
 | Web target | Android source | Ported behavior | Verification |
 |---|---|---|---|
-| `client/src/services/kanban/kanbanService.ts` | `KanbanApiService.kt`, `KanbanTaskModels.kt`, `KanbanActivityModels.kt` | Task detail GET with board and run-state filters; comment POST; reassign/reclaim; worker log; estimate; parent/child task link; run detail/inspection/termination | `kanbanService.test.ts` covers task-detail query encoding, comment payload, worker-log tail and encoded task IDs; remaining methods require dedicated endpoint tests |
+| `client/src/services/kanban/kanbanService.ts` | `KanbanApiService.kt`, `KanbanTaskModels.kt`, `KanbanActivityModels.kt` | Task detail GET with board and run-state filters; comment POST; reassign/reclaim; worker log; estimate; parent/child task link; run detail/inspection/termination; board workflow filters/switch/export/import; attachment list/multipart upload/stream download/delete; active workers, specification, profiles, orchestration, projects and dispatcher | `kanbanService.test.ts` covers task-detail query encoding, comment payload, worker-log tail, encoded task IDs, board filters/switch, multipart file transport, stream download and worker/dispatcher routes |
 | `shared/src/types/kanban.ts` | `KanbanTaskModels.kt`, `KanbanActivityModels.kt` | Task detail, comments, activity events, diagnostics, links, child results, attachments, runs, worker logs, estimate and run inspection DTOs | TypeScript strict typecheck; live Dashboard contract verification remains pending |
 
 
