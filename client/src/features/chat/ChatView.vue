@@ -148,9 +148,9 @@ watch(() => props.sharedDraft, value => {
     emit("shared-draft-consumed");
     return;
   }
-  const nextDraft = draft.value.trim() ? `${draft.value}\\n\\n${value}` : value;
+  const nextDraft = draft.value.trim() ? `${draft.value}\n\n${value}` : value;
   draft.value = nextDraft;
-  const nextPendingShare = pendingShare ? `${pendingShare}\\n\\n${value}` : value;
+  const nextPendingShare = pendingShare ? `${pendingShare}\n\n${value}` : value;
   if (writeSharedComposerDraft(sharedDraftStorage, nextPendingShare)) {
     restoredSharedDraft.value = nextPendingShare;
   }
