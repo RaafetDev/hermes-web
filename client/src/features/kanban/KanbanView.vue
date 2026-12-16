@@ -375,8 +375,12 @@ onUnmounted(() => { generation++; });
         <div><h3>{{ detail?.task.title || "Task details" }}</h3><p class="muted">Task #{{ detailTaskId }}</p></div>
         <button class="control" @click="detail = null; detailTaskId = &quot;&quot;; taskLog = null">Close</button>
       </header>
-      <div v-else-if="detail" class="kanban-detail-tabs" role="tablist" aria-label="Task detail sections">
-        <button v-for="tab in [{id: 'overview', label: 'Overview'}, {id: 'discussion', label: 'Discussion'}, {id: 'runs', label: 'Runs'}, {id: 'activity', label: 'Activity'}, {id: 'files', label: 'Files'}]" :key="tab.id" class="control compact" :class="{ active: detailTab === tab.id }" role="tab" :aria-selected="detailTab === tab.id" @click="detailTab = tab.id as typeof detailTab">{{ tab.label }}</button>
+      <div v-if="detail" class="kanban-detail-tabs" role="tablist" aria-label="Task detail sections">
+        <button class="control compact" :class="{ active: detailTab === 'overview' }" role="tab" :aria-selected="detailTab === 'overview'" @click="detailTab = 'overview'">Overview</button>
+        <button class="control compact" :class="{ active: detailTab === 'discussion' }" role="tab" :aria-selected="detailTab === 'discussion'" @click="detailTab = 'discussion'">Discussion</button>
+        <button class="control compact" :class="{ active: detailTab === 'runs' }" role="tab" :aria-selected="detailTab === 'runs'" @click="detailTab = 'runs'">Runs</button>
+        <button class="control compact" :class="{ active: detailTab === 'activity' }" role="tab" :aria-selected="detailTab === 'activity'" @click="detailTab = 'activity'">Activity</button>
+        <button class="control compact" :class="{ active: detailTab === 'files' }" role="tab" :aria-selected="detailTab === 'files'" @click="detailTab = 'files'">Files</button>
       </div>
       <p v-if="detailLoading" class="muted">Loading task details…</p>
       <template v-else-if="detail">
