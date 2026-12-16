@@ -67,3 +67,22 @@ export function voiceLiveWrapUpLine(remainingItems: number): string {
     : "There's more";
   return `${more}; the full answer is in the chat.`;
 }
+
+export function voiceLiveContextWindow(
+  transcript: readonly LiveTranscriptFragment[],
+  windowMs = 5 * 60_000,
+  maxChars = 6_000
+): LiveTranscriptFragment[] {
+  const last = transcript.at(-1);
+  if (!last) return [];
+  const floor = last.endMs - windowMs;
+  const kept: LiveTranscriptFragment[] = [];
+  let chars = 0;
+  for (let index = transcript.length - 1; index >= 0; index--) {
+    const fragment = transcript[index]!;
+    if (fragment.endMs < floor || chars + fragment.text.length > maxChars) break;
+    chars += fragment.text.length;
+    kept.unshift(fragment);
+  }
+  return kept;
+}
