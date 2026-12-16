@@ -52,15 +52,17 @@ describe("HermesKanbanService", () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(json({ columns: [] }))
       .mockResolvedValueOnce(json({ ok: true }))
-      .mockResolvedValueOnce(json({ attachments: [] }))
+      .mockResolvedValueOnce(json({ attachments: [{ id: 7, filename: "brief.txt", size: 12 }] }))
       .mockResolvedValueOnce(new Response("attachment bytes", { status: 200 }))
+      .mockResolvedValueOnce(json({ ok: true, id: 7 }))
       .mockResolvedValueOnce(json({ workers: [] }))
       .mockResolvedValueOnce(json({ ok: true }));
     const service = new HermesKanbanService({ endpoint, authentication: { mode: "cookie" }, fetcher });
     await service.getBoard("work", false, null, "flow-1", "implement");
     await service.switchBoard("work");
-    await service.listAttachments("task-1", "work");
+    const listed = await service.listAttachments("task-1", "work");
     const downloaded = await service.downloadAttachment(7, "work");
+    const removed = await service.deleteAttachment(7, "work");
     await service.getActiveWorkers("work");
     await service.nudgeDispatcher("work");
     const boardUrl = new URL(String(fetcher.mock.calls[0]![0]));
@@ -69,15 +71,19 @@ describe("HermesKanbanService", () => {
     expect(fetcher.mock.calls[1]![1]?.method).toBe("POST");
     expect(new URL(String(fetcher.mock.calls[1]![0])).pathname).toContain("/boards/work/switch");
     expect(new URL(String(fetcher.mock.calls[2]![0])).pathname).toContain("/tasks/task-1/attachments");
+    expect(listed.attachments[0]).toMatchObject({ id: 7, filename: "brief.txt" });
     expect(await downloaded.text()).toBe("attachment bytes");
-    expect(new URL(String(fetcher.mock.calls[4]![0])).pathname).toContain("/workers/active");
-    expect(fetcher.mock.calls[5]![1]?.method).toBe("POST");
+    expect(removed).toEqual({ ok: true, id: 7 });
+    expect(fetcher.mock.calls[4]![1]?.method).toBe("DELETE");
+    expect(new URL(String(fetcher.mock.calls[5]![0])).pathname).toContain("/workers/active");
+    expect(fetcher.mock.calls[6]![1]?.method).toBe("POST");
   });
   it("uploads attachments as multipart without forcing a JSON content type", async () => {
-    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(json({ id: 1 }));
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(json({ attachment: { id: 1, filename: "hello.txt", size: 5 } }));
     const service = new HermesKanbanService({ endpoint, authentication: { mode: "cookie" }, fetcher });
     const file = new File(["hello"], "hello.txt", { type: "text/plain" });
-    await service.uploadAttachment("task-1", "work", file);
+    const uploadedResponse = await service.uploadAttachment("task-1", "work", file);
+    expect(uploadedResponse.attachment).toMatchObject({ id: 1, filename: "hello.txt", size: 5 });
     const init = fetcher.mock.calls[0]![1]!;
     expect(init.method).toBe("POST");
     expect(init.body).toBeInstanceOf(FormData);
