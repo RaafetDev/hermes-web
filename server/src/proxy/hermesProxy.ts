@@ -195,7 +195,7 @@ export function attachHermesProxyUpgrade(server: Server, options: HermesProxyOpt
     const transport = target.protocol === "https:" ? https : http;
     const proxyRequest = transport.request(target, {
       method: "GET",
-      headers: outgoingHeaders(request, hostHeader, origin),
+      headers: outgoingHeaders(request, hostHeader, origin, options.upstreamProxySecret),
       ...(target.protocol === "https:" && upstreamCa ? { ca: upstreamCa } : {})
     });
     proxyRequest.on("upgrade", (upstreamResponse, upstreamSocket, upstreamHead) => {
