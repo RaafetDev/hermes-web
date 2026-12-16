@@ -126,6 +126,19 @@ class DashboardProxyTests(unittest.TestCase):
             payload = json.loads(response.read())
         self.assertEqual(payload["authorization"], "Bearer user-supplied-token")
 
+    def test_websocket_managed_token_query_is_replaced_only_for_proxy_marker(self) -> None:
+        rewritten = self.proxy_module.rewrite_managed_token_query(
+            "/api/ws?token=proxy-managed&profile=default"
+        )
+        self.assertEqual(
+            rewritten,
+            "/api/ws?token=test-gateway-token&profile=default",
+        )
+        user_token = self.proxy_module.rewrite_managed_token_query(
+            "/api/ws?token=user-token&profile=default"
+        )
+        self.assertEqual(user_token, "/api/ws?token=user-token&profile=default")
+
     def test_rest_bridge_preserves_post_body(self) -> None:
         body = b'{"prompt":"keep this body"}'
         request = Request(
