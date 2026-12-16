@@ -49,12 +49,12 @@ export class HermesVoiceLiveService {
     const history = options.history?.length ? [...options.history] : undefined;
     const body: VoiceLiveSessionRequest = {
       engine,
-      sdp: options.sdp ?? "",
+      ...(options.sdp ? { sdp: options.sdp } : {}),
       ...(history ? { history } : {}),
       ...(options.model?.trim() ? { model: options.model.trim() } : {}),
       ...(options.voice?.trim() ? { voice: options.voice.trim() } : {}),
-      resume_handle: options.resumeHandle ?? "",
-      no_search: options.noSearch ?? false
+      ...(options.resumeHandle ? { resume_handle: options.resumeHandle } : {}),
+      ...(options.noSearch ? { no_search: true } : {})
     };
     return this.client.request<VoiceLiveSessionResponse>("api/audio/voice-live/session", {
       method: "POST",
