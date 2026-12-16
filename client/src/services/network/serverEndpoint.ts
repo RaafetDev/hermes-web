@@ -1,6 +1,18 @@
 export type CleartextPolicy = "deny" | "allow-with-warning";
 
-export const DEFAULT_BASE_URL = "https://127.0.0.1:9119/";
+declare global {
+  interface Window {
+    __HERMES_WEB_CONFIG__?: {
+      proxyEnabled?: boolean;
+      defaultBaseUrl?: string | null;
+    };
+  }
+}
+
+const runtimeDefaultBaseUrl = typeof window !== "undefined"
+  ? window.__HERMES_WEB_CONFIG__?.defaultBaseUrl?.trim()
+  : undefined;
+export const DEFAULT_BASE_URL = runtimeDefaultBaseUrl || "https://127.0.0.1:9119/";
 export const CLEARTEXT_WARNING =
   "Cleartext HTTP exposes credentials and messages. Use HTTPS unless this is a trusted development network.";
 
