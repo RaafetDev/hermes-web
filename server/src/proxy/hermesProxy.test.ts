@@ -38,6 +38,7 @@ test("REST proxy rewrites Host and Origin, forwards bearer/cookies and strips th
       origin: request.headers.origin,
       authorization: request.headers.authorization,
       cookie: request.headers.cookie,
+      proxySecret: request.headers["x-hermes-proxy-secret"],
       body: Buffer.concat(chunks).toString("utf8")
     }));
   });
@@ -46,7 +47,8 @@ test("REST proxy rewrites Host and Origin, forwards bearer/cookies and strips th
   proxyApp.use("/proxy", createHermesProxyMiddleware({
     upstreamUrl: upstreamOrigin,
     upstreamHostHeader: "127.0.0.1:9119",
-    upstreamOrigin: "http://127.0.0.1:9119"
+    upstreamOrigin: "http://127.0.0.1:9119",
+    upstreamProxySecret: "shared-tunnel-secret"
   }));
   const proxyOrigin = await listen(createServer(proxyApp));
   const response = await fetch(`${proxyOrigin}/proxy/api/sessions?profile=work`, {
@@ -66,6 +68,7 @@ test("REST proxy rewrites Host and Origin, forwards bearer/cookies and strips th
   assert.equal(payload.origin, "http://127.0.0.1:9119");
   assert.equal(payload.authorization, "Bearer hermes-token");
   assert.equal(payload.cookie, "upstream_session=old");
+  assert.equal(payload.proxySecret, "shared-tunnel-secret");
   assert.equal(payload.body, JSON.stringify({ prompt: "hello" }));
   assert.match(response.headers.get("set-cookie") ?? "", /upstream_session=abc/);
   assert.doesNotMatch(response.headers.get("set-cookie") ?? "", /Domain=/i);
@@ -130,6 +133,7 @@ test("WebSocket upgrade proxy authenticates the UI cookie and rewrites the gatew
     upstreamUrl: upstreamOrigin,
     upstreamHostHeader: "127.0.0.1:9119",
     upstreamOrigin: "http://127.0.0.1:9119",
+    upstreamProxySecret: "shared-tunnel-secret",
     authUsername: "hermes-admin",
     authPassword: "test-password",
     authSecret: secret
