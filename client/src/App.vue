@@ -390,6 +390,10 @@ watch(serverUrl, (nextEndpoint) => {
   closeGatewaySocket();
   authInfo.value = null;
   gatewayCredential.value = null;
+  token.value = "";
+  username.value = "";
+  password.value = "";
+  selectedProvider.value = "";
   outboxScope.value = "";
   sessionService.value = null;
   audioService.value = null;
