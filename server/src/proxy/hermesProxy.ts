@@ -15,6 +15,7 @@ export interface HermesProxyOptions {
   upstreamHostHeader?: string;
   upstreamOrigin?: string;
   upstreamCaBase64?: string;
+  upstreamProxySecret?: string;
   authUsername?: string;
   authPassword?: string;
   authSecret?: string;
@@ -52,7 +53,8 @@ function stripCookie(cookieHeader: string | string[] | undefined, name: string):
 function outgoingHeaders(
   incoming: IncomingMessage,
   hostHeader: string,
-  origin: string
+  origin: string,
+  proxySecret?: string
 ): OutgoingHttpHeaders {
   const headers: OutgoingHttpHeaders = {};
   for (const [rawName, value] of Object.entries(incoming.headers)) {
@@ -69,6 +71,7 @@ function outgoingHeaders(
   headers.host = hostHeader;
   headers.origin = origin;
   headers.referer = `${origin}/`;
+  if (proxySecret) headers["x-hermes-proxy-secret"] = proxySecret;
   if (incoming.headers.upgrade) {
     headers.connection = "Upgrade";
     headers.upgrade = incoming.headers.upgrade;
@@ -137,7 +140,7 @@ export function createHermesProxyMiddleware(options: HermesProxyOptions): Reques
     const transport = target.protocol === "https:" ? https : http;
     const proxyRequest = transport.request(target, {
       method: request.method,
-      headers: outgoingHeaders(request, hostHeader, origin),
+      headers: outgoingHeaders(request, hostHeader, origin, options.upstreamProxySecret),
       ...(target.protocol === "https:" && upstreamCa ? { ca: upstreamCa } : {})
     }, upstreamResponse => {
       response.status(upstreamResponse.statusCode ?? 502);
