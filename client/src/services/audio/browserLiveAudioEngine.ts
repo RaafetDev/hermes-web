@@ -22,6 +22,13 @@ interface ScheduledPlayback {
   onLevel: (level: number) => void;
 }
 
+class BrowserPlaybackBargeInTracker extends PlaybackBargeInTracker {
+  constructor(private readonly sync: () => void) { super(); }
+  override get playedMs(): number { this.sync(); return super.playedMs; }
+  override get heardMs(): number { this.sync(); return super.heardMs; }
+  override interruptAndReset(): number { this.sync(); return super.interruptAndReset(); }
+}
+
 function defaultAudioContextFactory(): AudioContext {
   const scope = globalThis as typeof globalThis & { webkitAudioContext?: typeof AudioContext };
   const AudioContextConstructor = globalThis.AudioContext ?? scope.webkitAudioContext;
@@ -43,7 +50,7 @@ function floatSamplesToPcm16(input: Float32Array): Int16Array {
  * cannot promise a foreground microphone service, lock-screen call controls or background lifetime.
  */
 export class BrowserLiveAudioEngine {
-  readonly playback = new PlaybackBargeInTracker();
+  readonly playback: PlaybackBargeInTracker;
 
   private readonly mediaDevices: Pick<MediaDevices, "getUserMedia"> | undefined;
   private readonly audioContextFactory: () => AudioContext;
@@ -61,6 +68,7 @@ export class BrowserLiveAudioEngine {
   constructor(options: BrowserLiveAudioEngineOptions = {}) {
     this.mediaDevices = options.mediaDevices ?? globalThis.navigator?.mediaDevices;
     this.audioContextFactory = options.audioContextFactory ?? defaultAudioContextFactory;
+    this.playback = new BrowserPlaybackBargeInTracker(() => this.syncPlaybackProgress());
     this.captureBufferSize = options.captureBufferSize ?? 1024;
     if (![256, 512, 1024, 2048, 4096, 8192, 16384].includes(this.captureBufferSize)) {
       throw new RangeError("Capture buffer size is not supported by ScriptProcessorNode.");
@@ -161,7 +169,9 @@ export class BrowserLiveAudioEngine {
     source.onended = () => {
       const current = this.scheduled.get(source);
       if (!current) return;
+      this.syncPlaybackProgress();
       this.playback.advancePlayedMs(current.durationMs - current.countedMs);
+      current.countedMs = current.durationMs;
       current.onLevel(0);
       this.scheduled.delete(source);
       try { source.disconnect(); } catch { /* already disconnected */ }
@@ -173,17 +183,28 @@ export class BrowserLiveAudioEngine {
   /** Stop queued output and reset the barge-in ledger after callers snapshot heardMs. */
   flushPlayback(): void {
     const context = this.context;
-    for (const [source, item] of this.scheduled) {
-      const elapsedMs = context ? Math.max(0, Math.min(item.durationMs, (context.currentTime - item.startAt) * 1000)) : 0;
-      const newlyPlayed = Math.max(0, elapsedMs - item.countedMs);
-      this.playback.advancePlayedMs(newlyPlayed);
+    this.syncPlaybackProgress();
+    for (const [source, item] of [...this.scheduled]) {
+      this.scheduled.delete(source);
       item.onLevel(0);
       try { source.stop(); } catch { /* already ended */ }
       try { source.disconnect(); } catch { /* already disconnected */ }
     }
-    this.scheduled.clear();
     this.nextPlaybackTime = context?.currentTime ?? 0;
     this.playback.reset();
+  }
+
+  private syncPlaybackProgress(): void {
+    const context = this.context;
+    if (!context || this.scheduled.size === 0) return;
+    for (const item of this.scheduled.values()) {
+      const elapsedMs = Math.max(0, Math.min(item.durationMs, (context.currentTime - item.startAt) * 1000));
+      const deltaMs = Math.max(0, elapsedMs - item.countedMs);
+      if (deltaMs > 0) {
+        this.playback.advancePlayedMs(deltaMs);
+        item.countedMs = elapsedMs;
+      }
+    }
   }
 
   setMuted(muted: boolean): void {
