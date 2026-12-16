@@ -6,7 +6,8 @@ HERMES_BIN="$APP_DIR/venv/bin/hermes"
 CLOUDFLARED_BIN="$APP_DIR/bin/cloudflared"
 DASHBOARD_PORT="${HERMES_DASHBOARD_PORT:-9119}"
 PROXY_PORT="${HERMES_PROXY_BIND_PORT:-9118}"
-SERVER_PORT="${SERVER_PORT:-25219}"
+SERVER_PORT="${SERVER_PORT:-${PORT:-25219}}"
+export PORT="${PORT:-$SERVER_PORT}"
 
 : "${HERMES_CLOUDFLARE_TUNNEL_TOKEN:?HERMES_CLOUDFLARE_TUNNEL_TOKEN is required}"
 : "${HERMES_PROXY_SHARED_SECRET:?HERMES_PROXY_SHARED_SECRET is required}"
@@ -77,7 +78,7 @@ trap cleanup EXIT INT TERM
 
 gateway_ready=0
 for _ in $(seq 1 30); do
-  if curl -sS --max-time 1 "http://127.0.0.1:$SERVER_PORT/" -o /dev/null 2>/dev/null; then
+  if python3 -c 'import socket,sys; s=socket.create_connection(("127.0.0.1", int(sys.argv[1])), timeout=1); s.close()' "$SERVER_PORT" 2>/dev/null; then
     gateway_ready=1
     break
   fi
