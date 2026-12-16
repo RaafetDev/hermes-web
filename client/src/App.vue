@@ -71,6 +71,8 @@ import { AccountConnectorsService } from "./services/connectors/accountConnector
 import VaultView from "./features/vault/VaultView.vue";
 import { HermesVaultService } from "./services/vault/vaultService";
 import { HermesAudioService } from "./services/audio/audioService";
+import ConfigView from "./features/config/ConfigView.vue";
+import { HermesConfigService } from "./services/config/configService";
 import HostedRoomsView from "./features/hostedRooms/HostedRoomsView.vue";
 import { HermesHostedRoomsService } from "./services/hostedRooms/hostedRoomsService";
 import { parseWebLaunchIntent } from "./features/share/sharePayload";
@@ -134,9 +136,10 @@ const messagingService = shallowRef<HermesMessagingService | null>(null);
 const accountConnectorsService = shallowRef<AccountConnectorsService | null>(null);
 const vaultService = shallowRef<HermesVaultService | null>(null);
 const audioService = shallowRef<HermesAudioService | null>(null);
+const configService = shallowRef<HermesConfigService | null>(null);
 const hostedRoomsService = shallowRef<HermesHostedRoomsService | null>(null);
 const pairingRefreshKey = ref(0);
-const activeView = ref<"overview" | "sessions" | "chat" | "localModels" | "memory" | "skills" | "models" | "cron" | "webhooks" | "profiles" | "bots" | "analytics" | "achievements" | "logs" | "pairing" | "keys" | "billing" | "providers" | "system" | "mcp" | "toolsets" | "plugins" | "files" | "kanban" | "messaging" | "accountConnectors" | "vault" | "projects" | "hostedRooms">("overview");
+const activeView = ref<"overview" | "config" | "sessions" | "chat" | "localModels" | "memory" | "skills" | "models" | "cron" | "webhooks" | "profiles" | "bots" | "analytics" | "achievements" | "logs" | "pairing" | "keys" | "billing" | "providers" | "system" | "mcp" | "toolsets" | "plugins" | "files" | "kanban" | "messaging" | "accountConnectors" | "vault" | "projects" | "hostedRooms">("overview");
 const launchIntent = parseWebLaunchIntent(new URL(window.location.href));
 const sharedDraft = ref<string | null>(launchIntent.sharedDraft);
 const sharedFiles = ref<File[]>([]);
@@ -373,6 +376,7 @@ watch(serverUrl, (nextEndpoint) => {
   outboxScope.value = "";
   sessionService.value = null;
   audioService.value = null;
+  configService.value = null;
   cronService.value = null;
   webhookService.value = null;
   profileService.value = null;
@@ -415,6 +419,7 @@ async function probeServer(): Promise<void> {
   gatewayCredential.value = null;
   sessionService.value = null;
   audioService.value = null;
+  configService.value = null;
   cronService.value = null;
   webhookService.value = null;
   profileService.value = null;
@@ -567,6 +572,7 @@ function createAuthenticatedServices(endpoint: ServerEndpoint, credential: Authe
     : { mode: "cookie" as const };
   sessionService.value = new HermesSessionService({ endpoint, authentication, profile: activeProfileId.value });
   audioService.value = new HermesAudioService({ endpoint, authentication, profile: activeProfileId.value });
+  configService.value = new HermesConfigService({ endpoint, authentication, profile: activeProfileId.value });
   cronService.value = new HermesCronService({ endpoint, authentication, profile: activeProfileId.value });
   webhookService.value = new HermesWebhookService({ endpoint, authentication, profile: activeProfileId.value });
   profileService.value = new HermesProfileService({ endpoint, authentication });
@@ -676,6 +682,7 @@ async function validateCredentials(): Promise<void> {
   closeGatewaySocket();
   sessionService.value = null;
   audioService.value = null;
+  configService.value = null;
   cronService.value = null;
   webhookService.value = null;
   profileService.value = null;
@@ -735,6 +742,7 @@ async function validateCredentials(): Promise<void> {
   } catch (error) {
     sessionService.value = null;
     audioService.value = null;
+  configService.value = null;
     cronService.value = null;
     webhookService.value = null;
     profileService.value = null;
@@ -828,6 +836,7 @@ onUnmounted(() => {
       <div class="brand"><span class="brand-mark">H</span><span>Hermes Web</span></div>
       <nav class="side-nav" aria-label="Main navigation">
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'overview' }" type="button" @click="activeView = 'overview'">Overview</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'config' }" type="button" :disabled="!configService" @click="activeView = 'config'">Configuration</button>
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'system' }" type="button" :disabled="!systemService" @click="activeView = 'system'">System</button>
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'mcp' }" type="button" :disabled="!mcpService" @click="activeView = 'mcp'">MCP servers</button>
          <button class="nav-item" :class="{ 'nav-item-active': activeView === 'toolsets' }" type="button" :disabled="!toolsetsService" @click="activeView = 'toolsets'">Toolsets</button>
@@ -865,7 +874,7 @@ onUnmounted(() => {
 
     <main class="main-area">
       <header class="topbar">
-        <div class="topbar-title">{{ activeView === "overview" ? "Overview" : activeView === "sessions" ? "Session history" : activeView === "chat" ? "Chat" : activeView === "localModels" ? "Local models" : activeView === "memory" ? "Memory" : activeView === "skills" ? "Skills" : activeView === "models" ? "Models" : activeView === "cron" ? "Cron jobs" : activeView === "webhooks" ? "Webhooks" : activeView === "profiles" ? "Profiles" : activeView === "bots" ? "Bots" : activeView === "analytics" ? "Analytics" : activeView === "achievements" ? "Achievements" : activeView === "logs" ? "Logs" : activeView === "pairing" ? "Pairing" : activeView === "keys" ? "Environment keys" : activeView === "billing" ? "Billing & plan" : activeView === "system" ? "System" : activeView === "mcp" ? "MCP servers" : activeView === "toolsets" ? "Toolsets" : activeView === "plugins" ? "Plugins" : activeView === "files" ? "Files" : activeView === "kanban" ? "Kanban" : activeView === "messaging" ? "Messaging channels" : activeView === "accountConnectors" ? "Account connectors" : activeView === "vault" ? "Credential vault" : activeView === "projects" ? "Projects" : activeView === "hostedRooms" ? "Hosted rooms" : "Providers" }}</div>
+        <div class="topbar-title">{{ activeView === "overview" ? "Overview" : activeView === "sessions" ? "Session history" : activeView === "chat" ? "Chat" : activeView === "localModels" ? "Local models" : activeView === "memory" ? "Memory" : activeView === "skills" ? "Skills" : activeView === "models" ? "Models" : activeView === "cron" ? "Cron jobs" : activeView === "webhooks" ? "Webhooks" : activeView === "profiles" ? "Profiles" : activeView === "bots" ? "Bots" : activeView === "analytics" ? "Analytics" : activeView === "achievements" ? "Achievements" : activeView === "logs" ? "Logs" : activeView === "pairing" ? "Pairing" : activeView === "keys" ? "Environment keys" : activeView === "billing" ? "Billing & plan" : activeView === "config" ? "Configuration" : activeView === "system" ? "System" : activeView === "mcp" ? "MCP servers" : activeView === "toolsets" ? "Toolsets" : activeView === "plugins" ? "Plugins" : activeView === "files" ? "Files" : activeView === "kanban" ? "Kanban" : activeView === "messaging" ? "Messaging channels" : activeView === "accountConnectors" ? "Account connectors" : activeView === "vault" ? "Credential vault" : activeView === "projects" ? "Projects" : activeView === "hostedRooms" ? "Hosted rooms" : "Providers" }}</div>
         <div class="control-row">
           <span v-if="profileService" class="muted">Profile: {{ activeProfileId }}</span>
           <span class="muted"><span class="status-dot" :class="{ 'status-success': gatewayStatus === 'ready' }"></span>{{ connectionLabel }}</span>
