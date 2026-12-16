@@ -7,7 +7,8 @@ import type {
   KanbanTaskDetailResponse, KanbanWorkerLog, KanbanTaskEstimate, KanbanTaskReassignRequest,
   KanbanTaskReassignResponse, KanbanTaskReclaimResponse, KanbanTaskLinkRequest, KanbanTaskLinkResponse,
   KanbanTaskRunResponse, KanbanTaskRunInspection, KanbanTaskTerminateResponse,
-  KanbanAttachmentListResponse, KanbanAttachmentUploadResponse, KanbanAttachmentDeleteResponse
+  KanbanAttachmentListResponse, KanbanAttachmentUploadResponse, KanbanAttachmentDeleteResponse,
+  BulkKanbanTasksRequest
 } from "@hermes-web/shared/types";
 
 export interface KanbanServiceOptions {
@@ -156,7 +157,7 @@ export class HermesKanbanService {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(reason ? { reason } : {})
     });
   }
-  bulkTasks(board: string, body: { ids: string[]; status?: string; assignee?: string; priority?: number; archive?: boolean }): Promise<BulkKanbanTasksResponse> {
+  bulkTasks(board: string, body: BulkKanbanTasksRequest): Promise<BulkKanbanTasksResponse> {
     const query = new URLSearchParams({ board });
     return this.client.request(`api/plugins/kanban/tasks/bulk?${query.toString()}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   }
