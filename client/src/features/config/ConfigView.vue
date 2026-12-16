@@ -165,7 +165,6 @@ async function save(): Promise<void> {
     modified.value = Object.fromEntries(Object.entries(modified.value).filter(([key, value]) =>
       !(key in submitted) || JSON.stringify(value) !== JSON.stringify(submitted[key])
     ));
-    jsonDrafts.value = {};
     await load(true);
     notify("Configuration saved.");
   } catch (cause) {
@@ -206,6 +205,9 @@ async function saveYaml(): Promise<void> {
     await service.updateRawConfig(yamlText.value);
     if (!alive || scope !== scopeGeneration || service !== props.service) return;
     modified.value = {};
+    jsonDrafts.value = {};
+    numberDrafts.value = {};
+    selectDrafts.value = {};
     await load(true);
     notify("YAML configuration saved.");
   } catch (cause) {
