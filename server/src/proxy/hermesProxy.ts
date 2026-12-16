@@ -96,7 +96,7 @@ function rewriteLocation(value: string, upstreamOrigin: string, internalOrigin: 
   if (value.startsWith("/") && !value.startsWith("/proxy/")) return `/proxy${value}`;
   try {
     const location = new URL(value);
-    if (location.origin === upstreamOrigin || location.origin === internalOrigin) {
+    if (location.origin === upstreamOrigin || location.origin === internalOrigin || location.origin === "http://127.0.0.1:9119" || location.origin === "http://localhost:9119") {
       return `/proxy${location.pathname}${location.search}${location.hash}`;
     }
   } catch {
