@@ -56,6 +56,22 @@ export interface UpdateKanbanTaskRequest {
 export interface UpdateKanbanTaskResponse { task?: KanbanTask | null; }
 export interface BulkKanbanTaskResult { id: string; ok: boolean; error?: string | null; }
 export interface BulkKanbanTasksResponse { results: BulkKanbanTaskResult[]; }
+export interface BulkKanbanTasksRequest {
+  ids: string[];
+  status?: string;
+  assignee?: string;
+  priority?: number;
+  archive?: boolean;
+  result?: string;
+  summary?: string;
+  metadata?: Record<string, unknown>;
+  reclaim_first?: boolean;
+  model_override?: string;
+  provider_override?: string;
+  clear_model_override?: boolean;
+  reasoning_effort?: string;
+  clear_reasoning_effort?: boolean;
+}
 export interface KanbanTaskAction { targetStatus: string; needsConfirm?: boolean; needsSummary?: boolean; }
 
 
