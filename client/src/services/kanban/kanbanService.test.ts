@@ -48,6 +48,42 @@ describe("HermesKanbanService", () => {
     expect(logUrl.searchParams.get("tail")).toBe("4096");
     expect(log.content).toBe("worker output");
   });
+  it("covers upstream board filters, attachment transport and worker operations", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ columns: [] }))
+      .mockResolvedValueOnce(json({ ok: true }))
+      .mockResolvedValueOnce(json({ attachments: [] }))
+      .mockResolvedValueOnce(new Response("attachment bytes", { status: 200 }))
+      .mockResolvedValueOnce(json({ workers: [] }))
+      .mockResolvedValueOnce(json({ ok: true }));
+    const service = new HermesKanbanService({ endpoint, authentication: { mode: "cookie" }, fetcher });
+    await service.getBoard("work", false, null, "flow-1", "implement");
+    await service.switchBoard("work");
+    await service.listAttachments("task-1", "work");
+    const downloaded = await service.downloadAttachment(7, "work");
+    await service.getActiveWorkers("work");
+    await service.nudgeDispatcher("work");
+    const boardUrl = new URL(String(fetcher.mock.calls[0]![0]));
+    expect(boardUrl.searchParams.get("workflow_template_id")).toBe("flow-1");
+    expect(boardUrl.searchParams.get("current_step_key")).toBe("implement");
+    expect(fetcher.mock.calls[1]![1]?.method).toBe("POST");
+    expect(new URL(String(fetcher.mock.calls[1]![0])).pathname).toContain("/boards/work/switch");
+    expect(new URL(String(fetcher.mock.calls[2]![0])).pathname).toContain("/tasks/task-1/attachments");
+    expect(await downloaded.text()).toBe("attachment bytes");
+    expect(new URL(String(fetcher.mock.calls[4]![0])).pathname).toContain("/workers/active");
+    expect(fetcher.mock.calls[5]![1]?.method).toBe("POST");
+  });
+  it("uploads attachments as multipart without forcing a JSON content type", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(json({ id: 1 }));
+    const service = new HermesKanbanService({ endpoint, authentication: { mode: "cookie" }, fetcher });
+    const file = new File(["hello"], "hello.txt", { type: "text/plain" });
+    await service.uploadAttachment("task-1", "work", file);
+    const init = fetcher.mock.calls[0]![1]!;
+    expect(init.method).toBe("POST");
+    expect(init.body).toBeInstanceOf(FormData);
+    expect((init.body as FormData).get("file")).toBe(file);
+    expect(new Headers(init.headers).has("Content-Type")).toBe(false);
+  });
   it("creates and updates tasks with board query and encoded task IDs", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(json({ task: { id: "task 1", title: "One", status: "todo" } })).mockResolvedValueOnce(json({ task: { id: "task 1", title: "One", status: "ready" } })).mockResolvedValueOnce(new Response(null, { status: 204 }));
     const service = new HermesKanbanService({ endpoint, authentication: { mode: "cookie" }, fetcher });
