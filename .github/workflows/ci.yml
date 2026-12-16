@@ -18,6 +18,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      - name: Validate Bot-Hosting tunnel scripts
+        run: |
+          python3 -m py_compile deploy/hermes_dashboard_proxy.py
+          sh -n deploy/start-bot-hosting.sh
       - uses: actions/setup-node@v5
         with:
           node-version: 22
