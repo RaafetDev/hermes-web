@@ -54,12 +54,15 @@ describe("HermesVoiceLiveGrantCache", () => {
   });
 
   it("clears grants when the active profile or voice configuration changes", async () => {
-    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(response("elevenlabs-live", "discarded"));
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(response("elevenlabs-live", "discarded"))
+      .mockResolvedValueOnce(response("elevenlabs-live", "fresh"));
     const service = new HermesVoiceLiveService({ endpoint, authentication: { mode: "cookie" }, fetcher });
     const cache = new HermesVoiceLiveGrantCache(service);
     cache.prewarm("elevenlabs-live");
     cache.clear();
     expect(fetcher).toHaveBeenCalledOnce();
-    expect(await cache.take("elevenlabs-live")).toMatchObject({ token: "discarded" });
+    expect(await cache.take("elevenlabs-live")).toMatchObject({ token: "fresh" });
+    expect(fetcher).toHaveBeenCalledTimes(2);
   });
 });
