@@ -20,6 +20,7 @@ const yamlSaving = ref(false);
 const error = ref("");
 const toast = ref("");
 const jsonDrafts = ref<Record<string, string>>({});
+const numberDrafts = ref<Record<string, string>>({});
 let alive = true;
 let generation = 0;
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
@@ -186,6 +187,25 @@ async function saveYaml(): Promise<void> {
   }
 }
 
+function updateNumberDraft(row: ConfigRow, raw: string): void {
+  numberDrafts.value = { ...numberDrafts.value, [row.key]: raw };
+  const parsed = raw.trim() === "" ? null : Number(raw);
+  if (parsed !== null && Number.isFinite(parsed)) changeField(row.key, Number.isInteger(parsed) ? Math.trunc(parsed) : parsed);
+}
+function commitNumberDraft(row: ConfigRow): void {
+  const raw = numberDrafts.value[row.key] ?? configValueText(row.value);
+  const parsed = raw.trim() === "" ? null : Number(raw);
+  if (parsed === null || !Number.isFinite(parsed)) {
+    const next = { ...numberDrafts.value };
+    delete next[row.key];
+    numberDrafts.value = next;
+    return;
+  }
+  changeField(row.key, Number.isInteger(parsed) ? Math.trunc(parsed) : parsed);
+  const next = { ...numberDrafts.value };
+  delete next[row.key];
+  numberDrafts.value = next;
+}
 function updateJsonDraft(row: ConfigRow, raw: string): void {
   jsonDrafts.value = { ...jsonDrafts.value, [row.key]: raw };
 }
@@ -298,7 +318,7 @@ onUnmounted(() => {
           </label>
           <label v-else-if="row.type === 'number'" class="config-field">
             <span>{{ row.label }}</span>
-            <input class="field" type="number" step="any" :value="configValueText(row.value)" @change="changeField(row.key, Number(($event.target as HTMLInputElement).value))">
+            <input class="field" type="text" inputmode="decimal" :value="numberDrafts[row.key] ?? configValueText(row.value)" @input="updateNumberDraft(row, ($event.target as HTMLInputElement).value)" @blur="commitNumberDraft(row)">
           </label>
           <label v-else-if="row.type === 'object' || row.type === 'list'" class="config-field config-json-field">
             <span>{{ row.label }} <small>JSON {{ row.type }}</small></span>
