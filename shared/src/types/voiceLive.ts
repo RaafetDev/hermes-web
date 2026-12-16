@@ -36,7 +36,7 @@ export interface VoiceLiveStatusResponse {
   model?: string | null;
   voice?: string | null;
   greeting: boolean;
-  engines: Record<string, LiveEngineStatus>;
+  engines: Partial<Record<VoiceLiveEngine, LiveEngineStatus>>;
 }
 
 export interface NormalizedVoiceLiveStatus extends VoiceLiveStatusResponse {
