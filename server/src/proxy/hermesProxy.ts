@@ -214,6 +214,8 @@ export function attachHermesProxyUpgrade(server: Server, options: HermesProxyOpt
       socket.pipe(upstreamSocket);
       socket.on("error", () => upstreamSocket.destroy());
       upstreamSocket.on("error", () => socket.destroy());
+      socket.on("close", () => upstreamSocket.destroy());
+      upstreamSocket.on("close", () => socket.destroy());
     });
     proxyRequest.on("response", upstreamResponse => {
       writeUpgradeFailure(socket, upstreamResponse.statusCode ?? 502, upstreamResponse.statusMessage ?? "Upstream rejected WebSocket");
