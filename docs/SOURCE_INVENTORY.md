@@ -36,6 +36,18 @@ The following sections record reviewed source responsibilities, related web modu
 - `ChatServerMessageMapper.kt`, `UserImageAttachments.kt`, `HostMediaExtractor.kt`, `HostMediaAttachments.kt`, `MediaTypes.kt`, `GatewayFileClient.kt` and their tests define REST user-image and assistant `MEDIA:` hydration, media classification, offsets, and authenticated download/stream URLs. Web counterparts are `client/src/services/sessions/messageAttachments.ts`, `sessionService.ts` and `client/src/features/chat/ChatView.vue`; parser, URL-routing and display regression tests cover the port. `ImageUploadPreparer.kt`, `ImageUploadPolicyTest.kt`, `ImageUploadPreparerTest.kt`, `AttachmentOriginalChoiceTest.kt`, `Attachment.kt` and `ChatAttachmentsDelegate.setSendOriginal` define per-image original selection and photo optimization. The web counterpart is `client/src/features/chat/imageUploadPreparation.ts`; tests cover the allowlist, APNG/malformed fallbacks, small/original preservation, 2048 px resizing, JPEG quality, PNG preservation and saved retry choice. Browser HEIC/HEIF codec support and live Dashboard uploads remain platform-dependent/unverified.
 
 
+## Configuration editor
+
+| Upstream file | Responsibility | Web target | Status |
+|---|---|---|---|
+| `ui/config/ConfigScreen.kt` | Form/YAML modes, category tabs, search, field widgets, dirty indicators, reset and save actions | `client/src/features/config/ConfigView.vue` | IMPLEMENTATION_IN_PROGRESS; schema-driven form and YAML editor added, UI/E2E parity pending |
+| `ui/config/ConfigViewModel.kt` | Parallel config/schema/default loading, scope-generation fencing, dot-path edits, nested changesets, save/reload, raw YAML operations | `client/src/services/config/configService.ts` and `ConfigView.vue` | Core API/mapping flow ported; request-generation and stale-profile fencing in the component still needs hardening |
+| `ui/config/ConfigFormData.kt` | Flatten nested objects, identify schema-uncovered values, stable value rendering and query matching | `client/src/services/config/configService.ts` | Flattening, uncovered-path classification and nested changeset mapping are unit-tested |
+| `data/model/Config.kt` | Config schema field metadata, category order, raw YAML response and update payload contracts | `shared/src/types/config.ts` | Types added from source contracts |
+| `data/remote/HermesApiService.kt` | GET config/schema/defaults/raw and PUT config/raw endpoints | `client/src/services/config/configService.ts` | Source-defined methods and profile scope are covered by service tests |
+
+The web form supports schema-declared boolean, select, searchable select, number, string, object and list fields. Paths not covered by the schema remain read-only, matching Android. The raw YAML editor uses the dedicated `/api/config/raw` contract; structured form saves use `PUT /api/config` with nested JSON changes. No local YAML parser or invented endpoint is introduced.
+
 ## Local models
 
 - The Android screen calls the managed local-model REST API directly; the browser port uses the same five source-confirmed routes and payload fields.
