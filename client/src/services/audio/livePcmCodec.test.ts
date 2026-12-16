@@ -34,7 +34,7 @@ describe("livePcmCodec", () => {
   });
 
   it("clamps interpolated samples and rejects invalid sample rates", () => {
-    expect([...resamplePcm16([32767, -32768], 2, 4)]).toEqual([32767, 0, -16384, -32768]);
+    expect([...resamplePcm16([32767, -32768], 2, 4)]).toEqual([32767, 0, -32768, -32768]);
     expect(() => resamplePcm16([1], 0, 24_000)).toThrow(/positive integers/);
   });
 
