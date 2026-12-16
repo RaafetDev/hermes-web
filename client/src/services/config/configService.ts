@@ -14,6 +14,10 @@ export interface HermesConfigServiceOptions {
   fetcher?: typeof fetch;
 }
 
+function isRecord(value: unknown): value is Record<string, ConfigJsonValue> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 export function flattenConfig(nested: Record<string, ConfigJsonValue>): Record<string, ConfigJsonValue> {
   const flat: Record<string, ConfigJsonValue> = {};
   const visit = (prefix: string, value: ConfigJsonValue): void => {
@@ -73,11 +77,14 @@ export class HermesConfigService {
       this.client.request<Record<string, ConfigJsonValue>>("api/config/defaults")
     ]);
     if (configResult.status === "rejected") throw configResult.reason;
-    const schema = schemaResult.status === "fulfilled" &&
-      schemaResult.value && typeof schemaResult.value.fields === "object"
-      ? schemaResult.value
+    if (!isRecord(configResult.value)) throw new TypeError("Hermes returned an invalid configuration object.");
+    const candidate = schemaResult.status === "fulfilled" ? schemaResult.value as unknown : null;
+    const schema = isRecord(candidate) && isRecord(candidate.fields) && Array.isArray(candidate.category_order)
+      ? candidate as unknown as ConfigSchemaResponse
       : null;
-    const defaults = defaultsResult.status === "fulfilled" ? flattenConfig(defaultsResult.value) : null;
+    const defaults = defaultsResult.status === "fulfilled" && isRecord(defaultsResult.value)
+      ? flattenConfig(defaultsResult.value)
+      : null;
     const rawValues = flattenConfig(configResult.value);
     return {
       values: rawValues,
