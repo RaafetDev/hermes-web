@@ -3,7 +3,10 @@ import type {
   KanbanBoard, KanbanBoardsResponse, KanbanBoardResponse, CreateKanbanBoardRequest,
   CreateKanbanBoardResponse, UpdateKanbanBoardRequest, UpdateKanbanBoardResponse,
   DeleteKanbanBoardResponse, CreateKanbanTaskRequest, CreateKanbanTaskResponse,
-  UpdateKanbanTaskRequest, UpdateKanbanTaskResponse, BulkKanbanTasksResponse
+  UpdateKanbanTaskRequest, UpdateKanbanTaskResponse, BulkKanbanTasksResponse,
+  KanbanTaskDetailResponse, KanbanWorkerLog, KanbanTaskEstimate, KanbanTaskReassignRequest,
+  KanbanTaskReassignResponse, KanbanTaskReclaimResponse, KanbanTaskLinkRequest, KanbanTaskLinkResponse,
+  KanbanTaskRunResponse, KanbanTaskRunInspection, KanbanTaskTerminateResponse
 } from "@hermes-web/shared/types";
 
 export interface KanbanServiceOptions {
@@ -51,6 +54,58 @@ export class HermesKanbanService {
   deleteTask(taskId: string, board: string): Promise<void> {
     const query = new URLSearchParams({ board });
     return this.client.request(`api/plugins/kanban/tasks/${pathId(taskId)}?${query.toString()}`, { method: "DELETE" });
+  }
+  getTask(taskId: string, board: string, runStateType?: string | null, runStateName?: string | null): Promise<KanbanTaskDetailResponse> {
+    const query = new URLSearchParams({ board });
+    if (runStateType) query.set("run_state_type", runStateType);
+    if (runStateName) query.set("run_state_name", runStateName);
+    return this.client.request(`api/plugins/kanban/tasks/${pathId(taskId)}?${query.toString()}`);
+  }
+  addComment(taskId: string, board: string, body: string): Promise<void> {
+    const query = new URLSearchParams({ board });
+    return this.client.request(`api/plugins/kanban/tasks/${pathId(taskId)}/comments?${query.toString()}`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ body })
+    });
+  }
+  reassignTask(taskId: string, board: string, body: KanbanTaskReassignRequest = {}): Promise<KanbanTaskReassignResponse> {
+    const query = new URLSearchParams({ board });
+    return this.client.request(`api/plugins/kanban/tasks/${pathId(taskId)}/reassign?${query.toString()}`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+    });
+  }
+  reclaimTask(taskId: string, board: string, reason?: string): Promise<KanbanTaskReclaimResponse> {
+    const query = new URLSearchParams({ board });
+    return this.client.request(`api/plugins/kanban/tasks/${pathId(taskId)}/reclaim?${query.toString()}`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(reason ? { reason } : {})
+    });
+  }
+  getTaskLog(taskId: string, board: string, tail = 16384): Promise<KanbanWorkerLog> {
+    const query = new URLSearchParams({ board, tail: String(tail) });
+    return this.client.request(`api/plugins/kanban/tasks/${pathId(taskId)}/log?${query.toString()}`);
+  }
+  estimateTask(taskId: string, board: string): Promise<KanbanTaskEstimate> {
+    const query = new URLSearchParams({ board });
+    return this.client.request(`api/plugins/kanban/tasks/${pathId(taskId)}/estimate?${query.toString()}`, { method: "POST" });
+  }
+  createTaskLink(board: string, body: KanbanTaskLinkRequest): Promise<KanbanTaskLinkResponse> {
+    const query = new URLSearchParams({ board });
+    return this.client.request(`api/plugins/kanban/links?${query.toString()}`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+    });
+  }
+  getRun(runId: number, board: string): Promise<KanbanTaskRunResponse> {
+    const query = new URLSearchParams({ board });
+    return this.client.request(`api/plugins/kanban/runs/${pathId(String(runId))}?${query.toString()}`);
+  }
+  inspectRun(runId: number, board: string): Promise<KanbanTaskRunInspection> {
+    const query = new URLSearchParams({ board });
+    return this.client.request(`api/plugins/kanban/runs/${pathId(String(runId))}/inspect?${query.toString()}`);
+  }
+  terminateRun(runId: number, board: string, reason?: string): Promise<KanbanTaskTerminateResponse> {
+    const query = new URLSearchParams({ board });
+    return this.client.request(`api/plugins/kanban/runs/${pathId(String(runId))}/terminate?${query.toString()}`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(reason ? { reason } : {})
+    });
   }
   bulkTasks(board: string, body: { ids: string[]; status?: string; assignee?: string; priority?: number; archive?: boolean }): Promise<BulkKanbanTasksResponse> {
     const query = new URLSearchParams({ board });
