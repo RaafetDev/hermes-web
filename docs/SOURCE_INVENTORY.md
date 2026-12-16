@@ -36,6 +36,47 @@ The following sections record reviewed source responsibilities, related web modu
 - `ChatServerMessageMapper.kt`, `UserImageAttachments.kt`, `HostMediaExtractor.kt`, `HostMediaAttachments.kt`, `MediaTypes.kt`, `GatewayFileClient.kt` and their tests define REST user-image and assistant `MEDIA:` hydration, media classification, offsets, and authenticated download/stream URLs. Web counterparts are `client/src/services/sessions/messageAttachments.ts`, `sessionService.ts` and `client/src/features/chat/ChatView.vue`; parser, URL-routing and display regression tests cover the port. `ImageUploadPreparer.kt`, `ImageUploadPolicyTest.kt`, `ImageUploadPreparerTest.kt`, `AttachmentOriginalChoiceTest.kt`, `Attachment.kt` and `ChatAttachmentsDelegate.setSendOriginal` define per-image original selection and photo optimization. The web counterpart is `client/src/features/chat/imageUploadPreparation.ts`; tests cover the allowlist, APNG/malformed fallbacks, small/original preservation, 2048 px resizing, JPEG quality, PNG preservation and saved retry choice. Browser HEIC/HEIF codec support and live Dashboard uploads remain platform-dependent/unverified.
 
 
+## Configuration editor
+
+| Upstream file | Responsibility | Web target | Status |
+|---|---|---|---|
+| `ui/config/ConfigScreen.kt` | Form/YAML modes, category tabs, search, field widgets, dirty indicators, reset and save actions | `client/src/features/config/ConfigView.vue` | IMPLEMENTATION_IN_PROGRESS; schema-driven form and YAML editor added, UI/E2E parity pending |
+| `ui/config/ConfigViewModel.kt` | Parallel config/schema/default loading, scope-generation fencing, dot-path edits, nested changesets, save/reload, raw YAML operations | `client/src/services/config/configService.ts` and `ConfigView.vue` | Core API/mapping flow ported; component requests are fenced against service/profile changes and edits made during a save are retained; browser UI/E2E verification remains pending |
+| `ui/config/ConfigFormData.kt` | Flatten nested objects, identify schema-uncovered values, stable value rendering and query matching | `client/src/services/config/configService.ts` | Flattening, uncovered-path classification and nested changeset mapping are unit-tested |
+| `data/model/Config.kt` | Config schema field metadata, category order, raw YAML response and update payload contracts | `shared/src/types/config.ts` | Types added from source contracts |
+| `data/remote/HermesApiService.kt` | GET config/schema/defaults/raw and PUT config/raw endpoints | `client/src/services/config/configService.ts` | Source-defined methods and profile scope are covered by service tests |
+
+The web form supports schema-declared boolean, select, searchable select, number, string, object and list fields. Paths not covered by the schema remain read-only, matching Android. The raw YAML editor uses the dedicated `/api/config/raw` contract; structured form saves use `PUT /api/config` with nested JSON changes. No local YAML parser or invented endpoint is introduced.
+
+## Saved dashboard connections
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `ui/connect/ConnectScreen.kt`, `ConnectViewModel.kt` | Endpoint entry, validation, auth probing and connect flow | `client/src/App.vue`, `client/src/features/connections/ConnectionsView.vue` | Endpoint selection and auth probe are present |
+| `ui/settings/components/ConnectionSection.kt` | List, add, edit, delete and switch named server profiles | `client/src/features/connections/ConnectionsView.vue` | CRUD/switch UI added; browser tests and live multi-server verification pending |
+| `data/config/ConnectionProfile.kt`, `ServerStore.kt`, `ServerStoreState.kt` | Stable profile identity, endpoint persistence and active selection | `shared/src/types/connections.ts`, `client/src/services/connections/connectionProfiles.ts`, `client/src/App.vue` | URL-only profile persistence and active endpoint restoration are tested; credentials are deliberately not persisted in browser storage |
+
+The browser adaptation stores only ID/name/normalized base URL. Switching endpoints clears in-memory credentials and requires authentication again. Android's encrypted per-profile credentials and custom headers are not represented as if they were ported.
+
+## Landing and onboarding
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `ui/landing/LandingScreen.kt`, `ui/common/AppLanguageMenu.kt` | First-run landing, app language, connection/login actions and locked state | `client/src/App.vue` Overview, `ConnectionsView.vue`, `ProfileLockPanel.vue` | PARTIAL: theme/mode/direction, endpoint/auth and profile-lock surfaces exist; language localization and exact landing composition remain pending |
+
+## Notifications and background connection
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `notification/NotificationDeliveryCoordinator.kt`, `BackgroundConnectionPolicy.kt`, `BackgroundConnectionController.kt`, `ChatNotificationService.kt` | Durable notification delivery, background WebSocket lease and Android foreground service | `client/src/App.vue` Gateway frame counters | PARTIAL: browser only counts notification/server-request frames; no persistent background socket or OS notification delivery |
+| `notification/ApprovalActionHandler.kt`, `CronBackgroundAlertMonitor.kt`, `KanbanBackgroundAlertMonitor.kt`, `DetachedReplyAlerts.kt` | Scoped approval actions, detached reply recovery, cron/Kanban notifications and delivery deduplication | No exact browser counterpart | NOT PORTED; closed-tab push requires an authenticated server delivery API |
+
+## Android AppLock platform boundary
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `applock/AppLockController.kt`, `AppLockSession.kt`, `AppLockPolicy.kt`, `AppLockGate.kt`, `PrivateWindows.kt`, `PrivateWindowVisibility.kt` | Biometric/device credential gate, screen-off/lifecycle relock, `FLAG_SECURE` and native private-window hiding | Existing profile-lock surface only; no global AppLock counterpart | BLOCKED for exact parity: browser cannot guarantee Android screenshot protection, device-credential integration or OS-level lifecycle/window control |
+
 ## Local models
 
 - The Android screen calls the managed local-model REST API directly; the browser port uses the same five source-confirmed routes and payload fields.

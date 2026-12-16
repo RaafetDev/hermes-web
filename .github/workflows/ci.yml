@@ -2,12 +2,12 @@ name: CI
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, feat/hosted-hermes-proxy]
   pull_request:
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 permissions:
@@ -16,8 +16,14 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
+      - name: Validate Bot-Hosting tunnel scripts
+        run: |
+          python3 -m py_compile deploy/hermes_dashboard_proxy.py
+          python3 -m unittest deploy/test_hermes_dashboard_proxy.py
+          sh -n deploy/start-bot-hosting.sh
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -34,7 +40,7 @@ jobs:
         run: docker build --tag hermes-web:ci .
       - name: Smoke test production container
         run: |
-          docker run -d --name hermes-web-smoke -e HERMES_WEB_AUTH_USERNAME=ci -e HERMES_WEB_AUTH_PASSWORD=ci-test-only -p 127.0.0.1:3000:3000 hermes-web:ci
+          docker run -d --name hermes-web-smoke -e HERMES_WEB_AUTH_USERNAME=ci -e HERMES_WEB_AUTH_PASSWORD=ci-test-only -e HERMES_WEB_AUTH_SECRET=ci-session-secret -e HERMES_UPSTREAM_URL=http://127.0.0.1:9119 -e HERMES_PROXY_MANAGED_AUTH=true -p 127.0.0.1:3000:3000 hermes-web:ci
           trap 'docker rm -f hermes-web-smoke >/dev/null 2>&1 || true' EXIT
           for attempt in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:3000/api/health > /tmp/hermes-health.json; then break; fi
@@ -42,4 +48,21 @@ jobs:
           done
           cat /tmp/hermes-health.json
           curl -fsS -u ci:ci-test-only http://127.0.0.1:3000/ | grep -q "Hermes Web"
-      - run: npm test
+          curl -fsS -u ci:ci-test-only http://127.0.0.1:3000/config.js -o /tmp/hermes-config.js
+          grep -q "proxyEnabled: true" /tmp/hermes-config.js
+          grep -q "proxyManagedAuth: true" /tmp/hermes-config.js
+      - name: Test shared contracts
+        run: npm --workspace shared run test
+        timeout-minutes: 10
+      - name: Test Vue client
+        run: npm --workspace client run test
+        timeout-minutes: 15
+      - name: Test Node server and proxy
+        run: npm --workspace server run test
+        timeout-minutes: 10
+      - name: Test upstream synchronization utilities
+        run: npx tsx --test scripts/upstream-lib.test.ts
+        timeout-minutes: 5
+      - name: Check Android-to-web contracts
+        run: npm run contract:check
+        timeout-minutes: 5

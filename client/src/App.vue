@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { applyTheme } from "./themes/applyTheme";
 import { themeOptions, resolveMode, type ThemeName, type ThemeMode } from "./themes/registry";
 import {
@@ -71,6 +71,16 @@ import { AccountConnectorsService } from "./services/connectors/accountConnector
 import VaultView from "./features/vault/VaultView.vue";
 import { HermesVaultService } from "./services/vault/vaultService";
 import { HermesAudioService } from "./services/audio/audioService";
+import ConfigView from "./features/config/ConfigView.vue";
+import { HermesConfigService } from "./services/config/configService";
+import ConnectionsView from "./features/connections/ConnectionsView.vue";
+import type { SavedConnectionProfile } from "@hermes-web/shared/types";
+import {
+  loadSavedConnections,
+  persistSavedConnections,
+  removeSavedConnection,
+  upsertSavedConnection
+} from "./services/connections/connectionProfiles";
 import HostedRoomsView from "./features/hostedRooms/HostedRoomsView.vue";
 import { HermesHostedRoomsService } from "./services/hostedRooms/hostedRoomsService";
 import { parseWebLaunchIntent } from "./features/share/sharePayload";
@@ -91,14 +101,19 @@ const currentThemeLabel = computed(() => themeOptions.find((item) => item.id ===
 const media = window.matchMedia("(prefers-color-scheme: dark)");
 const updateSystemMode = (event: MediaQueryListEvent) => { systemDark.value = event.matches; };
 
+const savedConnections = ref<SavedConnectionProfile[]>(loadSavedConnections());
+const storedConnectionId = localStorage.getItem("hermes-active-connection")?.trim() || "";
+const initialConnection = profileLockPolicyState.value.enabled ? undefined : savedConnections.value.find(profile => profile.id === storedConnectionId);
+const activeConnectionId = ref(initialConnection?.id ?? "");
 const lockedEndpoint = profileLockPolicyState.value.enabled ? profileLockPolicyState.value.target?.connectionEndpoint : null;
-const serverUrl = ref(lockedEndpoint ?? DEFAULT_BASE_URL);
+const serverUrl = ref(lockedEndpoint ?? initialConnection?.baseUrl ?? DEFAULT_BASE_URL);
 const outboxScope = ref("");
 const activeProfileId = ref(localStorage.getItem("hermes-active-profile")?.trim() || "default");
 const switchingProfileId = ref<string | null>(null);
 const authInfo = ref<GatewayAuthInfo | null>(null);
 const selectedProvider = ref("");
 const token = ref("");
+const proxyManagedAuth = computed(() => typeof window !== "undefined" && window.__HERMES_WEB_CONFIG__?.proxyManagedAuth === true);
 const username = ref("");
 const password = ref("");
 const authMessage = ref("");
@@ -133,9 +148,10 @@ const messagingService = shallowRef<HermesMessagingService | null>(null);
 const accountConnectorsService = shallowRef<AccountConnectorsService | null>(null);
 const vaultService = shallowRef<HermesVaultService | null>(null);
 const audioService = shallowRef<HermesAudioService | null>(null);
+const configService = shallowRef<HermesConfigService | null>(null);
 const hostedRoomsService = shallowRef<HermesHostedRoomsService | null>(null);
 const pairingRefreshKey = ref(0);
-const activeView = ref<"overview" | "sessions" | "chat" | "localModels" | "memory" | "skills" | "models" | "cron" | "webhooks" | "profiles" | "bots" | "analytics" | "achievements" | "logs" | "pairing" | "keys" | "billing" | "providers" | "system" | "mcp" | "toolsets" | "plugins" | "files" | "kanban" | "messaging" | "accountConnectors" | "vault" | "projects" | "hostedRooms">("overview");
+const activeView = ref<"overview" | "connections" | "config" | "sessions" | "chat" | "localModels" | "memory" | "skills" | "models" | "cron" | "webhooks" | "profiles" | "bots" | "analytics" | "achievements" | "logs" | "pairing" | "keys" | "billing" | "providers" | "system" | "mcp" | "toolsets" | "plugins" | "files" | "kanban" | "messaging" | "accountConnectors" | "vault" | "projects" | "hostedRooms">("overview");
 const launchIntent = parseWebLaunchIntent(new URL(window.location.href));
 const sharedDraft = ref<string | null>(launchIntent.sharedDraft);
 const sharedFiles = ref<File[]>([]);
@@ -365,13 +381,23 @@ watch(serverUrl, (nextEndpoint) => {
       return;
     }
   }
+  const normalizedEndpoint = normalizedConnectionUrl(nextEndpoint);
+  const matchingConnection = savedConnections.value.find(profile => profile.baseUrl === normalizedEndpoint);
+  activeConnectionId.value = matchingConnection?.id ?? "";
+  if (matchingConnection) localStorage.setItem("hermes-active-connection", matchingConnection.id);
+  else localStorage.removeItem("hermes-active-connection");
   stopGatewayReconnect();
   closeGatewaySocket();
   authInfo.value = null;
   gatewayCredential.value = null;
+  token.value = "";
+  username.value = "";
+  password.value = "";
+  selectedProvider.value = "";
   outboxScope.value = "";
   sessionService.value = null;
   audioService.value = null;
+  configService.value = null;
   cronService.value = null;
   webhookService.value = null;
   profileService.value = null;
@@ -414,6 +440,7 @@ async function probeServer(): Promise<void> {
   gatewayCredential.value = null;
   sessionService.value = null;
   audioService.value = null;
+  configService.value = null;
   cronService.value = null;
   webhookService.value = null;
   profileService.value = null;
@@ -447,11 +474,13 @@ async function probeServer(): Promise<void> {
     if (!info) throw new Error("The dashboard did not return a supported authentication status.");
     authInfo.value = info;
     selectedProvider.value = info.providers[0]?.name ?? "";
-    token.value = info.extractedToken ?? "";
+    token.value = proxyManagedAuth.value ? "proxy-managed" : info.extractedToken ?? "";
     authState.value = "ready";
     authMessage.value = info.authRequired
       ? "Dashboard authentication is required. Choose one of the methods advertised by the server."
-      : "Dashboard is reachable without an authentication gate. Enter the session token if it was not detected automatically.";
+      : proxyManagedAuth.value
+        ? "A protected server-side gateway credential is in use. No Hermes token is exposed to this browser."
+        : "Dashboard is reachable without an authentication gate. Enter the session token if it was not detected automatically.";
   } catch (error) {
     authState.value = "error";
     authError.value = error instanceof Error ? error.message : "Could not reach the Hermes dashboard.";
@@ -558,12 +587,51 @@ function disconnectGateway(): void {
   gatewaySocket?.disconnect();
 }
 
+function normalizedConnectionUrl(value: string): string {
+  try { return ServerEndpoint.parseForBuild(value).baseUrl.toString(); }
+  catch { return ""; }
+}
+
+function saveConnectionProfile(profile: SavedConnectionProfile): void {
+  const wasActive = activeConnectionId.value === profile.id;
+  savedConnections.value = upsertSavedConnection(savedConnections.value, profile);
+  if (!persistSavedConnections(savedConnections.value)) {
+    authError.value = "Browser storage is unavailable; this connection was not saved permanently.";
+    return;
+  }
+  if (profile.baseUrl === normalizedConnectionUrl(serverUrl.value) || wasActive) {
+    activeConnectionId.value = profile.id;
+    localStorage.setItem("hermes-active-connection", profile.id);
+    if (wasActive && profile.baseUrl !== serverUrl.value) serverUrl.value = profile.baseUrl;
+  }
+}
+
+function deleteConnectionProfile(id: string): void {
+  savedConnections.value = removeSavedConnection(savedConnections.value, id);
+  persistSavedConnections(savedConnections.value);
+  if (activeConnectionId.value === id) {
+    activeConnectionId.value = "";
+    localStorage.removeItem("hermes-active-connection");
+  }
+}
+
+async function selectConnectionProfile(profile: SavedConnectionProfile): Promise<void> {
+  if (profileLockPolicyState.value.enabled) return;
+  activeView.value = "overview";
+  activeConnectionId.value = profile.id;
+  localStorage.setItem("hermes-active-connection", profile.id);
+  serverUrl.value = profile.baseUrl;
+  await nextTick();
+  if (authState.value !== "authenticated") void probeServer();
+}
+
 function createAuthenticatedServices(endpoint: ServerEndpoint, credential: AuthenticatedGatewayCredential): void {
   const authentication = credential.mode === "token"
     ? { mode: "token" as const, accessToken: credential.credential }
     : { mode: "cookie" as const };
   sessionService.value = new HermesSessionService({ endpoint, authentication, profile: activeProfileId.value });
   audioService.value = new HermesAudioService({ endpoint, authentication, profile: activeProfileId.value });
+  configService.value = new HermesConfigService({ endpoint, authentication, profile: activeProfileId.value });
   cronService.value = new HermesCronService({ endpoint, authentication, profile: activeProfileId.value });
   webhookService.value = new HermesWebhookService({ endpoint, authentication, profile: activeProfileId.value });
   profileService.value = new HermesProfileService({ endpoint, authentication });
@@ -673,6 +741,7 @@ async function validateCredentials(): Promise<void> {
   closeGatewaySocket();
   sessionService.value = null;
   audioService.value = null;
+  configService.value = null;
   cronService.value = null;
   webhookService.value = null;
   profileService.value = null;
@@ -732,6 +801,7 @@ async function validateCredentials(): Promise<void> {
   } catch (error) {
     sessionService.value = null;
     audioService.value = null;
+  configService.value = null;
     cronService.value = null;
     webhookService.value = null;
     profileService.value = null;
@@ -803,6 +873,10 @@ onMounted(async () => {
       shareInboxError.value = true;
     }
   }
+  if (proxyManagedAuth.value) {
+    await probeServer();
+    if (authState.value === "ready") await validateCredentials();
+  }
 });
 onUnmounted(() => {
   stopGatewayReconnect();
@@ -821,6 +895,8 @@ onUnmounted(() => {
       <div class="brand"><span class="brand-mark">H</span><span>Hermes Web</span></div>
       <nav class="side-nav" aria-label="Main navigation">
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'overview' }" type="button" @click="activeView = 'overview'">Overview</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'connections' }" type="button" :disabled="profileLockPolicyState.enabled" @click="activeView = 'connections'">Connections</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'config' }" type="button" :disabled="!configService" @click="activeView = 'config'">Configuration</button>
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'system' }" type="button" :disabled="!systemService" @click="activeView = 'system'">System</button>
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'mcp' }" type="button" :disabled="!mcpService" @click="activeView = 'mcp'">MCP servers</button>
          <button class="nav-item" :class="{ 'nav-item-active': activeView === 'toolsets' }" type="button" :disabled="!toolsetsService" @click="activeView = 'toolsets'">Toolsets</button>
@@ -858,15 +934,26 @@ onUnmounted(() => {
 
     <main class="main-area">
       <header class="topbar">
-        <div class="topbar-title">{{ activeView === "overview" ? "Overview" : activeView === "sessions" ? "Session history" : activeView === "chat" ? "Chat" : activeView === "localModels" ? "Local models" : activeView === "memory" ? "Memory" : activeView === "skills" ? "Skills" : activeView === "models" ? "Models" : activeView === "cron" ? "Cron jobs" : activeView === "webhooks" ? "Webhooks" : activeView === "profiles" ? "Profiles" : activeView === "bots" ? "Bots" : activeView === "analytics" ? "Analytics" : activeView === "achievements" ? "Achievements" : activeView === "logs" ? "Logs" : activeView === "pairing" ? "Pairing" : activeView === "keys" ? "Environment keys" : activeView === "billing" ? "Billing & plan" : activeView === "system" ? "System" : activeView === "mcp" ? "MCP servers" : activeView === "toolsets" ? "Toolsets" : activeView === "plugins" ? "Plugins" : activeView === "files" ? "Files" : activeView === "kanban" ? "Kanban" : activeView === "messaging" ? "Messaging channels" : activeView === "accountConnectors" ? "Account connectors" : activeView === "vault" ? "Credential vault" : activeView === "projects" ? "Projects" : activeView === "hostedRooms" ? "Hosted rooms" : "Providers" }}</div>
+        <div class="topbar-title">{{ activeView === "overview" ? "Overview" : activeView === "connections" ? "Connections" : activeView === "sessions" ? "Session history" : activeView === "chat" ? "Chat" : activeView === "localModels" ? "Local models" : activeView === "memory" ? "Memory" : activeView === "skills" ? "Skills" : activeView === "models" ? "Models" : activeView === "cron" ? "Cron jobs" : activeView === "webhooks" ? "Webhooks" : activeView === "profiles" ? "Profiles" : activeView === "bots" ? "Bots" : activeView === "analytics" ? "Analytics" : activeView === "achievements" ? "Achievements" : activeView === "logs" ? "Logs" : activeView === "pairing" ? "Pairing" : activeView === "keys" ? "Environment keys" : activeView === "billing" ? "Billing & plan" : activeView === "config" ? "Configuration" : activeView === "system" ? "System" : activeView === "mcp" ? "MCP servers" : activeView === "toolsets" ? "Toolsets" : activeView === "plugins" ? "Plugins" : activeView === "files" ? "Files" : activeView === "kanban" ? "Kanban" : activeView === "messaging" ? "Messaging channels" : activeView === "accountConnectors" ? "Account connectors" : activeView === "vault" ? "Credential vault" : activeView === "projects" ? "Projects" : activeView === "hostedRooms" ? "Hosted rooms" : "Providers" }}</div>
         <div class="control-row">
           <span v-if="profileService" class="muted">Profile: {{ activeProfileId }}</span>
           <span class="muted"><span class="status-dot" :class="{ 'status-success': gatewayStatus === 'ready' }"></span>{{ connectionLabel }}</span>
         </div>
       </header>
 
-      <div class="content">
-        <McpServersView v-if="activeView === 'mcp' && mcpService" :service="mcpService" :gateway="gatewaySocket" :gateway-status="gatewayStatus" />
+      <div class="content"><ConnectionsView
+          v-if="activeView === 'connections'"
+          :profiles="savedConnections"
+          :active-url="serverUrl"
+          :locked="profileLockPolicyState.enabled"
+          @select="selectConnectionProfile"
+          @save="saveConnectionProfile"
+          @remove="deleteConnectionProfile"
+        />
+        
+        <ConfigView v-if="activeView === 'config' && configService" :service="configService" />
+         <section v-else-if="activeView === 'config' && !configService" class="panel"><h2>Connect to Hermes first</h2><p class="muted">Authenticate with a dashboard to inspect and edit the active configuration.</p></section>
+         <McpServersView v-if="activeView === 'mcp' && mcpService" :service="mcpService" :gateway="gatewaySocket" :gateway-status="gatewayStatus" />
          <ToolsetsView v-else-if="activeView === 'toolsets' && toolsetsService" :service="toolsetsService" />
          <PluginsView v-else-if="activeView === 'plugins' && pluginsService" :service="pluginsService" />
          <FilesView v-else-if="activeView === 'files' && filesService" :service="filesService" />
@@ -1003,7 +1090,7 @@ onUnmounted(() => {
               <div v-if="authInfo" class="auth-details">
                 <div class="auth-mode-line">
                   <span class="status-dot"></span>
-                  <strong>{{ authMode === "token" ? "Session token" : authMode === "password" ? "Password sign-in" : "Browser sign-in" }}</strong>
+                  <strong>{{ proxyManagedAuth && authMode === "token" ? "Server-managed gateway credential" : authMode === "token" ? "Session token" : authMode === "password" ? "Password sign-in" : "Browser sign-in" }}</strong>
                 </div>
 
                 <div v-if="authInfo.providers.length > 1" class="field">
@@ -1013,7 +1100,10 @@ onUnmounted(() => {
                   </select>
                 </div>
 
-                <div v-if="authMode === 'token'" class="field">
+                <p v-if="authMode === 'token' && proxyManagedAuth" class="muted">
+                  The gateway token remains on the Hermes host and is injected by the private tunnel. You do not need to paste a token.
+                </p>
+                <div v-else-if="authMode === 'token'" class="field">
                   <label class="field-label" for="session-token">Session token</label>
                   <input id="session-token" v-model="token" class="field-input" type="password" autocomplete="off" spellcheck="false" />
                 </div>

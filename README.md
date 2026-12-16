@@ -23,27 +23,28 @@ The current repository includes working code across the following areas. These a
 - **Attachments and send recovery:** image/file staging and inline upload routes, IndexedDB-backed original file bytes and send receipts, explicit retry with duplicate-risk confirmation, transcript reconciliation, image optimization, and transcript attachment hydration.
 - **Session history:** search, archived filtering, branch lineage, transcript inspection, and revision-fenced pin/archive/delete actions.
 - **Models:** provider/model catalog, session model picker, pinned-model preferences, capability/context information, model assignments and usage information.
-- **Operations and integrations:** feature modules for system operations, local models, OAuth providers, cron jobs, skills, plugins, toolsets, logs, environment keys, webhooks, MCP, messaging channels, account connectors, Kanban, projects, bots, hosted rooms, files, memory, analytics, achievements, billing, pairing and the credential vault.
+- **Operations and integrations:** feature modules for system operations, saved dashboard connections with credential-free endpoint persistence, schema-driven configuration and raw YAML editing, local models, OAuth providers, cron jobs, skills, plugins, toolsets, logs, environment keys, webhooks, MCP, messaging channels, account connectors, Kanban, projects, bots, hosted rooms, files, memory, analytics, achievements, billing, pairing and the credential vault.
 - **Appearance:** seven source-derived theme presets (Default, Monochrome, Gruvbox, Catppuccin, AMOLED, Nord and Garnet), semantic CSS tokens, light/dark/system modes, and RTL direction support.
-- **Production foundation:** Node/Express static hosting and health endpoint, security headers, Docker image, container smoke test, TypeScript/build/test checks, and upstream comparison/report scripts.
+- **Production foundation:** Node/Express static hosting and health endpoint, security headers, Docker image, container smoke test, TypeScript/build/test checks, and upstream comparison/report scripts. An optional same-origin REST/WebSocket bridge supports fixed upstreams, authenticated WebSocket upgrades, signed HttpOnly UI sessions, HTTPS-only remote upstreams, upstream cookie/redirect rewriting, and server-managed gateway-token injection.
 
 The Android source inventory and contract references currently index **219 REST operations**, **102 Android WebSocket method constants**, and the vendored OpenRPC contract with **265 methods and 926 component schemas**. These counts describe the upstream contract surface; they do not mean every operation has a complete web implementation.
 
 ## Architecture
 
 - `client/`: Vue 3 + TypeScript browser application and browser-native integrations.
-- `server/`: Node.js/Express production hosting and health endpoint. It does **not** reimplement the Hermes Agent or act as an assumed Hermes API proxy.
+- `server/`: Node.js/Express production hosting, health endpoint, optional authenticated same-origin REST/WebSocket bridge, and server-side session/security boundary. It does **not** reimplement the Hermes Agent.
 - `shared/`: shared types, schemas and gateway contracts.
 - `docs/`: source inventory, feature parity, protocol, design-system and platform-difference references.
 - `scripts/`: upstream check, diff, report and contract validation tools.
 
-The browser connects to the actual Hermes dashboard REST API and Hermes Gateway WebSocket. REST and JSON-RPC remain separate protocol surfaces.
+The browser connects to the actual Hermes dashboard REST API and Hermes Gateway WebSocket. It can connect directly in local/self-hosted mode or use the optional same-origin `/proxy/` bridge in hosted mode. REST and JSON-RPC remain separate protocol surfaces; the bridge transports both without replacing Hermes Gateway semantics.
 
 ## Known gaps
 
 The project is not ready to be described as a complete port. Major remaining work includes:
 
 - Completing the Android chat reducer and exact transcript ordering/persistence edge cases.
+- Live Voice Mode from the newer upstream (GPT-Live, Grok-Live, Gemini-Live and ElevenLabs-Live): REST broker types/service are present, but browser media transports, delegation orchestration, call controls and captions are not yet ported.
 - Remaining workflows and UI details across the feature areas in the parity matrix.
 - Profile lock and full data-scope fencing in all in-flight operations.
 - Full Android Material 3 Expressive component, motion, responsive and RTL parity.
