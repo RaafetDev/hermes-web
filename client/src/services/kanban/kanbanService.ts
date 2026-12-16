@@ -1,4 +1,5 @@
 import { HermesHttpClient, type HermesHttpClientOptions, type RestAuthentication } from "../http/httpClient";
+import { HermesKanbanEventsClient } from "./kanbanEvents";
 import type {
   KanbanBoard, KanbanBoardsResponse, KanbanBoardResponse, CreateKanbanBoardRequest,
   CreateKanbanBoardResponse, UpdateKanbanBoardRequest, UpdateKanbanBoardResponse,
@@ -25,7 +26,9 @@ function pathId(id: string): string {
 /** REST contracts from KanbanApiService.kt at the pinned Android baseline. */
 export class HermesKanbanService {
   private readonly client: HermesHttpClient;
-  constructor(options: KanbanServiceOptions) { this.client = new HermesHttpClient(options); }
+  private readonly options: KanbanServiceOptions;
+  constructor(options: KanbanServiceOptions) { this.options = options; this.client = new HermesHttpClient(options); }
+  createEventsClient(): HermesKanbanEventsClient { return new HermesKanbanEventsClient(this.options); }
 
   getBoards(includeArchived = false): Promise<KanbanBoardsResponse> {
     return this.client.request(`api/plugins/kanban/boards?include_archived=${String(includeArchived)}`);
