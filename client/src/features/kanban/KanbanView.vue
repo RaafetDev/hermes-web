@@ -18,6 +18,11 @@ const boardSlug = ref("");
 const boardName = ref("");
 const boardDescription = ref("");
 const showCreateTask = ref(false);
+const multiSelectMode = ref(false);
+const selectedTaskIds = ref<string[]>([]);
+const bulkBusy = ref(false);
+const bulkTargetStatus = ref("");
+const bulkAssignee = ref("");
 const taskTitle = ref("");
 const taskBody = ref("");
 const taskTargetStatus = ref("todo");
@@ -79,6 +84,7 @@ async function loadBoard(slug = selectedBoard.value, owner = generation): Promis
   }
 }
 async function selectBoard(slug: string): Promise<void> {
+  selectedTaskIds.value = []; multiSelectMode.value = false;
   selectedBoard.value = slug;
   const id = ++generation;
   loading.value = true; error.value = "";
@@ -292,6 +298,99 @@ async function deleteTask(): Promise<void> {
   } catch (cause) { error.value = cause instanceof Error ? cause.message : "Could not delete task."; }
   finally { saving.value = false; }
 }
+function toggleTaskSelection(taskId: string): void {
+  selectedTaskIds.value = selectedTaskIds.value.includes(taskId)
+    ? selectedTaskIds.value.filter(id => id !== taskId)
+    : [...selectedTaskIds.value, taskId];
+}
+function toggleAllFilteredTasks(): void {
+  const visibleIds = filteredTasks.value.map(task => task.id);
+  const allSelected = visibleIds.length > 0 && visibleIds.every(id => selectedTaskIds.value.includes(id));
+  selectedTaskIds.value = allSelected
+    ? selectedTaskIds.value.filter(id => !visibleIds.includes(id))
+    : [...new Set([...selectedTaskIds.value, ...visibleIds])];
+}
+function closeBulkSelection(): void {
+  multiSelectMode.value = false;
+  selectedTaskIds.value = [];
+  bulkTargetStatus.value = "";
+  bulkAssignee.value = "";
+}
+async function applyBulkMove(): Promise<void> {
+  const ids = [...selectedTaskIds.value];
+  const targetStatus = bulkTargetStatus.value;
+  if (!ids.length || !selectedBoard.value || !targetStatus) return;
+  let summary: string | undefined;
+  if (targetStatus.toLowerCase() === "done") {
+    summary = window.prompt("Completion summary (required):")?.trim() || undefined;
+    if (!summary) { error.value = "A completion summary is required."; return; }
+  }
+  bulkBusy.value = true; error.value = "";
+  try {
+    const result = await props.service.bulkTasks(selectedBoard.value, {
+      ids, status: targetStatus, ...(summary ? { summary, result: summary } : {})
+    });
+    const failed = (result.results ?? []).filter(item => !item.ok).map(item => item.id);
+    const succeeded = (result.results ?? []).filter(item => item.ok).length;
+    selectedTaskIds.value = failed;
+    notice.value = failed.length
+      ? `Moved ${succeeded} tasks; ${failed.length} failed.`
+      : `Moved ${succeeded} tasks to ${kanbanTaskStatusLabel(targetStatus)}.`;
+    if (!failed.length) closeBulkSelection();
+    await loadBoard(selectedBoard.value);
+  } catch (cause) { error.value = cause instanceof Error ? cause.message : "Bulk move failed."; }
+  finally { bulkBusy.value = false; }
+}
+async function applyBulkArchive(): Promise<void> {
+  const ids = [...selectedTaskIds.value];
+  if (!ids.length || !selectedBoard.value) return;
+  if (!window.confirm(`Archive ${ids.length} selected tasks?`)) return;
+  bulkBusy.value = true; error.value = "";
+  try {
+    const result = await props.service.bulkTasks(selectedBoard.value, { ids, archive: true });
+    const failed = (result.results ?? []).filter(item => !item.ok).map(item => item.id);
+    const succeeded = (result.results ?? []).filter(item => item.ok).length;
+    selectedTaskIds.value = failed;
+    notice.value = failed.length ? `Archived ${succeeded}; ${failed.length} failed.` : `Archived ${succeeded} tasks.`;
+    if (!failed.length) closeBulkSelection();
+    await loadBoard(selectedBoard.value);
+  } catch (cause) { error.value = cause instanceof Error ? cause.message : "Bulk archive failed."; }
+  finally { bulkBusy.value = false; }
+}
+async function applyBulkAssign(profile: string | null): Promise<void> {
+  const ids = [...selectedTaskIds.value];
+  if (!ids.length || !selectedBoard.value) return;
+  bulkBusy.value = true; error.value = "";
+  try {
+    const result = await props.service.bulkTasks(selectedBoard.value, { ids, assignee: profile ?? "", reclaim_first: true } as never);
+    const failed = (result.results ?? []).filter(item => !item.ok).map(item => item.id);
+    const succeeded = (result.results ?? []).filter(item => item.ok).length;
+    selectedTaskIds.value = failed;
+    notice.value = failed.length
+      ? `${profile ? "Assigned" : "Unassigned"} ${succeeded}; ${failed.length} failed.`
+      : `${profile ? "Assigned" : "Unassigned"} ${succeeded} tasks.`;
+    if (!failed.length) closeBulkSelection();
+    await loadBoard(selectedBoard.value);
+  } catch (cause) { error.value = cause instanceof Error ? cause.message : "Bulk assignment failed."; }
+  finally { bulkBusy.value = false; }
+}
+async function applyBulkDelete(): Promise<void> {
+  const ids = [...selectedTaskIds.value];
+  if (!ids.length || !selectedBoard.value) return;
+  if (!window.confirm(`Delete ${ids.length} selected tasks? This cannot be undone.`)) return;
+  bulkBusy.value = true; error.value = "";
+  const failed: string[] = [];
+  let succeeded = 0;
+  for (const id of ids) {
+    try { await props.service.deleteTask(id, selectedBoard.value); succeeded++; }
+    catch { failed.push(id); }
+  }
+  selectedTaskIds.value = failed;
+  notice.value = failed.length ? `Deleted ${succeeded}; ${failed.length} failed.` : `Deleted ${succeeded} tasks.`;
+  if (!failed.length) closeBulkSelection();
+  await loadBoard(selectedBoard.value);
+  bulkBusy.value = false;
+}
 function beginRename(): void {
   renameValue.value = selectedBoardInfo.value?.name || selectedBoard.value;
   renameMode.value = true;
@@ -342,7 +441,20 @@ onUnmounted(() => { generation++; });
   <template v-if="selectedBoard">
     <div class="kanban-taskbar">
       <input v-model="query" class="field-input kanban-search" type="search" placeholder="Search tasks by title, description, status or ID" />
-      <button class="primary-button" :disabled="saving" @click="showCreateTask = !showCreateTask">New task</button>
+      <div class="kanban-toolbar"><button class="control" :disabled="saving" @click="multiSelectMode ? closeBulkSelection() : (multiSelectMode = true)">{{ multiSelectMode ? "Exit selection" : "Select tasks" }}</button>
+      <button class="primary-button" :disabled="saving" @click="showCreateTask = !showCreateTask">New task</button></div>
+    </div>
+    <div v-if="multiSelectMode" class="panel kanban-bulkbar">
+      <div class="kanban-toolbar"><strong>{{ selectedTaskIds.length }} selected</strong><button class="control compact" @click="toggleAllFilteredTasks">{{ filteredTasks.length && filteredTasks.every(task => selectedTaskIds.includes(task.id)) ? "Clear visible" : "Select visible" }}</button><button class="control compact" @click="closeBulkSelection">Close</button></div>
+      <div class="kanban-toolbar">
+        <select v-model="bulkTargetStatus" class="field-input kanban-bulk-select"><option value="">Move selected to…</option><option v-for="status in writableStatuses" :key="status" :value="status">{{ kanbanTaskStatusLabel(status) }}</option></select>
+        <button class="control compact" :disabled="bulkBusy || !selectedTaskIds.length || !bulkTargetStatus" @click="applyBulkMove">Move</button>
+        <input v-model="bulkAssignee" class="field-input kanban-bulk-select" placeholder="Profile to assign" />
+        <button class="control compact" :disabled="bulkBusy || !selectedTaskIds.length || !bulkAssignee.trim()" @click="applyBulkAssign(bulkAssignee.trim())">Assign</button>
+        <button class="control compact" :disabled="bulkBusy || !selectedTaskIds.length" @click="applyBulkAssign(null)">Unassign</button>
+        <button class="control compact" :disabled="bulkBusy || !selectedTaskIds.length" @click="applyBulkArchive">Archive</button>
+        <button class="control compact danger" :disabled="bulkBusy || !selectedTaskIds.length" @click="applyBulkDelete">Delete</button>
+      </div>
     </div>
     <form v-if="showCreateTask" class="panel kanban-form" @submit.prevent="createTask">
       <h3>Create task</h3>
@@ -357,7 +469,8 @@ onUnmounted(() => { generation++; });
       <section v-for="column in columns" :key="column.name" class="kanban-column">
         <header><h3>{{ kanbanTaskStatusLabel(column.name) }}</h3><span class="kanban-count">{{ column.tasks.length }}</span></header>
         <p v-if="!column.tasks.length" class="kanban-empty">No tasks</p>
-        <article v-for="task in column.tasks" :key="task.id" class="kanban-task panel">
+        <article v-for="task in column.tasks" :key="task.id" class="kanban-task panel" :class="{ 'is-selected': selectedTaskIds.includes(task.id) }">
+          <label v-if="multiSelectMode" class="kanban-task-select"><input type="checkbox" :checked="selectedTaskIds.includes(task.id)" @change="toggleTaskSelection(task.id)" /> Select</label>
           <div class="kanban-task-title"><strong>{{ task.title }}</strong><span v-if="task.priority != null" class="muted">P{{ task.priority }}</span></div>
           <p v-if="task.body" class="muted kanban-task-body">{{ task.body }}</p>
           <div class="kanban-meta"><span v-if="task.assignee">Assigned: {{ task.assignee }}</span><span v-if="task.tenant">Tenant: {{ task.tenant }}</span><span v-if="task.commentCount">Comments: {{ task.commentCount }}</span></div>
@@ -438,5 +551,5 @@ onUnmounted(() => { generation++; });
 </template>
 
 <style scoped>
-.kanban-view{display:grid;gap:16px;min-width:0}.kanban-detail{display:grid;gap:12px}.kanban-detail-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.kanban-detail-heading h3{margin:0}.kanban-detail-tabs{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--md-sys-color-outline-variant);padding-bottom:10px}.kanban-detail-tabs .active{background:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container)}.kanban-detail-heading p{margin:4px 0}.kanban-detail-body{white-space:pre-wrap;overflow-wrap:anywhere}.kanban-run-list{display:grid;gap:8px;padding-inline-start:20px}.kanban-run-list li{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.kanban-reassign-input{max-width:260px}.kanban-detail-section{display:grid;gap:8px}.kanban-attachments-heading,.kanban-attachment-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.kanban-attachments-heading h4{margin:0}.kanban-attachment-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}.kanban-attachment-list li{padding:10px;border:1px solid var(--md-sys-color-outline-variant);border-radius:10px}.kanban-attachment-info{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}.visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.kanban-detail-section h4{margin:0}.kanban-comment{padding:10px;border-radius:10px;background:var(--md-sys-color-surface-container-low)}.kanban-comment p{margin:5px 0 0;white-space:pre-wrap}.kanban-comment-form{display:grid;gap:8px}.kanban-comment-form textarea{width:100%}.kanban-log{max-height:320px;overflow:auto;padding:12px;border-radius:10px;background:var(--md-sys-color-surface-container-high);white-space:pre-wrap;overflow-wrap:anywhere}.kanban-heading,.kanban-toolbar,.kanban-boardbar,.kanban-taskbar,.kanban-board-actions,.kanban-task-title,.kanban-task-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.kanban-heading,.kanban-boardbar,.kanban-taskbar{justify-content:space-between}.kanban-heading h2{margin:0}.kanban-heading p{margin:5px 0 0}.kanban-form,.kanban-inline-form{display:grid;gap:12px;max-width:620px}.kanban-form h3{margin:0}.kanban-form label,.kanban-inline-form label,.kanban-board-select{display:grid;gap:6px;min-width:0}.kanban-form .field-input,.kanban-inline-form .field-input,.kanban-board-select .field-input,.kanban-search{width:100%;min-width:0}.kanban-boardbar{padding:12px 0;border-block:1px solid var(--md-sys-color-outline-variant)}.kanban-board-select{min-width:min(320px,100%);flex:1}.kanban-search{max-width:480px;flex:1}.kanban-columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px;align-items:start}.kanban-column{min-width:0;border:1px solid var(--md-sys-color-outline-variant);border-radius:16px;padding:12px;background:var(--md-sys-color-surface-container-low)}.kanban-column>header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.kanban-column h3{margin:0;font-size:1rem}.kanban-count{border-radius:999px;padding:2px 9px;background:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container);font-size:.8rem}.kanban-empty{color:var(--md-sys-color-on-surface-variant);font-size:.88rem}.kanban-task{padding:12px;margin:0 0 10px;display:grid;gap:8px;background:var(--md-sys-color-surface-container)}.kanban-task-title{justify-content:space-between;align-items:flex-start}.kanban-task-title strong{overflow-wrap:anywhere}.kanban-task-body{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:100px;overflow:auto}.kanban-meta{display:flex;gap:8px;flex-wrap:wrap;color:var(--md-sys-color-on-surface-variant);font-size:.78rem}.kanban-task-id{font: .72rem ui-monospace,monospace;color:var(--md-sys-color-on-surface-variant);overflow-wrap:anywhere}.kanban-task-actions{padding-top:6px;border-top:1px solid var(--md-sys-color-outline-variant)}.compact{font-size:.76rem;padding:5px 9px}.danger{color:var(--md-sys-color-error)}.danger-button{background:var(--md-sys-color-error)!important;color:var(--md-sys-color-on-error)!important}.kanban-confirm{position:sticky;bottom:12px;z-index:2;box-shadow:0 6px 24px #0002}.kanban-inline-form{grid-template-columns:minmax(0,1fr) auto auto;align-items:end}.kanban-inline-form label{grid-column:1/-1}@media(max-width:640px){.kanban-inline-form{grid-template-columns:1fr 1fr}.kanban-inline-form label{grid-column:1/-1}.kanban-heading{align-items:flex-start}.kanban-taskbar{align-items:stretch}.kanban-taskbar>*{width:100%;max-width:none}}
+.kanban-view{display:grid;gap:16px;min-width:0}.kanban-detail{display:grid;gap:12px}.kanban-detail-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.kanban-detail-heading h3{margin:0}.kanban-detail-tabs{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--md-sys-color-outline-variant);padding-bottom:10px}.kanban-detail-tabs .active{background:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container)}.kanban-detail-heading p{margin:4px 0}.kanban-detail-body{white-space:pre-wrap;overflow-wrap:anywhere}.kanban-run-list{display:grid;gap:8px;padding-inline-start:20px}.kanban-run-list li{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.kanban-reassign-input{max-width:260px}.kanban-detail-section{display:grid;gap:8px}.kanban-attachments-heading,.kanban-attachment-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.kanban-attachments-heading h4{margin:0}.kanban-attachment-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}.kanban-attachment-list li{padding:10px;border:1px solid var(--md-sys-color-outline-variant);border-radius:10px}.kanban-attachment-info{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}.visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.kanban-detail-section h4{margin:0}.kanban-comment{padding:10px;border-radius:10px;background:var(--md-sys-color-surface-container-low)}.kanban-comment p{margin:5px 0 0;white-space:pre-wrap}.kanban-comment-form{display:grid;gap:8px}.kanban-comment-form textarea{width:100%}.kanban-log{max-height:320px;overflow:auto;padding:12px;border-radius:10px;background:var(--md-sys-color-surface-container-high);white-space:pre-wrap;overflow-wrap:anywhere}.kanban-heading,.kanban-toolbar,.kanban-boardbar,.kanban-taskbar,.kanban-board-actions,.kanban-task-title,.kanban-task-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.kanban-heading,.kanban-boardbar,.kanban-taskbar{justify-content:space-between}.kanban-heading h2{margin:0}.kanban-heading p{margin:5px 0 0}.kanban-form,.kanban-inline-form{display:grid;gap:12px;max-width:620px}.kanban-form h3{margin:0}.kanban-form label,.kanban-inline-form label,.kanban-board-select{display:grid;gap:6px;min-width:0}.kanban-form .field-input,.kanban-inline-form .field-input,.kanban-board-select .field-input,.kanban-search{width:100%;min-width:0}.kanban-boardbar{padding:12px 0;border-block:1px solid var(--md-sys-color-outline-variant)}.kanban-board-select{min-width:min(320px,100%);flex:1}.kanban-search{max-width:480px;flex:1}.kanban-columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px;align-items:start}.kanban-column{min-width:0;border:1px solid var(--md-sys-color-outline-variant);border-radius:16px;padding:12px;background:var(--md-sys-color-surface-container-low)}.kanban-column>header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.kanban-column h3{margin:0;font-size:1rem}.kanban-count{border-radius:999px;padding:2px 9px;background:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container);font-size:.8rem}.kanban-empty{color:var(--md-sys-color-on-surface-variant);font-size:.88rem}.kanban-task{padding:12px;margin:0 0 10px;display:grid;gap:8px;background:var(--md-sys-color-surface-container)}.kanban-task.is-selected{outline:2px solid var(--md-sys-color-primary)}.kanban-task-select{display:flex;align-items:center;gap:6px;font-size:.8rem}.kanban-bulkbar{display:grid;gap:10px}.kanban-bulk-select{width:auto;min-width:180px;max-width:260px}.kanban-task-title{justify-content:space-between;align-items:flex-start}.kanban-task-title strong{overflow-wrap:anywhere}.kanban-task-body{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:100px;overflow:auto}.kanban-meta{display:flex;gap:8px;flex-wrap:wrap;color:var(--md-sys-color-on-surface-variant);font-size:.78rem}.kanban-task-id{font: .72rem ui-monospace,monospace;color:var(--md-sys-color-on-surface-variant);overflow-wrap:anywhere}.kanban-task-actions{padding-top:6px;border-top:1px solid var(--md-sys-color-outline-variant)}.compact{font-size:.76rem;padding:5px 9px}.danger{color:var(--md-sys-color-error)}.danger-button{background:var(--md-sys-color-error)!important;color:var(--md-sys-color-on-error)!important}.kanban-confirm{position:sticky;bottom:12px;z-index:2;box-shadow:0 6px 24px #0002}.kanban-inline-form{grid-template-columns:minmax(0,1fr) auto auto;align-items:end}.kanban-inline-form label{grid-column:1/-1}@media(max-width:640px){.kanban-inline-form{grid-template-columns:1fr 1fr}.kanban-inline-form label{grid-column:1/-1}.kanban-heading{align-items:flex-start}.kanban-taskbar{align-items:stretch}.kanban-taskbar>*{width:100%;max-width:none}}
 </style>
