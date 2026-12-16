@@ -149,7 +149,7 @@ async function save(): Promise<void> {
     await service.updateConfig(submitted);
     if (!alive || scope !== scopeGeneration || service !== props.service) return;
     modified.value = Object.fromEntries(Object.entries(modified.value).filter(([key, value]) =>
-      key in submitted && JSON.stringify(value) !== JSON.stringify(submitted[key])
+      !(key in submitted) || JSON.stringify(value) !== JSON.stringify(submitted[key])
     ));
     jsonDrafts.value = {};
     await load(true);
