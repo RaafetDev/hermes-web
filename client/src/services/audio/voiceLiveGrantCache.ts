@@ -35,7 +35,7 @@ export class HermesVoiceLiveGrantCache {
     history: readonly VoiceLiveHistoryMessage[] = []
   ): Promise<VoiceLiveSessionResponse> | null {
     const ttl = VOICE_LIVE_GRANT_TTL_MS[engine];
-    if (!VOICE_LIVE_PREWARMABLE.includes(engine) || !ttl) return null;
+    if (!(VOICE_LIVE_PREWARMABLE as readonly string[]).includes(engine) || !ttl) return null;
     const historyKey = JSON.stringify(history);
     const now = this.now();
     const existing = this.grants.get(engine);
