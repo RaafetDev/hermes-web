@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { applyTheme } from "./themes/applyTheme";
 import { themeOptions, resolveMode, type ThemeName, type ThemeMode } from "./themes/registry";
 import {
@@ -73,6 +73,14 @@ import { HermesVaultService } from "./services/vault/vaultService";
 import { HermesAudioService } from "./services/audio/audioService";
 import ConfigView from "./features/config/ConfigView.vue";
 import { HermesConfigService } from "./services/config/configService";
+import ConnectionsView from "./features/connections/ConnectionsView.vue";
+import type { SavedConnectionProfile } from "@hermes-web/shared/types";
+import {
+  loadSavedConnections,
+  persistSavedConnections,
+  removeSavedConnection,
+  upsertSavedConnection
+} from "./services/connections/connectionProfiles";
 import HostedRoomsView from "./features/hostedRooms/HostedRoomsView.vue";
 import { HermesHostedRoomsService } from "./services/hostedRooms/hostedRoomsService";
 import { parseWebLaunchIntent } from "./features/share/sharePayload";
@@ -93,8 +101,12 @@ const currentThemeLabel = computed(() => themeOptions.find((item) => item.id ===
 const media = window.matchMedia("(prefers-color-scheme: dark)");
 const updateSystemMode = (event: MediaQueryListEvent) => { systemDark.value = event.matches; };
 
+const savedConnections = ref<SavedConnectionProfile[]>(loadSavedConnections());
+const storedConnectionId = localStorage.getItem("hermes-active-connection")?.trim() || "";
+const initialConnection = savedConnections.value.find(profile => profile.id === storedConnectionId);
+const activeConnectionId = ref(initialConnection?.id ?? "");
 const lockedEndpoint = profileLockPolicyState.value.enabled ? profileLockPolicyState.value.target?.connectionEndpoint : null;
-const serverUrl = ref(lockedEndpoint ?? DEFAULT_BASE_URL);
+const serverUrl = ref(lockedEndpoint ?? initialConnection?.baseUrl ?? DEFAULT_BASE_URL);
 const outboxScope = ref("");
 const activeProfileId = ref(localStorage.getItem("hermes-active-profile")?.trim() || "default");
 const switchingProfileId = ref<string | null>(null);
@@ -139,7 +151,7 @@ const audioService = shallowRef<HermesAudioService | null>(null);
 const configService = shallowRef<HermesConfigService | null>(null);
 const hostedRoomsService = shallowRef<HermesHostedRoomsService | null>(null);
 const pairingRefreshKey = ref(0);
-const activeView = ref<"overview" | "config" | "sessions" | "chat" | "localModels" | "memory" | "skills" | "models" | "cron" | "webhooks" | "profiles" | "bots" | "analytics" | "achievements" | "logs" | "pairing" | "keys" | "billing" | "providers" | "system" | "mcp" | "toolsets" | "plugins" | "files" | "kanban" | "messaging" | "accountConnectors" | "vault" | "projects" | "hostedRooms">("overview");
+const activeView = ref<"overview" | "connections" | "config" | "sessions" | "chat" | "localModels" | "memory" | "skills" | "models" | "cron" | "webhooks" | "profiles" | "bots" | "analytics" | "achievements" | "logs" | "pairing" | "keys" | "billing" | "providers" | "system" | "mcp" | "toolsets" | "plugins" | "files" | "kanban" | "messaging" | "accountConnectors" | "vault" | "projects" | "hostedRooms">("overview");
 const launchIntent = parseWebLaunchIntent(new URL(window.location.href));
 const sharedDraft = ref<string | null>(launchIntent.sharedDraft);
 const sharedFiles = ref<File[]>([]);
@@ -369,6 +381,10 @@ watch(serverUrl, (nextEndpoint) => {
       return;
     }
   }
+  const matchingConnection = savedConnections.value.find(profile => profile.baseUrl === nextEndpoint);
+  activeConnectionId.value = matchingConnection?.id ?? "";
+  if (matchingConnection) localStorage.setItem("hermes-active-connection", matchingConnection.id);
+  else localStorage.removeItem("hermes-active-connection");
   stopGatewayReconnect();
   closeGatewaySocket();
   authInfo.value = null;
@@ -564,6 +580,37 @@ async function retryGateway(): Promise<void> {
 function disconnectGateway(): void {
   stopGatewayReconnect();
   gatewaySocket?.disconnect();
+}
+
+function saveConnectionProfile(profile: SavedConnectionProfile): void {
+  savedConnections.value = upsertSavedConnection(savedConnections.value, profile);
+  if (!persistSavedConnections(savedConnections.value)) {
+    authError.value = "Browser storage is unavailable; this connection was not saved permanently.";
+    return;
+  }
+  if (profile.baseUrl === serverUrl.value) {
+    activeConnectionId.value = profile.id;
+    localStorage.setItem("hermes-active-connection", profile.id);
+  }
+}
+
+function deleteConnectionProfile(id: string): void {
+  savedConnections.value = removeSavedConnection(savedConnections.value, id);
+  persistSavedConnections(savedConnections.value);
+  if (activeConnectionId.value === id) {
+    activeConnectionId.value = "";
+    localStorage.removeItem("hermes-active-connection");
+  }
+}
+
+async function selectConnectionProfile(profile: SavedConnectionProfile): Promise<void> {
+  if (profileLockPolicyState.value.enabled) return;
+  activeView.value = "overview";
+  activeConnectionId.value = profile.id;
+  localStorage.setItem("hermes-active-connection", profile.id);
+  serverUrl.value = profile.baseUrl;
+  await nextTick();
+  if (authState.value !== "authenticated") void probeServer();
 }
 
 function createAuthenticatedServices(endpoint: ServerEndpoint, credential: AuthenticatedGatewayCredential): void {
@@ -836,6 +883,7 @@ onUnmounted(() => {
       <div class="brand"><span class="brand-mark">H</span><span>Hermes Web</span></div>
       <nav class="side-nav" aria-label="Main navigation">
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'overview' }" type="button" @click="activeView = 'overview'">Overview</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'connections' }" type="button" :disabled="profileLockPolicyState.enabled" @click="activeView = 'connections'">Connections</button>
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'config' }" type="button" :disabled="!configService" @click="activeView = 'config'">Configuration</button>
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'system' }" type="button" :disabled="!systemService" @click="activeView = 'system'">System</button>
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'mcp' }" type="button" :disabled="!mcpService" @click="activeView = 'mcp'">MCP servers</button>
@@ -874,14 +922,23 @@ onUnmounted(() => {
 
     <main class="main-area">
       <header class="topbar">
-        <div class="topbar-title">{{ activeView === "overview" ? "Overview" : activeView === "sessions" ? "Session history" : activeView === "chat" ? "Chat" : activeView === "localModels" ? "Local models" : activeView === "memory" ? "Memory" : activeView === "skills" ? "Skills" : activeView === "models" ? "Models" : activeView === "cron" ? "Cron jobs" : activeView === "webhooks" ? "Webhooks" : activeView === "profiles" ? "Profiles" : activeView === "bots" ? "Bots" : activeView === "analytics" ? "Analytics" : activeView === "achievements" ? "Achievements" : activeView === "logs" ? "Logs" : activeView === "pairing" ? "Pairing" : activeView === "keys" ? "Environment keys" : activeView === "billing" ? "Billing & plan" : activeView === "config" ? "Configuration" : activeView === "system" ? "System" : activeView === "mcp" ? "MCP servers" : activeView === "toolsets" ? "Toolsets" : activeView === "plugins" ? "Plugins" : activeView === "files" ? "Files" : activeView === "kanban" ? "Kanban" : activeView === "messaging" ? "Messaging channels" : activeView === "accountConnectors" ? "Account connectors" : activeView === "vault" ? "Credential vault" : activeView === "projects" ? "Projects" : activeView === "hostedRooms" ? "Hosted rooms" : "Providers" }}</div>
+        <div class="topbar-title">{{ activeView === "overview" ? "Overview" : activeView === "connections" ? "Connections" : activeView === "sessions" ? "Session history" : activeView === "chat" ? "Chat" : activeView === "localModels" ? "Local models" : activeView === "memory" ? "Memory" : activeView === "skills" ? "Skills" : activeView === "models" ? "Models" : activeView === "cron" ? "Cron jobs" : activeView === "webhooks" ? "Webhooks" : activeView === "profiles" ? "Profiles" : activeView === "bots" ? "Bots" : activeView === "analytics" ? "Analytics" : activeView === "achievements" ? "Achievements" : activeView === "logs" ? "Logs" : activeView === "pairing" ? "Pairing" : activeView === "keys" ? "Environment keys" : activeView === "billing" ? "Billing & plan" : activeView === "config" ? "Configuration" : activeView === "system" ? "System" : activeView === "mcp" ? "MCP servers" : activeView === "toolsets" ? "Toolsets" : activeView === "plugins" ? "Plugins" : activeView === "files" ? "Files" : activeView === "kanban" ? "Kanban" : activeView === "messaging" ? "Messaging channels" : activeView === "accountConnectors" ? "Account connectors" : activeView === "vault" ? "Credential vault" : activeView === "projects" ? "Projects" : activeView === "hostedRooms" ? "Hosted rooms" : "Providers" }}</div>
         <div class="control-row">
           <span v-if="profileService" class="muted">Profile: {{ activeProfileId }}</span>
           <span class="muted"><span class="status-dot" :class="{ 'status-success': gatewayStatus === 'ready' }"></span>{{ connectionLabel }}</span>
         </div>
       </header>
 
-      <div class="content">
+      <div class="content"><ConnectionsView
+          v-if="activeView === 'connections'"
+          :profiles="savedConnections"
+          :active-url="serverUrl"
+          :locked="profileLockPolicyState.enabled"
+          @select="selectConnectionProfile"
+          @save="saveConnectionProfile"
+          @remove="deleteConnectionProfile"
+        />
+        
         <ConfigView v-if="activeView === 'config' && configService" :service="configService" />
          <section v-else-if="activeView === 'config' && !configService" class="panel"><h2>Connect to Hermes first</h2><p class="muted">Authenticate with a dashboard to inspect and edit the active configuration.</p></section>
          <McpServersView v-if="activeView === 'mcp' && mcpService" :service="mcpService" :gateway="gatewaySocket" :gateway-status="gatewayStatus" />
