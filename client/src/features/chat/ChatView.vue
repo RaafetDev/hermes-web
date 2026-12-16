@@ -41,6 +41,7 @@ import { profileLockPolicyState } from "../../services/profiles/profileLockRunti
 import { normalizeModelSwitchResponseValue } from "./modelSwitchState";
 import { isModelPinned, loadPinnedModels, PINNED_MODELS_STORAGE_KEY, savePinnedModels, togglePinnedModel, type PinnedModel } from "./pinnedModels";
 import { filterModelProviders, formatProviderUsageStatus, modelCapabilityLabels, providerUsageStatus } from "./modelPickerPresentation";
+import { clearSharedComposerDraft, readSharedComposerDraft, writeSharedComposerDraft } from "./sharedDraftStore";
 import { DaybreakPreferenceController, isDaybreakListed } from "./daybreakPreference";
 import {
   ChatSendStore,
@@ -60,6 +61,15 @@ const props = defineProps<{
   modelService?: HermesModelService;
   systemService?: HermesSystemService;
   audioService?: HermesAudioService;
+  sharedDraft?: string | null;
+  sharedFiles?: readonly File[] | null;
+  startNewChat?: boolean;
+}>();
+
+const emit = defineEmits<{
+  (event: "shared-draft-consumed"): void;
+  (event: "shared-files-consumed", files: readonly File[]): void;
+  (event: "new-chat-shortcut-consumed"): void;
 }>();
 
 const DESKTOP_SESSION_SOURCE = "desktop";
@@ -114,8 +124,45 @@ watch(busySendMode, mode => {
 });
 const outboxReady = ref(false);
 const pendingSends = ref<PendingSend[]>([]);
-const draft = ref("");
+const sharedDraftStorage = (() => {
+  try {
+    return typeof sessionStorage === "undefined" ? null : sessionStorage;
+  } catch {
+    return null;
+  }
+})();
+const restoredSharedDraft = ref(readSharedComposerDraft(sharedDraftStorage));
+const draft = ref(restoredSharedDraft.value ?? "");
+watch(draft, value => {
+  const pendingShare = restoredSharedDraft.value;
+  if (!pendingShare) return;
+  if (!value.includes(pendingShare)) {
+    clearSharedComposerDraft(sharedDraftStorage);
+    restoredSharedDraft.value = null;
+  }
+});
+watch(() => props.sharedDraft, value => {
+  if (!value) return;
+  const pendingShare = restoredSharedDraft.value;
+  if (pendingShare === value) {
+    emit("shared-draft-consumed");
+    return;
+  }
+  const nextDraft = draft.value.trim() ? `${draft.value}\n\n${value}` : value;
+  draft.value = nextDraft;
+  const nextPendingShare = pendingShare ? `${pendingShare}\n\n${value}` : value;
+  if (writeSharedComposerDraft(sharedDraftStorage, nextPendingShare)) {
+    restoredSharedDraft.value = nextPendingShare;
+  }
+  emit("shared-draft-consumed");
+}, { immediate: true });
 const pendingAttachments = ref<File[]>([]);
+watch(() => props.sharedFiles, files => {
+  if (!files?.length) return;
+  const existing = new Set(pendingAttachments.value.map(file => `${file.name}: ${file.size}: ${file.lastModified}`));
+  const additions = files.filter(file => !existing.has(`${file.name}: ${file.size}: ${file.lastModified}`));
+  if (additions.length) pendingAttachments.value = [...pendingAttachments.value, ...additions];
+}, { immediate: true });
 const pendingAttachmentSendOriginal = ref<Map<File, boolean>>(new Map());
 const fileInput = ref<HTMLInputElement | null>(null);
 const modelPickerOpen = ref(false);
@@ -960,6 +1007,7 @@ function removePendingAttachments(files: readonly File[]): void {
   const choices = new Map(pendingAttachmentSendOriginal.value);
   for (const file of removed) choices.delete(file);
   pendingAttachmentSendOriginal.value = choices;
+  emit("shared-files-consumed", files);
 }
 
 function removePendingFile(index: number): void {
@@ -1171,12 +1219,24 @@ async function createNewSession(): Promise<void> {
       ...sessions.value.filter((session) => session.id !== storedId)
     ];
     notice.value = "New session created. Its stored transcript will appear after the first prompt.";
+    emit("new-chat-shortcut-consumed");
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : "Could not create a new session.";
   } finally {
     resuming.value = false;
   }
 }
+
+const startNewChatRequested = ref(false);
+watch([() => props.startNewChat, () => props.gateway.status], ([requested, status]) => {
+  if (!requested) {
+    startNewChatRequested.value = false;
+    return;
+  }
+  if (status !== "ready" || startNewChatRequested.value) return;
+  startNewChatRequested.value = true;
+  void createNewSession();
+}, { immediate: true });
 
 async function resumeSession(): Promise<void> {
   const requestGeneration = ++resumeRequestGeneration;

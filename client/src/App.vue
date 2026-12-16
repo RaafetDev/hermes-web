@@ -73,6 +73,8 @@ import { HermesVaultService } from "./services/vault/vaultService";
 import { HermesAudioService } from "./services/audio/audioService";
 import HostedRoomsView from "./features/hostedRooms/HostedRoomsView.vue";
 import { HermesHostedRoomsService } from "./services/hostedRooms/hostedRoomsService";
+import { parseWebLaunchIntent } from "./features/share/sharePayload";
+import { cleanupExpiredSharedInbox, readSharedInbox, writeSharedInbox, type SharedInboxRecord } from "./features/share/sharedInboxStore";
 import ProfileLockPanel from "./features/profiles/ProfileLockPanel.vue";
 import { isProfileLockDestinationAllowed, isProfileLockProfileAllowed, profileLockPolicyState, refreshProfileLockPolicy } from "./services/profiles/profileLockRuntime";
 import { PROFILE_LOCK_STORAGE_KEY } from "./services/profiles/profileLockStore";
@@ -134,6 +136,17 @@ const audioService = shallowRef<HermesAudioService | null>(null);
 const hostedRoomsService = shallowRef<HermesHostedRoomsService | null>(null);
 const pairingRefreshKey = ref(0);
 const activeView = ref<"overview" | "sessions" | "chat" | "localModels" | "memory" | "skills" | "models" | "cron" | "webhooks" | "profiles" | "bots" | "analytics" | "achievements" | "logs" | "pairing" | "keys" | "billing" | "providers" | "system" | "mcp" | "toolsets" | "plugins" | "files" | "kanban" | "messaging" | "accountConnectors" | "vault" | "projects" | "hostedRooms">("overview");
+const launchIntent = parseWebLaunchIntent(new URL(window.location.href));
+const sharedDraft = ref<string | null>(launchIntent.sharedDraft);
+const sharedFiles = ref<File[]>([]);
+const sharedFileFailures = ref<string[]>([]);
+const shareInboxRecord = shallowRef<SharedInboxRecord | null>(null);
+const shareInboxError = ref(launchIntent.shareInboxError);
+const launchShortcut = ref(launchIntent.shortcut);
+const startNewChat = ref(false);
+if (launchIntent.cleanUrl !== window.location.href) {
+  window.history.replaceState(window.history.state, "", launchIntent.cleanUrl);
+}
 const gatewayStatus = ref<GatewayConnectionStatus>("disconnected");
 const gatewayEventCount = ref(0);
 const serverRequestCount = ref(0);
@@ -151,6 +164,51 @@ let revertingLockedEndpoint = false;
 let pendingLockedProfile: string | null = null;
 
 const authMode = computed(() => authInfo.value ? deriveAuthMode(authInfo.value, selectedProvider.value) : null);
+
+watch([gatewayStatus, authState, sharedDraft, () => sharedFiles.value.length], ([status, auth]) => {
+  if (auth !== "authenticated") return;
+  if (launchShortcut.value === "history") {
+    activeView.value = "sessions";
+    launchShortcut.value = null;
+    return;
+  }
+  if (status === "ready" && (sharedDraft.value !== null || sharedFiles.value.length > 0 || launchShortcut.value === "new-chat")) {
+    activeView.value = "chat";
+    if (launchShortcut.value === "new-chat") startNewChat.value = true;
+    launchShortcut.value = null;
+  }
+});
+async function persistShareInbox(): Promise<void> {
+  const previous = shareInboxRecord.value;
+  const record: SharedInboxRecord = {
+    text: previous?.text ?? null,
+    files: sharedFiles.value,
+    failed: sharedFileFailures.value,
+    createdAt: previous?.createdAt ?? Date.now()
+  };
+  try {
+    await writeSharedInbox(record);
+    shareInboxRecord.value = record.text || record.files.length || record.failed.length ? record : null;
+  } catch {
+    shareInboxError.value = true;
+  }
+}
+function clearSharedDraft(): void {
+  sharedDraft.value = null;
+  if (shareInboxRecord.value) {
+    shareInboxRecord.value = { ...shareInboxRecord.value, text: null };
+    void persistShareInbox();
+  }
+}
+function removeSharedFiles(removed: readonly File[]): void {
+  if (!removed.length) return;
+  const keys = new Set(removed);
+  sharedFiles.value = sharedFiles.value.filter(file => !keys.has(file));
+  if (shareInboxRecord.value) {
+    shareInboxRecord.value = { ...shareInboxRecord.value, files: sharedFiles.value };
+    void persistShareInbox();
+  }
+}
 
 watch([activeView, profileLockPolicyState], ([destination, policy]) => {
   if (policy.enabled && !isProfileLockDestinationAllowed(destination)) {
@@ -722,12 +780,29 @@ function handleProfileLockStorage(event: StorageEvent): void {
   }
 }
 
-onMounted(() => {
+onMounted(async () => {
   media.addEventListener("change", updateSystemMode);
+  try {
+    await cleanupExpiredSharedInbox();
+  } catch {
+    // Share cleanup is best-effort; it must not block application startup.
+  }
   window.addEventListener("storage", handleProfileLockStorage);
   window.addEventListener("online", handleNetworkOnline);
   window.addEventListener("offline", handleNetworkOffline);
   document.addEventListener("visibilitychange", handleVisibilityChange);
+  if (launchIntent.shareInboxPending) {
+    try {
+      const record = await readSharedInbox();
+      shareInboxRecord.value = record;
+      if (record?.text && !sharedDraft.value) sharedDraft.value = record.text;
+      sharedFiles.value = record?.files ?? [];
+      sharedFileFailures.value = record?.failed ?? [];
+      if (!record) shareInboxError.value = true;
+    } catch {
+      shareInboxError.value = true;
+    }
+  }
 });
 onUnmounted(() => {
   stopGatewayReconnect();
@@ -813,7 +888,7 @@ onUnmounted(() => {
         <section v-else-if="activeView === 'mcp' && !mcpService" class="panel"><h2>Connect to Hermes first</h2><p class="muted">Authenticate with a dashboard to manage MCP servers.</p></section>
         <SystemView v-else-if="activeView === 'system' && systemService" :service="systemService" />
         <section v-else-if="activeView === 'system' && !systemService" class="panel"><h2>Connect to Hermes first</h2><p class="muted">Authenticate with a dashboard to inspect host and gateway operations.</p></section>
-        <ChatView v-else-if="activeView === 'chat' && sessionService && gatewaySocket" :service="sessionService" :gateway="gatewaySocket" :scope="outboxScope" :model-service="modelService ?? undefined" :system-service="systemService ?? undefined" :audio-service="audioService ?? undefined" />
+        <ChatView v-else-if="activeView === 'chat' && sessionService && gatewaySocket" :service="sessionService" :gateway="gatewaySocket" :scope="outboxScope" :model-service="modelService ?? undefined" :system-service="systemService ?? undefined" :audio-service="audioService ?? undefined" :shared-draft="sharedDraft" :shared-files="sharedFiles" :start-new-chat="startNewChat" @shared-draft-consumed="clearSharedDraft" @shared-files-consumed="removeSharedFiles" @new-chat-shortcut-consumed="startNewChat = false" />
         <LocalModelsView v-else-if="activeView === 'localModels' && localModelsService" :service="localModelsService" />
         <MemoryView v-else-if="activeView === 'memory' && memoryService" :service="memoryService" />
         <SkillsView v-else-if="activeView === 'skills' && skillsService" :service="skillsService" />
@@ -867,6 +942,17 @@ onUnmounted(() => {
           <p class="muted">Authenticate with a dashboard to load session history.</p>
         </section>
         <template v-else>
+        <section v-if="sharedDraft || sharedFiles.length || sharedFileFailures.length || shareInboxError" class="panel">
+          <h2>Shared content ready</h2>
+          <p class="muted">Shared text and files are staged for review. Hermes will not send them until you explicitly submit the chat.</p>
+          <p v-if="sharedDraft">{{ sharedDraft }}</p>
+          <ul v-if="sharedFiles.length">
+            <li v-for="file in sharedFiles" :key="`${file.name}:${file.size}:${file.lastModified}`">{{ file.name }} · {{ (file.size / 1048576).toFixed(2) }} MB</li>
+          </ul>
+          <p v-if="sharedFileFailures.length" class="muted">Could not stage: {{ sharedFileFailures.join(", ") }}</p>
+          <p v-if="shareInboxError" class="muted">The browser could not restore the shared files. Share them again or attach them directly in chat.</p>
+          <button class="primary-button" type="button" :disabled="!sessionService || gatewayStatus !== 'ready'" @click="activeView = 'chat'">Open in chat</button>
+        </section>
         <ProfileLockPanel v-if="authState === 'authenticated' || profileLockPolicyState.enabled" :active-profile="activeProfileId" :server-url="serverUrl" />
         <section class="page-intro">
           <h1>Hermes Mobile, on the web.</h1>
