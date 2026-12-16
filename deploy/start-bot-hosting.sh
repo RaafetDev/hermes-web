@@ -18,6 +18,11 @@ fi
 
 WEB_DIST="$APP_DIR/src/hermes_cli/web_dist"
 mkdir -p "$WEB_DIST" "$APP_DIR/bin"
+PROXY_SCRIPT="$APP_DIR/hermes_dashboard_proxy.py"
+if [ ! -s "$PROXY_SCRIPT" ]; then
+  curl -fsSL --retry 3 "https://raw.githubusercontent.com/RaafetDev/hermes-web/main/deploy/hermes_dashboard_proxy.py" -o "$PROXY_SCRIPT"
+  chmod 600 "$PROXY_SCRIPT"
+fi
 if [ ! -s "$WEB_DIST/index.html" ]; then
   cat > "$WEB_DIST/index.html" <<'HTML'
 <!doctype html>
