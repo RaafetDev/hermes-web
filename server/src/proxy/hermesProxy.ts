@@ -80,8 +80,8 @@ function outgoingHeaders(
 }
 
 function rewriteSetCookie(value: string): string {
-  let cookie = value.replace(/;\\s*Domain=[^;]*/ig, "");
-  const path = /;\\s*Path=([^;]*)/i.exec(cookie);
+  let cookie = value.replace(/;\s*Domain=[^;]*/ig, "");
+  const path = /;\s*Path=([^;]*)/i.exec(cookie);
   if (path) {
     const upstreamPath = path[1]!.trim();
     const proxyPath = upstreamPath === "/" ? "/proxy/" : `/proxy${upstreamPath.startsWith("/") ? upstreamPath : `/${upstreamPath}`}`;
