@@ -8,8 +8,15 @@ import { attachHermesProxyUpgrade, createHermesProxyMiddleware } from "./hermesP
 import { createWebAuthSessionToken } from "../security/basicAuth.js";
 
 const servers: Server[] = [];
+const serverSockets = new Map<Server, Set<net.Socket>>();
 async function listen(server: Server): Promise<string> {
   servers.push(server);
+  const sockets = new Set<net.Socket>();
+  serverSockets.set(server, sockets);
+  server.on("connection", socket => {
+    sockets.add(socket);
+    socket.once("close", () => sockets.delete(socket));
+  });
   server.listen(0, "127.0.0.1");
   return new Promise(resolve => server.once("listening", () => {
     const address = server.address();
@@ -19,6 +26,10 @@ async function listen(server: Server): Promise<string> {
 }
 afterEach(async () => {
   await Promise.all(servers.splice(0).map(server => new Promise<void>(resolve => {
+    // Node's closeAllConnections deliberately excludes upgraded WebSocket sockets.
+    // Destroy every tracked TCP socket first so an upgrade test cannot hang teardown.
+    for (const socket of serverSockets.get(server) ?? []) socket.destroy();
+    serverSockets.delete(server);
     server.closeAllConnections();
     server.close(() => resolve());
   })));
