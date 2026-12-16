@@ -34,7 +34,9 @@ The checked-in `deploy/start-bot-hosting.sh` preserves the existing `hermes gate
 
 The Python bridge requires `HERMES_PROXY_SHARED_SECRET`, compares it in constant time, strips that header, and rewrites `Host`/`Origin`/Referer to `http://127.0.0.1:9119` before forwarding to Hermes. Requests without the shared secret receive 403. Cloudflare provides the public HTTPS certificate; the Node proxy connects to `https://hermes.raafet.sbs` and injects the matching server-only `HERMES_UPSTREAM_PROXY_SECRET`.
 
-For this topology, set Node-side `HERMES_UPSTREAM_HOST_HEADER=hermes.raafet.sbs` and `HERMES_UPSTREAM_ORIGIN=https://hermes.raafet.sbs` so Cloudflare hostname routing remains intact. The local Python bridge performs the final loopback rewrite. Store `HERMES_CLOUDFLARE_TUNNEL_TOKEN` and `HERMES_PROXY_SHARED_SECRET` as secret Bot-Hosting environment variables; never commit them or place them in browser config.
+When `HERMES_PROXY_MANAGED_AUTH=true`, the browser uses only the non-secret marker `proxy-managed`. The Bot-Hosting bridge replaces that marker—or a missing Authorization header—with the existing server-side `GATEWAY_TOKEN` for REST requests and WebSocket token query parameters. The actual gateway token never enters the browser or Render environment. Explicit user-supplied Bearer tokens remain supported.
+
+For this topology, set Node-side `HERMES_UPSTREAM_HOST_HEADER=hermes.raafet.sbs` and `HERMES_UPSTREAM_ORIGIN=https://hermes.raafet.sbs` so Cloudflare hostname routing remains intact. The local Python bridge performs the final loopback rewrite. Store `HERMES_CLOUDFLARE_TUNNEL_TOKEN`, `HERMES_PROXY_SHARED_SECRET` and `GATEWAY_TOKEN` as secret Bot-Hosting environment variables; never commit them or place them in browser config.
 
 The upstream URL is fixed in server environment configuration; request parameters cannot choose a target. Remote upstreams **must use HTTPS**. HTTP is accepted only for loopback development. A private/self-signed HTTPS endpoint can be pinned with `HERMES_UPSTREAM_CA_BASE64`. If the upstream tunnel has its own access gate, `HERMES_UPSTREAM_PROXY_SECRET` is injected as a server-to-server header and is never sent to the browser.
 
@@ -62,7 +64,7 @@ Browser-facing hosted UI authentication uses HTTP Basic Auth once, then exchange
 | `HERMES_WEB_AUTH_USERNAME` | Required username for hosted UI Basic Auth |
 | `HERMES_WEB_AUTH_PASSWORD` | Required hosted UI password |
 | `HERMES_WEB_AUTH_SECRET` | Required long random HMAC secret for the HttpOnly UI session cookie |
-| `HERMES_UPSTREAM_URL` | Optional fixed Hermes Dashboard origin; remote hosts must use HTTPS |
+| `HERMES_UPSTREAM_URL` | Optional fixed Hermes Dashboard origin; remote hosts must use HTTPS |\n| `HERMES_PROXY_MANAGED_AUTH` | Set `true` only when the Bot-Hosting bridge injects its server-side `GATEWAY_TOKEN` |
 | `HERMES_UPSTREAM_HOST_HEADER` | Host header expected by the upstream Dashboard (default `127.0.0.1:9119`) |
 | `HERMES_UPSTREAM_ORIGIN` | Origin expected by the upstream Dashboard (default `http://127.0.0.1:9119`) |
 | `HERMES_UPSTREAM_CA_BASE64` | Optional base64-encoded CA certificate for a private/self-signed HTTPS upstream |
