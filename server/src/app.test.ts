@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import type { AddressInfo } from "node:net";
+import express from "express";
 import { app } from "./app.js";
+import { createBasicAuthMiddleware } from "./security/basicAuth.js";
 
 const server = app.listen(0, "127.0.0.1");
 const origin = await new Promise<string>((resolve) => {
@@ -27,6 +29,62 @@ test("health endpoint returns service identity without exposing framework header
     service: "hermes-web",
     version: "0.1.0"
   });
+});
+
+test("hosted UI Basic Auth challenges, rejects wrong credentials and accepts the configured user", async () => {
+  const protectedApp = express();
+  protectedApp.use(createBasicAuthMiddleware({ username: "hermes-admin", password: "test-only-secret" }));
+  protectedApp.get("/", (_request, response) => response.status(200).send("private"));
+  const protectedServer = protectedApp.listen(0, "127.0.0.1");
+  const protectedOrigin = await new Promise<string>((resolve) => {
+    protectedServer.once("listening", () => {
+      const address = protectedServer.address() as AddressInfo;
+      resolve(`http://127.0.0.1:${address.port}`);
+    });
+  });
+  try {
+    const anonymous = await fetch(protectedOrigin);
+    assert.equal(anonymous.status, 401);
+    assert.match(anonymous.headers.get("www-authenticate") ?? "", /Basic realm="Hermes Web"/);
+    const rejected = await fetch(protectedOrigin, { headers: { authorization: `Basic ${Buffer.from("hermes-admin:wrong").toString("base64")}` } });
+    assert.equal(rejected.status, 401);
+    const accepted = await fetch(protectedOrigin, { headers: { authorization: `Basic ${Buffer.from("hermes-admin:test-only-secret").toString("base64")}` } });
+    assert.equal(accepted.status, 200);
+    assert.equal(await accepted.text(), "private");
+  } finally {
+    await new Promise<void>((resolve, reject) => protectedServer.close(error => error ? reject(error) : resolve()));
+  }
+});
+
+test("hosted UI Basic Auth fails closed when deployment credentials are missing", async () => {
+  const protectedApp = express();
+  protectedApp.use(createBasicAuthMiddleware({ username: undefined, password: undefined }));
+  protectedApp.get("/", (_request, response) => response.status(200).send("must not reach"));
+  const protectedServer = protectedApp.listen(0, "127.0.0.1");
+  const protectedOrigin = await new Promise<string>((resolve) => {
+    protectedServer.once("listening", () => {
+      const address = protectedServer.address() as AddressInfo;
+      resolve(`http://127.0.0.1:${address.port}`);
+    });
+  });
+  try {
+    const response = await fetch(protectedOrigin);
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), {
+      error: { code: "WEB_AUTH_NOT_CONFIGURED", message: "Web access authentication is not configured." }
+    });
+  } finally {
+    await new Promise<void>((resolve, reject) => protectedServer.close(error => error ? reject(error) : resolve()));
+  }
+});
+
+test("CSP permits user-selected Hermes dashboard HTTP, HTTPS and WebSocket transports", async () => {
+  const response = await fetch(`${origin}/api/health`);
+  const policy = response.headers.get("content-security-policy") ?? "";
+  assert.match(policy, /connect-src[^;]*https:/);
+  assert.match(policy, /connect-src[^;]*http:/);
+  assert.match(policy, /connect-src[^;]*wss:/);
+  assert.match(policy, /connect-src[^;]*ws:/);
 });
 
 test("unknown routes return a stable JSON 404", async () => {

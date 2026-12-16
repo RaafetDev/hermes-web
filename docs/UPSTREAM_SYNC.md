@@ -53,3 +53,23 @@ npm run upstream:report
 Set `GITHUB_TOKEN` to increase the unauthenticated GitHub API rate limit. The scripts do not automatically modify the baseline or apply upstream changes.
 
 The file-to-web mapping is a triage hint derived from paths. It does not claim semantic equivalence; changed source files must be inspected with their imports, callers, models, protocol contracts and tests before the baseline is advanced.
+
+
+## Current upstream check — 2026-12-16
+
+The latest upstream `main` was checked at `856007f0288096382819d7afe370ec45daa8b3cc` (2026-12-15 22:56:05 UTC), message: `feat(voice): add Live Voice Mode across all four gateway engines (#2085)`.
+
+Comparison against the pinned baseline `e08fedf5532fecc3ffda0dad072de21c646caefb` reports **68 commits ahead, 0 behind, and 300 changed paths**: 142 added, 158 modified, and 0 removed. 271 changed paths are under `app/src/main/`. The baseline is deliberately **not advanced** by this check; the web port still uses the pinned behavioral source until each changed feature contract has been reviewed and reconciled.
+
+### High-impact changes requiring web-port review
+
+- **Live Voice Mode (new feature):** `VoiceLiveModels.kt`, `VoiceLiveRepository.kt`, `VoiceLiveGrantCache.kt`, `VoiceLiveTransport.kt`, `GptLiveWebRtcTransport.kt`, `GeminiLiveTransport.kt`, `RealtimeSocketTransport.kt`, `ChatVoiceLiveDelegate.kt`, `VoiceLiveCallService.kt`, and the new live voice UI/audio components. Four engines are supported: GPT-Live, Grok-Live, Gemini-Live and ElevenLabs-Live. This is not included in the pinned Dec 7 baseline and is not yet implemented in the web port.
+- **Gateway and event lifecycle:** `HermesWsClient.kt`, `WsTransport.kt`, `WsMethods.kt`, `EventParser.kt`, and `ReplayTracker.kt` changed. Reconcile protocol changes before updating the web gateway implementation.
+- **Chat and navigation:** `ChatViewModel.kt`, `Navigation.kt`, `NavigationController.kt`, and chat component tests changed; the upstream added new call UI and navigation affordances.
+- **Profiles and lock:** `Profile.kt`, `ProfileSwitchCoordinator.kt`, `ProfilesConfigureParams.kt`, and `ProfileLock.kt` changed; profile scope and avatar asset handling require review.
+- **Models and themes:** `ModelOption.kt`, `ModelOptionsRepository.kt`, `Theme.kt`, and theme registry/preset sources changed.
+- **Build and contract governance:** `AGENTS.md`, `DESIGN.md`, `HermesApiService.kt`, the OpenRPC drift-report tooling and gateway contract sync workflow changed.
+
+Compare URL: https://github.com/Hy4ri/hermes-mobile/compare/e08fedf5532fecc3ffda0dad072de21c646caefb...856007f0288096382819d7afe370ec45daa8b3cc
+
+This is an API/tree-level impact review, not a claim that all 300 paths have been semantically inspected. The full list is available from the compare URL and the repository's `upstream:diff` script. Do not advance the baseline until the affected Android dependencies, DTOs, API routes, gateway methods and tests have been reviewed.

@@ -12,6 +12,8 @@ services:
       SERVE_CLIENT: "true"
       TRUST_PROXY: "${TRUST_PROXY:-false}"
       CORS_ORIGIN: "${CORS_ORIGIN:-}"
+      HERMES_WEB_AUTH_USERNAME: "${HERMES_WEB_AUTH_USERNAME:-}"
+      HERMES_WEB_AUTH_PASSWORD: "${HERMES_WEB_AUTH_PASSWORD:-}"
     read_only: true
     tmpfs:
       - /tmp
