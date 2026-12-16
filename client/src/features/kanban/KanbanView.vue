@@ -362,7 +362,7 @@ async function applyBulkAssign(profile: string | null): Promise<void> {
   if (!ids.length || !selectedBoard.value) return;
   bulkBusy.value = true; error.value = "";
   try {
-    const result = await props.service.bulkTasks(selectedBoard.value, { ids, assignee: profile ?? "", reclaim_first: true } as never);
+    const result = await props.service.bulkTasks(selectedBoard.value, { ids, assignee: profile ?? "", reclaim_first: true });
     const failed = (result.results ?? []).filter(item => !item.ok).map(item => item.id);
     const succeeded = (result.results ?? []).filter(item => item.ok).length;
     selectedTaskIds.value = failed;
