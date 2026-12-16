@@ -47,3 +47,4 @@ export * from "./hostedRooms.js";
 export * from "./audio.js";
 export * from "./voiceLive.js";
 export * from "./config.js";
+export * from "./connections.js";
