@@ -4,6 +4,7 @@ declare global {
   interface Window {
     __HERMES_WEB_CONFIG__?: {
       proxyEnabled?: boolean;
+      proxyManagedAuth?: boolean;
       defaultBaseUrl?: string | null;
     };
   }
