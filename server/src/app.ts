@@ -63,10 +63,11 @@ if (process.env.SERVE_CLIENT === "true") {
 
 if (process.env.SERVE_CLIENT === "true") {
   const proxyEnabled = Boolean(process.env.HERMES_UPSTREAM_URL?.trim());
+  const proxyManagedAuth = process.env.HERMES_PROXY_MANAGED_AUTH === "true";
   app.get("/config.js", (_request, response) => {
     response.setHeader("Cache-Control", "no-store");
     response.type("application/javascript").send(
-      `window.__HERMES_WEB_CONFIG__ = { proxyEnabled: ${proxyEnabled}, defaultBaseUrl: ${proxyEnabled ? "window.location.origin + '/proxy/'" : "null"} };`
+      `window.__HERMES_WEB_CONFIG__ = { proxyEnabled: ${proxyEnabled}, proxyManagedAuth: ${proxyManagedAuth}, defaultBaseUrl: ${proxyEnabled ? "window.location.origin + '/proxy/'" : "null"} };`
     );
   });
   app.use("/proxy", createHermesProxyMiddleware({
