@@ -14,6 +14,7 @@ export interface HermesProxyOptions {
   upstreamUrl?: string;
   upstreamHostHeader?: string;
   upstreamOrigin?: string;
+  upstreamCaBase64?: string;
   authUsername?: string;
   authPassword?: string;
   authSecret?: string;
@@ -23,6 +24,8 @@ function parseUpstream(raw: string | undefined): URL | null {
   if (!raw?.trim()) return null;
   const url = new URL(raw);
   if (url.protocol !== "http:" && url.protocol !== "https:") throw new TypeError("Hermes upstream must use HTTP or HTTPS");
+  const loopback = url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "::1";
+  if (url.protocol === "http:" && !loopback) throw new TypeError("Remote Hermes upstreams must use HTTPS to protect credentials and transcripts");
   if (url.username || url.password || url.search || url.hash || url.pathname !== "/") {
     throw new TypeError("Hermes upstream must be an origin URL without credentials, path, query or fragment");
   }
@@ -92,6 +95,7 @@ export function createHermesProxyMiddleware(options: HermesProxyOptions): Reques
   const upstream = parseUpstream(options.upstreamUrl);
   const hostHeader = options.upstreamHostHeader ?? "127.0.0.1:9119";
   const origin = options.upstreamOrigin ?? "http://127.0.0.1:9119";
+  const upstreamCa = options.upstreamCaBase64 ? Buffer.from(options.upstreamCaBase64, "base64") : undefined;
   return (request, response) => {
     if (!upstream) {
       response.status(503).json({ error: { code: "HERMES_UPSTREAM_NOT_CONFIGURED", message: "Hermes upstream tunnel is not configured." } });
@@ -105,7 +109,8 @@ export function createHermesProxyMiddleware(options: HermesProxyOptions): Reques
     const transport = target.protocol === "https:" ? https : http;
     const proxyRequest = transport.request(target, {
       method: request.method,
-      headers: outgoingHeaders(request, hostHeader, origin)
+      headers: outgoingHeaders(request, hostHeader, origin),
+      ...(target.protocol === "https:" && upstreamCa ? { ca: upstreamCa } : {})
     }, upstreamResponse => {
       response.status(upstreamResponse.statusCode ?? 502);
       copyResponseHeaders(upstreamResponse, response);
@@ -135,6 +140,7 @@ export function attachHermesProxyUpgrade(server: Server, options: HermesProxyOpt
   const upstream = parseUpstream(options.upstreamUrl);
   const hostHeader = options.upstreamHostHeader ?? "127.0.0.1:9119";
   const origin = options.upstreamOrigin ?? "http://127.0.0.1:9119";
+  const upstreamCa = options.upstreamCaBase64 ? Buffer.from(options.upstreamCaBase64, "base64") : undefined;
   server.on("upgrade", (request, socket, head) => {
     const target = targetForRequest(request.url, upstream ?? new URL("http://127.0.0.1/"));
     if (!request.url?.startsWith("/proxy/")) {
@@ -158,7 +164,8 @@ export function attachHermesProxyUpgrade(server: Server, options: HermesProxyOpt
     const transport = target.protocol === "https:" ? https : http;
     const proxyRequest = transport.request(target, {
       method: "GET",
-      headers: outgoingHeaders(request, hostHeader, origin)
+      headers: outgoingHeaders(request, hostHeader, origin),
+      ...(target.protocol === "https:" && upstreamCa ? { ca: upstreamCa } : {})
     });
     proxyRequest.on("upgrade", (upstreamResponse, upstreamSocket, upstreamHead) => {
       const status = upstreamResponse.statusCode ?? 101;
