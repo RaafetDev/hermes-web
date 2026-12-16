@@ -8,7 +8,8 @@ import {
   voiceLiveWrapUpLine,
   type LiveTranscriptFragment,
   type VoiceLiveHandlers,
-  type VoiceLiveTransport
+  type VoiceLiveTransport,
+  voiceLiveContextWindow
 } from "./voiceLiveTypes";
 
 export interface GptLiveWebRtcTransportOptions {
@@ -96,8 +97,7 @@ export class GptLiveWebRtcTransport implements VoiceLiveTransport {
   get activeDelegationId(): string | null { return this.delegationIdValue; }
 
   contextWindow(): LiveTranscriptFragment[] {
-    const cutoff = this.now() - 5 * 60_000;
-    return this.transcript.filter(fragment => fragment.endMs >= cutoff).slice(-200);
+    return voiceLiveContextWindow(this.transcript);
   }
 
   userWordsSettled(): boolean { return true; }
