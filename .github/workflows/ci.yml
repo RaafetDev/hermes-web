@@ -16,6 +16,7 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       - name: Validate Bot-Hosting tunnel scripts
@@ -50,4 +51,18 @@ jobs:
           curl -fsS -u ci:ci-test-only http://127.0.0.1:3000/config.js -o /tmp/hermes-config.js
           grep -q "proxyEnabled: true" /tmp/hermes-config.js
           grep -q "proxyManagedAuth: true" /tmp/hermes-config.js
-      - run: npm test
+      - name: Test shared contracts
+        run: npm --workspace shared run test
+        timeout-minutes: 10
+      - name: Test Vue client
+        run: npm --workspace client run test
+        timeout-minutes: 15
+      - name: Test Node server and proxy
+        run: npm --workspace server run test
+        timeout-minutes: 10
+      - name: Test upstream synchronization utilities
+        run: npx tsx --test scripts/upstream-lib.test.ts
+        timeout-minutes: 5
+      - name: Check Android-to-web contracts
+        run: npm run contract:check
+        timeout-minutes: 5
