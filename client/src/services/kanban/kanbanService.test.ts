@@ -78,6 +78,24 @@ describe("HermesKanbanService", () => {
     expect(new URL(String(fetcher.mock.calls[5]![0])).pathname).toContain("/workers/active");
     expect(fetcher.mock.calls[6]![1]?.method).toBe("POST");
   });
+  it("sends source-aligned bulk move, assignment and archive payloads", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ results: [{ id: "a", ok: true }, { id: "b", ok: false, error: "locked" }] }))
+      .mockResolvedValueOnce(json({ results: [{ id: "a", ok: true }] }))
+      .mockResolvedValueOnce(json({ results: [{ id: "a", ok: true }] }));
+    const service = new HermesKanbanService({ endpoint, authentication: { mode: "cookie" }, fetcher });
+    const moved = await service.bulkTasks("work", { ids: ["a", "b"], status: "done", summary: "Completed", result: "Completed" });
+    await service.bulkTasks("work", { ids: ["a"], assignee: "worker-a", reclaim_first: true });
+    await service.bulkTasks("work", { ids: ["a"], archive: true });
+    expect(moved.results[1]).toMatchObject({ id: "b", ok: false, error: "locked" });
+    expect(JSON.parse(String(fetcher.mock.calls[0]![1]?.body))).toEqual({
+      ids: ["a", "b"], status: "done", summary: "Completed", result: "Completed"
+    });
+    expect(JSON.parse(String(fetcher.mock.calls[1]![1]?.body))).toEqual({
+      ids: ["a"], assignee: "worker-a", reclaim_first: true
+    });
+    expect(JSON.parse(String(fetcher.mock.calls[2]![1]?.body))).toEqual({ ids: ["a"], archive: true });
+  });
   it("covers task assignment, reclaim, estimates, links and run lifecycle contracts", async () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(json({ ok: true, taskId: "task-1", assignee: "worker-a" }))
