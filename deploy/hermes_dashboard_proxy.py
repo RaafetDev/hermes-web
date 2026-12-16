@@ -13,6 +13,7 @@ import socket
 import socketserver
 import ssl
 import threading
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 DASHBOARD_HOST = os.environ.get("HERMES_DASHBOARD_HOST", "127.0.0.1")
@@ -20,6 +21,7 @@ DASHBOARD_PORT = int(os.environ.get("HERMES_DASHBOARD_PORT", "9119"))
 BIND_HOST = os.environ.get("HERMES_PROXY_BIND_HOST", "127.0.0.1")
 BIND_PORT = int(os.environ.get("HERMES_PROXY_BIND_PORT", "9118"))
 SHARED_SECRET = os.environ.get("HERMES_PROXY_SHARED_SECRET", "")
+GATEWAY_TOKEN = os.environ.get("GATEWAY_TOKEN", "")
 INTERNAL_ORIGIN = f"http://127.0.0.1:{DASHBOARD_PORT}"
 INTERNAL_HOST = f"127.0.0.1:{DASHBOARD_PORT}"
 MAX_BODY_BYTES = 32 * 1024 * 1024
@@ -72,6 +74,9 @@ class HermesDashboardProxyHandler(BaseHTTPRequestHandler):
         headers["Host"] = INTERNAL_HOST
         headers["Origin"] = INTERNAL_ORIGIN
         headers["Referer"] = INTERNAL_ORIGIN + "/"
+        authorization = headers.get("Authorization", "")
+        if GATEWAY_TOKEN and (not authorization or authorization == "Bearer proxy-managed" or authorization.startswith("Basic ")):
+            headers["Authorization"] = f"Bearer {GATEWAY_TOKEN}"
         return headers
 
     def _proxy_http(self) -> None:
@@ -139,7 +144,16 @@ class HermesDashboardProxyHandler(BaseHTTPRequestHandler):
         try:
             upstream = socket.create_connection((DASHBOARD_HOST, DASHBOARD_PORT), timeout=10)
             upstream.settimeout(None)
-            lines = [f"{self.command} {self.path} HTTP/1.1"]
+            path = self.path
+            if GATEWAY_TOKEN:
+                parts = urlsplit(path)
+                query = [
+                    (key, GATEWAY_TOKEN if key == "token" and value == "proxy-managed" else value)
+                    for key, value in parse_qsl(parts.query, keep_blank_values=True)
+                ]
+                path = urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
+            lines = [f"{self.command} {path} HTTP/1.1"]
+            saw_authorization = False
             for name, value in self.headers.items():
                 lower = name.lower()
                 if lower == "x-hermes-proxy-secret":
@@ -150,7 +164,15 @@ class HermesDashboardProxyHandler(BaseHTTPRequestHandler):
                     value = INTERNAL_ORIGIN
                 elif lower == "referer":
                     value = INTERNAL_ORIGIN + "/"
+                elif lower == "authorization":
+                    if value.startswith("Basic "):
+                        continue
+                    if GATEWAY_TOKEN and value == "Bearer proxy-managed":
+                        value = f"Bearer {GATEWAY_TOKEN}"
+                    saw_authorization = True
                 lines.append(f"{name}: {value}")
+            if GATEWAY_TOKEN and not saw_authorization:
+                lines.append(f"Authorization: Bearer {GATEWAY_TOKEN}")
             upstream.sendall(("\r\n".join(lines) + "\r\n\r\n").encode("latin-1"))
 
             response = bytearray()
