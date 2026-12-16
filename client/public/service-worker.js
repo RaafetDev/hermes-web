@@ -119,7 +119,8 @@ self.addEventListener("fetch", event => {
     return;
   }
 
-  if (request.method !== "GET" || url.pathname.startsWith("/api/")) return;
+  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/proxy/")) return;
+  if (request.method !== "GET") return;
 
   if (request.mode === "navigate") {
     event.respondWith((async () => {
