@@ -3,6 +3,7 @@ import cors from "cors";
 import express from "express";
 import helmet from "helmet";
 import { createBasicAuthMiddleware } from "./security/basicAuth.js";
+import { createHermesProxyMiddleware } from "./proxy/hermesProxy.js";
 import { fileURLToPath } from "node:url";
 
 export const app = express();
@@ -30,7 +31,6 @@ app.use(cors({
   credentials: true
 }));
 app.use(compression());
-app.use(express.json({ limit: "2mb", strict: true }));
 app.use((request, response, next) => {
   const startedAt = Date.now();
   response.on("finish", () => {
@@ -56,8 +56,29 @@ app.get("/api/health", (_request, response) => {
 if (process.env.SERVE_CLIENT === "true") {
   app.use(createBasicAuthMiddleware({
     username: process.env.HERMES_WEB_AUTH_USERNAME,
-    password: process.env.HERMES_WEB_AUTH_PASSWORD
+    password: process.env.HERMES_WEB_AUTH_PASSWORD,
+    secret: process.env.HERMES_WEB_AUTH_SECRET
   }));
+}
+
+if (process.env.SERVE_CLIENT === "true") {
+  const proxyEnabled = Boolean(process.env.HERMES_UPSTREAM_URL?.trim());
+  app.get("/config.js", (_request, response) => {
+    response.setHeader("Cache-Control", "no-store");
+    response.type("application/javascript").send(
+      `window.__HERMES_WEB_CONFIG__ = { proxyEnabled: ${proxyEnabled}, defaultBaseUrl: ${proxyEnabled ? "window.location.origin + '/proxy/'" : "null"} };`
+    );
+  });
+  app.use("/proxy", createHermesProxyMiddleware({
+    upstreamUrl: process.env.HERMES_UPSTREAM_URL,
+    upstreamHostHeader: process.env.HERMES_UPSTREAM_HOST_HEADER,
+    upstreamOrigin: process.env.HERMES_UPSTREAM_ORIGIN,
+    authUsername: process.env.HERMES_WEB_AUTH_USERNAME,
+    authPassword: process.env.HERMES_WEB_AUTH_PASSWORD,
+    authSecret: process.env.HERMES_WEB_AUTH_SECRET
+  }));
+  // Keep the proxy before body parsing so uploads and streaming requests stay byte-for-byte intact.
+  app.use(express.json({ limit: "2mb", strict: true }));
 }
 
 if (process.env.SERVE_CLIENT === "true") {
