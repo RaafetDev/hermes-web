@@ -129,7 +129,7 @@ export async function probeGatewayAuth(options: AuthProbeOptions): Promise<Gatew
         });
         if (response.ok) {
           const html = await response.text();
-          extractedToken = /__HERMES_SESSION_TOKEN__\\s*=\\s*"([^"]+)"/.exec(html)?.[1];
+          extractedToken = /__HERMES_SESSION_TOKEN__\s*=\s*"([^"]+)"/.exec(html)?.[1];
         }
       } catch {
         // Extraction is optional; upstream still allows manual token entry.
