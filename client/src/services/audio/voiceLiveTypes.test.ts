@@ -18,7 +18,7 @@ describe("voiceLiveContextWindow", () => {
       { speaker: "assistant" as const, text: "second", startMs: 1, endMs: 11 },
       { speaker: "user" as const, text: "third", startMs: 2, endMs: 12 }
     ];
-    expect(voiceLiveContextWindow(fragments, 100, 10).map(x => x.text)).toEqual(["second", "third"]);
+    expect(voiceLiveContextWindow(fragments, 100, 11).map(x => x.text)).toEqual(["second", "third"]);
     expect(voiceLiveContextWindow([], 100, 10)).toEqual([]);
   });
 });
