@@ -4,7 +4,8 @@ import {
   applyLiveSessionSnapshot,
   decodeLiveSessionSnapshot,
   emptySessionLiveTrackingState,
-  reduceSessionLiveEvent
+  reduceSessionLiveEvent,
+  type SessionLiveTrackingState
 } from "./sessionLiveStatus";
 
 describe("session live status snapshot", () => {
@@ -67,8 +68,8 @@ describe("session live status event reducer", () => {
   });
 
   it("keeps waiting reasons and removes reclaimed runtime mappings", () => {
-    let state = {
-      statusByStoredId: { "stored-1": "waiting_clarify" as const },
+    let state: SessionLiveTrackingState = {
+      statusByStoredId: { "stored-1": "waiting_clarify" },
       storedIdByRuntimeId: { "runtime-1": "stored-1" }
     };
     state = reduceSessionLiveEvent(state, parseGatewayEvent({
