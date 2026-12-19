@@ -4344,7 +4344,7 @@ onUnmounted(() => {
       <label for="chat-prompt">Message</label>
       <div v-if="visiblePromptSuggestion" class="chat-prompt-suggestion" role="status">
         <span class="chat-prompt-suggestion-icon" aria-hidden="true">✦</span>
-        <button class="chat-prompt-suggestion-accept" type="button" @click="acceptPromptSuggestion">{{ visiblePromptSuggestion }}</button>
+        <button class="chat-prompt-suggestion-accept" type="button" @click="acceptPromptSuggestion">{{ promptSuggestion }}</button>
         <button class="control chat-prompt-suggestion-dismiss" type="button" aria-label="Dismiss prompt suggestion" @click="dismissPromptSuggestion">Dismiss</button>
       </div>
       <textarea
