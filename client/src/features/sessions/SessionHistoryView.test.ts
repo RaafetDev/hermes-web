@@ -28,6 +28,57 @@ afterEach(() => {
 });
 
 describe("SessionHistoryView profile scope", () => {
+  it("shows live working and approval-waiting badges from gateway snapshots and events", async () => {
+    let receiveEvent!: (event: import("../../services/gateway/eventParser").ParsedGatewayEvent) => void;
+    const service = {
+      getSessions: vi.fn().mockResolvedValue({
+        sessions: [{
+          id: "stored-1",
+          title: "Live session",
+          preview: "working",
+          source: "chat",
+          last_active: 1_800_000_000,
+          message_count: 1,
+          archived: false
+        }],
+        total: 1,
+        offset: 0
+      })
+    } as unknown as HermesSessionService;
+    const gateway = {
+      status: "ready",
+      addEventListener: vi.fn((listener: typeof receiveEvent) => {
+        receiveEvent = listener;
+        return () => undefined;
+      }),
+      addStatusListener: vi.fn((listener: (status: "ready") => void) => {
+        listener("ready");
+        return () => undefined;
+      }),
+      sendRpc: vi.fn().mockResolvedValue({
+        sessions: [{ id: "runtime-1", session_key: "stored-1", status: "working" }]
+      })
+    } as unknown as import("../../services/gateway/gatewaySocket").HermesGatewaySocket;
+    const host = document.createElement("div");
+    document.body.append(host);
+    const Root = defineComponent({
+      setup: () => () => h(SessionHistoryView, { service, gateway })
+    });
+    const app = createApp(Root);
+    app.mount(host);
+    mounts.push({ unmount: () => app.unmount(), host });
+    await settle();
+    expect(host.textContent).toContain("Working");
+
+    receiveEvent((await import("../../services/gateway/eventParser")).parseGatewayEvent({
+      type: "approval.request",
+      session_id: "runtime-1",
+      payload: { kind: "command", command: "ls" }
+    })!);
+    await nextTick();
+    expect(host.textContent).toContain("Approval needed");
+  });
+
   it("filters and groups history rows using the deepest matching project folder", async () => {
     const service = {
       getSessions: vi.fn().mockResolvedValue({
