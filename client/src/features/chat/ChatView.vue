@@ -43,6 +43,7 @@ import { isModelPinned, loadPinnedModels, PINNED_MODELS_STORAGE_KEY, savePinnedM
 import { filterModelProviders, formatProviderUsageStatus, modelCapabilityLabels, providerUsageStatus } from "./modelPickerPresentation";
 import { clearSharedComposerDraft, readSharedComposerDraft, writeSharedComposerDraft } from "./sharedDraftStore";
 import { DaybreakPreferenceController, isDaybreakListed } from "./daybreakPreference";
+import { shouldAcceptPromptSuggestion, shouldShowPromptSuggestion } from "./promptSuggestion";
 import {
   ChatSendStore,
   createBrowserChatSendStore,
@@ -109,6 +110,8 @@ function loadBusySendMode(): BusySendMode {
 }
 const busySendMode = ref<BusySendMode>(loadBusySendMode());
 let activeTurnEpoch = 0;
+let activeMainTurnId: string | null = null;
+let lastCompletedMainTurnId: string | null = null;
 // Mirrors Android ChatViewModel's modelGeneration / activeTurnModelGeneration fence.
 let modelGeneration = 0;
 let activeTurnModelGeneration = 0;
@@ -133,7 +136,29 @@ const sharedDraftStorage = (() => {
 })();
 const restoredSharedDraft = ref(readSharedComposerDraft(sharedDraftStorage));
 const draft = ref(restoredSharedDraft.value ?? "");
+const promptSuggestion = ref<string | null>(null);
+const visiblePromptSuggestion = computed(() => shouldShowPromptSuggestion({
+  text: promptSuggestion.value,
+  draft: draft.value,
+  isAgentTyping: serverRunning.value,
+  isRecordingVoice: voiceRecording.value,
+  isTranscribingVoiceNote: voiceTranscribing.value,
+  isDictating: dictating.value,
+  isConnected: props.gateway.status === "ready",
+  isSessionReady: !!runtimeSessionId.value && transcriptSyncReady.value
+}));
+function dismissPromptSuggestion(): void {
+  promptSuggestion.value = null;
+}
+function acceptPromptSuggestion(): void {
+  const suggestion = visiblePromptSuggestion.value ? promptSuggestion.value?.trim() : null;
+  if (!suggestion) return;
+  draft.value = suggestion;
+  dismissPromptSuggestion();
+  document.getElementById("chat-prompt")?.focus();
+}
 watch(draft, value => {
+  if (value.trim()) dismissPromptSuggestion();
   const pendingShare = restoredSharedDraft.value;
   if (!pendingShare) return;
   if (!value.includes(pendingShare)) {
@@ -141,6 +166,12 @@ watch(draft, value => {
     restoredSharedDraft.value = null;
   }
 });
+watch(runtimeSessionId, () => {
+  dismissPromptSuggestion();
+  activeMainTurnId = null;
+  lastCompletedMainTurnId = null;
+});
+
 watch(() => props.sharedDraft, value => {
   if (!value) return;
   const pendingShare = restoredSharedDraft.value;
@@ -2223,6 +2254,7 @@ async function handleComposerSubmit(mode: BusySendMode): Promise<void> {
     error.value = "This command is unavailable while the profile lock is active. Unlock the profile to continue.";
     return;
   }
+  dismissPromptSuggestion();
   const route = classifySlashCommand(original);
   if (route.kind === "not-command") {
     await submitDraft(mode);
@@ -3201,6 +3233,8 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       activeResumeRequestGeneration = null;
       transcriptRequestGeneration += 1;
       activeTurnEpoch += 1;
+      activeMainTurnId = event.turnId ?? null;
+      dismissPromptSuggestion();
       turnStartEpoch += 1;
       acceptedTurnStartTarget = null;
       acceptedTurnPending.value = false;
@@ -3416,6 +3450,20 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       break;
     }
 
+    case "prompt.suggestion": {
+      if (shouldAcceptPromptSuggestion({
+        currentSessionId: runtimeSessionId.value || null,
+        eventSessionId: event.sessionId,
+        eventTurnId: event.turnId ?? null,
+        lastCompletedTurnId: lastCompletedMainTurnId,
+        mainTurnBusy: serverRunning.value,
+        text: event.text ?? null
+      })) {
+        promptSuggestion.value = event.text?.trim() ?? null;
+      }
+      break;
+    }
+
     case "message.start": {
       const admission = streamGate.evaluate(event);
       if (admission.kind !== "accept") return;
@@ -3449,6 +3497,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
 
     case "message.delta":
     case "message.token": {
+      dismissPromptSuggestion();
       const admission = streamGate.evaluate(event);
       if (admission.kind === "gap") {
         streamingController.flushPendingTransition();
@@ -3463,6 +3512,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
     }
 
     case "message.interim": {
+      dismissPromptSuggestion();
       const admission = streamGate.evaluate(event);
       if (admission.kind !== "accept") return;
       const fallback = event.text ?? "";
@@ -3482,6 +3532,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
     }
 
     case "thinking.delta":
+      dismissPromptSuggestion();
       if (!event.token) {
         thinkingBuffer.clear();
         thinkingText.value = "";
@@ -3491,6 +3542,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       break;
 
     case "reasoning.delta":
+      dismissPromptSuggestion();
       reasoningBuffer.append(event.token ?? "", false);
       break;
 
@@ -3511,6 +3563,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
     }
 
     case "tool.start":
+      dismissPromptSuggestion();
       // Match Android: flush text/reasoning before reduction, then clear all
       // throttled channels even when the preceding segment contained no text.
       if (streamingText.value || reasoningText.value) sealCurrentSegment();
@@ -3530,6 +3583,8 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
     }
 
     case "message.complete": {
+      lastCompletedMainTurnId = event.turnId ?? activeMainTurnId;
+      activeMainTurnId = null;
       if (event.paused) replyPauseLifecycle.pause();
       else if (replyPaused.value) {
         replyPauseLifecycle.complete();
@@ -3646,6 +3701,8 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
     }
 
     case "message.done":
+      if (activeMainTurnId !== null) lastCompletedMainTurnId = activeMainTurnId;
+      activeMainTurnId = null;
       if (replyFailure.value) {
         streamingController.resetStreaming();
         streamingText.value = "";
@@ -4282,6 +4339,11 @@ onUnmounted(() => {
     <p v-if="voiceNotice" class="chat-notice" role="status">{{ voiceNotice }}<span v-if="voiceRecording"> · {{ Math.floor(voiceElapsedSeconds / 60) }}:{{ String(voiceElapsedSeconds % 60).padStart(2, "0") }}</span></p>
     <form class="panel chat-composer" @submit.prevent="send">
       <label for="chat-prompt">Message</label>
+      <div v-if="visiblePromptSuggestion" class="chat-prompt-suggestion" role="status">
+        <span class="chat-prompt-suggestion-icon" aria-hidden="true">✦</span>
+        <button class="chat-prompt-suggestion-accept" type="button" @click="acceptPromptSuggestion">{{ visiblePromptSuggestion }}</button>
+        <button class="control chat-prompt-suggestion-dismiss" type="button" aria-label="Dismiss prompt suggestion" @click="dismissPromptSuggestion">Dismiss</button>
+      </div>
       <textarea
         id="chat-prompt"
         v-model="draft"
@@ -4357,6 +4419,11 @@ onUnmounted(() => {
 
 <style scoped>
 .chat-page { display: grid; gap: 16px; min-width: 0; }
+.chat-prompt-suggestion { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: 12px; background: color-mix(in srgb, var(--md-sys-color-surface-variant) 48%, transparent); }
+.chat-prompt-suggestion-icon { flex: 0 0 auto; color: var(--md-sys-color-primary); }
+.chat-prompt-suggestion-accept { flex: 1 1 auto; min-width: 0; padding: 5px 0; border: 0; background: transparent; color: var(--md-sys-color-on-surface-variant); text-align: start; overflow-wrap: anywhere; cursor: pointer; }
+.chat-prompt-suggestion-accept:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: 3px; border-radius: 4px; }
+.chat-prompt-suggestion-dismiss { flex: 0 0 auto; }
 .chat-modal-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 18px; background: rgb(0 0 0 / 48%); }
 .chat-model-dialog { width: min(560px, 100%); max-height: min(82vh, 760px); overflow: auto; display: grid; gap: 12px; box-shadow: 0 18px 54px rgb(0 0 0 / 24%); }
 .chat-model-dialog h2, .chat-model-dialog p { margin: 0; }
