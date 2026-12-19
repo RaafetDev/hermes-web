@@ -97,6 +97,28 @@ describe("ConfigView", () => {
     expect(service.updateRawConfig).toHaveBeenCalledWith("gateway:\n  port: 9120\n");
   });
 
+  it("preserves pending form edits when raw YAML is saved", async () => {
+    const service = createService();
+    const host = mountView(service);
+    await settle();
+
+    const checkbox = host.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    checkbox.checked = false;
+    checkbox.dispatchEvent(new Event("change", { bubbles: true }));
+    await nextTick();
+
+    button(host, "Raw YAML").click();
+    await settle();
+    button(host, "Save YAML").click();
+    await settle();
+    button(host, "Form editor").click();
+    await settle();
+
+    expect(host.textContent).toContain("Unsaved change");
+    expect(service.updateRawConfig).toHaveBeenCalledTimes(1);
+    expect(service.updateConfig).not.toHaveBeenCalled();
+  });
+
   it("filters settings by path and current value", async () => {
     const service = createService();
     const host = mountView(service);
