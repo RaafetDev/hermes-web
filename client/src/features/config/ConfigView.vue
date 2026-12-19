@@ -124,6 +124,7 @@ function clearFieldDrafts(key: string): void {
   const json = { ...jsonDrafts.value }; delete json[key]; jsonDrafts.value = json;
   const numbers = { ...numberDrafts.value }; delete numbers[key]; numberDrafts.value = numbers;
   const selects = { ...selectDrafts.value }; delete selects[key]; selectDrafts.value = selects;
+  const opened = { ...selectOpen.value }; delete opened[key]; selectOpen.value = opened;
 }
 
 function resetField(key: string): void {
@@ -292,6 +293,7 @@ watch(() => props.service, () => {
   jsonDrafts.value = {};
   numberDrafts.value = {};
   selectDrafts.value = {};
+  selectOpen.value = {};
   yamlText.value = "";
   error.value = "";
   toast.value = "";
