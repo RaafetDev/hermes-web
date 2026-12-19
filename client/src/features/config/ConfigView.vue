@@ -204,10 +204,8 @@ async function saveYaml(): Promise<void> {
   try {
     await service.updateRawConfig(yamlText.value);
     if (!alive || scope !== scopeGeneration || service !== props.service) return;
-    modified.value = {};
-    jsonDrafts.value = {};
-    numberDrafts.value = {};
-    selectDrafts.value = {};
+    // Android keeps pending form edits when the raw YAML editor is used.
+    // Reload authoritative values while overlaying those still-unsaved edits.
     await load(true);
     notify("YAML configuration saved.");
   } catch (cause) {
