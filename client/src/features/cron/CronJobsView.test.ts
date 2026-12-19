@@ -35,14 +35,18 @@ afterEach(() => {
 describe("CronJobsView event refresh", () => {
   it("renders cached jobs immediately while the background refresh is pending", async () => {
     const cachedJobs = [{ id: "cached-job", name: "Cached cron job", state: "active" }];
+    let resolveRefresh!: (jobs: never[]) => void;
+    const pendingRefresh = new Promise<never[]>(resolve => { resolveRefresh = resolve; });
     const service = {
       getCachedCronJobs: vi.fn().mockReturnValue(cachedJobs),
-      getCronJobs: vi.fn().mockReturnValue(new Promise<never[]>(() => undefined))
+      getCronJobs: vi.fn().mockReturnValue(pendingRefresh)
     } as unknown as HermesCronService;
     const host = mountView(service);
     await settle();
     expect(host.textContent).toContain("Cached cron job");
     expect(service.getCronJobs).toHaveBeenCalledTimes(1);
+    resolveRefresh([]);
+    await settle();
   });
 
   it("coalesces cron.changed refreshes received while a load is in flight", async () => {
