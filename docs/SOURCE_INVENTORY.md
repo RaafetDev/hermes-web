@@ -36,6 +36,14 @@ The following sections record reviewed source responsibilities, related web modu
 - `ChatServerMessageMapper.kt`, `UserImageAttachments.kt`, `HostMediaExtractor.kt`, `HostMediaAttachments.kt`, `MediaTypes.kt`, `GatewayFileClient.kt` and their tests define REST user-image and assistant `MEDIA:` hydration, media classification, offsets, and authenticated download/stream URLs. Web counterparts are `client/src/services/sessions/messageAttachments.ts`, `sessionService.ts` and `client/src/features/chat/ChatView.vue`; parser, URL-routing and display regression tests cover the port. `ImageUploadPreparer.kt`, `ImageUploadPolicyTest.kt`, `ImageUploadPreparerTest.kt`, `AttachmentOriginalChoiceTest.kt`, `Attachment.kt` and `ChatAttachmentsDelegate.setSendOriginal` define per-image original selection and photo optimization. The web counterpart is `client/src/features/chat/imageUploadPreparation.ts`; tests cover the allowlist, APNG/malformed fallbacks, small/original preservation, 2048 px resizing, JPEG quality, PNG preservation and saved retry choice. Browser HEIC/HEIF codec support and live Dashboard uploads remain platform-dependent/unverified.
 
 
+## Live Voice broker groundwork from the newer upstream
+
+| Upstream file | Responsibility | Web target | Status |
+|---|---|---|---|
+| `data/model/VoiceLiveModels.kt`, voice-live methods in `HermesApiService.kt` | Broker status, session creation, release, Gemini model catalogue, engine contracts and single-use grants | `shared/src/types/*`, `client/src/services/audio/voiceLiveService.ts` | Profile-scoped broker REST contracts and response validation are implemented and tested |
+| `data/repository/VoiceLiveGrantCache.kt` | Prewarm only supported engines, bind grants to history, enforce per-engine TTL, consume once and clear on scope/config changes | `client/src/services/audio/voiceLiveGrantCache.ts` | One-use profile-pinned cache and TTL/history tests are implemented |
+| `voice/live/*`, `voice/audio/*`, `ui/chat/ChatVoiceLiveDelegate.kt`, `ui/chat/components/VoiceLiveSheet.kt` | WebRTC/vendor WebSocket transports, audio routing, call lifecycle, transcript/reply delegation and call controls | No web transport or active-tab call UI yet | NOT PORTED; browser media transport, call UI, active-tab ownership, interruption handling and cleanup remain required |
+
 ## Prompt suggestions from the newer upstream
 
 | Upstream file | Responsibility | Web target | Status |
