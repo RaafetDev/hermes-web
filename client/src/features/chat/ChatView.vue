@@ -3233,7 +3233,8 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       activeResumeRequestGeneration = null;
       transcriptRequestGeneration += 1;
       activeTurnEpoch += 1;
-      activeMainTurnId = event.turnId ?? null;
+      activeMainTurnId = null;
+      lastCompletedMainTurnId = null;
       dismissPromptSuggestion();
       turnStartEpoch += 1;
       acceptedTurnStartTarget = null;
@@ -3468,6 +3469,8 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       const admission = streamGate.evaluate(event);
       if (admission.kind !== "accept") return;
       activeTurnEpoch += 1;
+      activeMainTurnId = event.turnId ?? null;
+      dismissPromptSuggestion();
       turnStartEpoch += 1;
       activeTurnModelGeneration = modelGeneration;
       if (replyPaused.value) {
