@@ -66,15 +66,15 @@ export class HermesCronService {
   }
 
   pauseCronJob(id: string): Promise<void> {
-    return this.client.request(`api/cron/jobs/${pathId(id)}/pause`, { method: "POST" }).then(result => { this.invalidateJobsCache(); return result; });
+    return this.client.request<void>(`api/cron/jobs/${pathId(id)}/pause`, { method: "POST" }).then(result => { this.invalidateJobsCache(); return result; });
   }
 
   resumeCronJob(id: string): Promise<void> {
-    return this.client.request(`api/cron/jobs/${pathId(id)}/resume`, { method: "POST" }).then(result => { this.invalidateJobsCache(); return result; });
+    return this.client.request<void>(`api/cron/jobs/${pathId(id)}/resume`, { method: "POST" }).then(result => { this.invalidateJobsCache(); return result; });
   }
 
   triggerCronJob(id: string): Promise<void> {
-    return this.client.request(`api/cron/jobs/${pathId(id)}/trigger`, { method: "POST" }).then(result => { this.invalidateJobsCache(); return result; });
+    return this.client.request<void>(`api/cron/jobs/${pathId(id)}/trigger`, { method: "POST" }).then(result => { this.invalidateJobsCache(); return result; });
   }
 
   cancelCronJob(id: string): Promise<CronCancelResult> {
@@ -82,7 +82,7 @@ export class HermesCronService {
   }
 
   deleteCronJob(id: string): Promise<void> {
-    return this.client.request(`api/cron/jobs/${pathId(id)}`, { method: "DELETE" }).then(result => { this.invalidateJobsCache(); return result; });
+    return this.client.request<void>(`api/cron/jobs/${pathId(id)}`, { method: "DELETE" }).then(result => { this.invalidateJobsCache(); return result; });
   }
 
   getCronBlueprints(): Promise<CronBlueprintListResponse> {
