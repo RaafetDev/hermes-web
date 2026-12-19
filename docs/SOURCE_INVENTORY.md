@@ -36,6 +36,14 @@ The following sections record reviewed source responsibilities, related web modu
 - `ChatServerMessageMapper.kt`, `UserImageAttachments.kt`, `HostMediaExtractor.kt`, `HostMediaAttachments.kt`, `MediaTypes.kt`, `GatewayFileClient.kt` and their tests define REST user-image and assistant `MEDIA:` hydration, media classification, offsets, and authenticated download/stream URLs. Web counterparts are `client/src/services/sessions/messageAttachments.ts`, `sessionService.ts` and `client/src/features/chat/ChatView.vue`; parser, URL-routing and display regression tests cover the port. `ImageUploadPreparer.kt`, `ImageUploadPolicyTest.kt`, `ImageUploadPreparerTest.kt`, `AttachmentOriginalChoiceTest.kt`, `Attachment.kt` and `ChatAttachmentsDelegate.setSendOriginal` define per-image original selection and photo optimization. The web counterpart is `client/src/features/chat/imageUploadPreparation.ts`; tests cover the allowlist, APNG/malformed fallbacks, small/original preservation, 2048 px resizing, JPEG quality, PNG preservation and saved retry choice. Browser HEIC/HEIF codec support and live Dashboard uploads remain platform-dependent/unverified.
 
 
+## Prompt suggestions from the newer upstream
+
+| Upstream file | Responsibility | Web target | Status |
+|---|---|---|---|
+| `data/ws/WsEvent.kt`, `EventParser.kt` | Parse `prompt.suggestion` with non-empty text, `turn_id` and optional session identity | `client/src/services/gateway/eventParser.ts` | Parsed and covered by gateway event tests |
+| `ui/chat/ChatViewModel.kt` | Accept only when the event belongs to the current session, the main turn is idle, and `turn_id` matches the latest completed turn; clear on new turn, user draft/send or session change | `client/src/features/chat/promptSuggestion.ts`, `ChatView.vue` | Acceptance/visibility policy is unit-tested and wired to chat lifecycle |
+| `ui/chat/components/ChatComposer.kt` | Show a dismissible suggestion card only while connected/ready and composer is empty; tapping fills the draft and never auto-sends | `client/src/features/chat/ChatView.vue` | Tap-to-fill and dismiss controls added; browser interaction/E2E verification pending |
+
 ## Configuration editor
 
 | Upstream file | Responsibility | Web target | Status |
