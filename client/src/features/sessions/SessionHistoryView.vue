@@ -42,6 +42,11 @@ const transcriptOffset = ref(0);
 const transcriptTotal = ref(0);
 const hasOlderMessages = ref(false);
 const loadingOlder = ref(false);
+let scopeGeneration = 0;
+
+function isCurrentScope(service: HermesSessionService, generation: number): boolean {
+  return service === props.service && generation === scopeGeneration;
+}
 
 const sessionTree = computed(() => flattenSessionsWithBranches(sessions.value));
 const visibleItems = computed<SessionTreeItem[]>(() => {
@@ -90,6 +95,8 @@ function formatTimestampMs(value: number | null): string {
 
 async function loadSessions(reset = true): Promise<void> {
   if (loading.value || loadingMore.value) return;
+  const service = props.service;
+  const generation = scopeGeneration;
   if (reset) {
     loading.value = true;
     sessions.value = [];
@@ -101,12 +108,13 @@ async function loadSessions(reset = true): Promise<void> {
   error.value = "";
   try {
     const requestOffset = reset ? 0 : nextOffset.value;
-    const page = await props.service.getSessions({
+    const page = await service.getSessions({
       limit: PAGE_SIZE,
       offset: requestOffset,
       order: "recent",
       archived: archivedMode.value
     });
+    if (!isCurrentScope(service, generation)) return;
     const incoming = page.sessions ?? [];
     let addedCount = incoming.length;
     if (reset) {
@@ -123,10 +131,14 @@ async function loadSessions(reset = true): Promise<void> {
       && sessions.value.length < total.value
       && (reset || addedCount > 0);
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Could not load session history.";
+    if (isCurrentScope(service, generation)) {
+      error.value = cause instanceof Error ? cause.message : "Could not load session history.";
+    }
   } finally {
-    loading.value = false;
-    loadingMore.value = false;
+    if (isCurrentScope(service, generation)) {
+      loading.value = false;
+      loadingMore.value = false;
+    }
   }
 }
 
@@ -135,6 +147,8 @@ async function submitSearch(): Promise<void> {
     clearSearch();
     return;
   }
+  const service = props.service;
+  const generation = scopeGeneration;
   searchLoading.value = true;
   error.value = "";
   isSearchMode.value = true;
@@ -142,26 +156,30 @@ async function submitSearch(): Promise<void> {
   searchNextOffset.value = null;
   searchHasMore.value = false;
   try {
-    const page = await props.service.searchSessions(searchQuery.value, { limit: SEARCH_PAGE_SIZE, offset: 0 });
+    const page = await service.searchSessions(searchQuery.value, { limit: SEARCH_PAGE_SIZE, offset: 0 });
+    if (!isCurrentScope(service, generation)) return;
     searchResults.value = page.results ?? [];
     searchNextOffset.value = page.next_offset ?? (page.results?.length ?? 0);
     searchHasMore.value = page.has_more === true && searchNextOffset.value > 0;
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Session search failed.";
+    if (isCurrentScope(service, generation)) error.value = cause instanceof Error ? cause.message : "Session search failed.";
   } finally {
-    searchLoading.value = false;
+    if (isCurrentScope(service, generation)) searchLoading.value = false;
   }
 }
 
 async function loadMoreSearch(): Promise<void> {
   if (searchLoading.value || searchNextOffset.value === null) return;
+  const service = props.service;
+  const generation = scopeGeneration;
   searchLoading.value = true;
   error.value = "";
   try {
-    const page = await props.service.searchSessions(searchQuery.value, {
+    const page = await service.searchSessions(searchQuery.value, {
       limit: SEARCH_PAGE_SIZE,
       offset: searchNextOffset.value
     });
+    if (!isCurrentScope(service, generation)) return;
     const existing = new Set(searchResults.value.map((item) => item.session_id));
     const added = (page.results ?? []).filter((item) => !existing.has(item.session_id));
     searchResults.value = [...searchResults.value, ...added];
@@ -169,9 +187,9 @@ async function loadMoreSearch(): Promise<void> {
     searchNextOffset.value = next > searchNextOffset.value ? next : null;
     searchHasMore.value = page.has_more === true && added.length > 0 && searchNextOffset.value !== null;
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Could not load more search results.";
+    if (isCurrentScope(service, generation)) error.value = cause instanceof Error ? cause.message : "Could not load more search results.";
   } finally {
-    searchLoading.value = false;
+    if (isCurrentScope(service, generation)) searchLoading.value = false;
   }
 }
 
@@ -190,38 +208,47 @@ async function refresh(): Promise<void> {
 }
 
 async function togglePinned(session: SessionInfo): Promise<void> {
+  const service = props.service;
+  const generation = scopeGeneration;
   busySessionId.value = session.id;
   error.value = "";
   try {
-    await props.service.setSessionPinned(session.id, !parseLenientNullableBoolean(session.pinned));
+    await service.setSessionPinned(session.id, !parseLenientNullableBoolean(session.pinned));
+    if (!isCurrentScope(service, generation)) return;
     await loadSessions(true);
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Could not update the pinned state.";
+    if (isCurrentScope(service, generation)) error.value = cause instanceof Error ? cause.message : "Could not update the pinned state.";
   } finally {
-    busySessionId.value = null;
+    if (isCurrentScope(service, generation)) busySessionId.value = null;
   }
 }
 
 async function toggleArchived(session: SessionInfo): Promise<void> {
+  const service = props.service;
+  const generation = scopeGeneration;
   busySessionId.value = session.id;
   error.value = "";
   try {
-    await props.service.setSessionArchived(session.id, !parseLenientNullableBoolean(session.archived));
+    await service.setSessionArchived(session.id, !parseLenientNullableBoolean(session.archived));
+    if (!isCurrentScope(service, generation)) return;
     await loadSessions(true);
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Could not update the archived state.";
+    if (isCurrentScope(service, generation)) error.value = cause instanceof Error ? cause.message : "Could not update the archived state.";
   } finally {
-    busySessionId.value = null;
+    if (isCurrentScope(service, generation)) busySessionId.value = null;
   }
 }
 
 async function deleteSession(session: SessionInfo): Promise<void> {
   const label = session.title?.trim() || session.id;
   if (!window.confirm(`Delete session "${label}"? This cannot be undone.`)) return;
+  const service = props.service;
+  const generation = scopeGeneration;
   busySessionId.value = session.id;
   error.value = "";
   try {
-    await props.service.deleteSession(session.id);
+    await service.deleteSession(session.id);
+    if (!isCurrentScope(service, generation)) return;
     props.gateway?.forgetDeletedSessions(new Set([session.id]));
     let localCleanupFailed = false;
     try {
@@ -229,19 +256,22 @@ async function deleteSession(session: SessionInfo): Promise<void> {
     } catch {
       localCleanupFailed = true;
     }
+    if (!isCurrentScope(service, generation)) return;
     if (selectedSession.value?.id === session.id) closeTranscript();
     await loadSessions(true);
     if (localCleanupFailed) {
       error.value = "Session deleted on the server, but its local chat notices could not be cleared from this browser.";
     }
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Could not delete the session.";
+    if (isCurrentScope(service, generation)) error.value = cause instanceof Error ? cause.message : "Could not delete the session.";
   } finally {
-    busySessionId.value = null;
+    if (isCurrentScope(service, generation)) busySessionId.value = null;
   }
 }
 
 async function openTranscript(session: SessionInfo): Promise<void> {
+  const service = props.service;
+  const generation = scopeGeneration;
   selectedSession.value = session;
   transcript.value = [];
   transcriptOffset.value = 0;
@@ -250,34 +280,41 @@ async function openTranscript(session: SessionInfo): Promise<void> {
   transcriptLoading.value = true;
   transcriptError.value = "";
   try {
-    const page = await props.service.getSessionMessages(session.id, {
+    const page = await service.getSessionMessages(session.id, {
       limit: PAGE_SIZE,
       offset: 0,
       order: "latest",
       includeCompacted: true
     });
+    if (!isCurrentScope(service, generation) || selectedSession.value?.id !== session.id) return;
     transcript.value = page.messages ?? [];
     transcriptTotal.value = page.total ?? transcript.value.length;
     transcriptOffset.value = transcript.value.length;
     hasOlderMessages.value = transcript.value.length >= PAGE_SIZE && transcriptOffset.value < transcriptTotal.value;
   } catch (cause) {
-    transcriptError.value = cause instanceof Error ? cause.message : "Could not load this session's messages.";
+    if (isCurrentScope(service, generation) && selectedSession.value?.id === session.id) {
+      transcriptError.value = cause instanceof Error ? cause.message : "Could not load this session's messages.";
+    }
   } finally {
-    transcriptLoading.value = false;
+    if (isCurrentScope(service, generation) && selectedSession.value?.id === session.id) transcriptLoading.value = false;
   }
 }
 
 async function loadOlderMessages(): Promise<void> {
   if (!selectedSession.value || loadingOlder.value || !hasOlderMessages.value) return;
+  const service = props.service;
+  const generation = scopeGeneration;
+  const sessionId = selectedSession.value.id;
   loadingOlder.value = true;
   transcriptError.value = "";
   try {
-    const page = await props.service.getSessionMessages(selectedSession.value.id, {
+    const page = await service.getSessionMessages(sessionId, {
       limit: PAGE_SIZE,
       offset: transcriptOffset.value,
       order: "latest",
       includeCompacted: true
     });
+    if (!isCurrentScope(service, generation) || selectedSession.value?.id !== sessionId) return;
     const existing = new Set(transcript.value.map((message) => message.id).filter((id): id is number => id !== null && id !== undefined));
     const older = (page.messages ?? []).filter((message) => message.id === null || message.id === undefined || !existing.has(message.id));
     transcript.value = [...older, ...transcript.value];
@@ -285,9 +322,11 @@ async function loadOlderMessages(): Promise<void> {
     transcriptOffset.value += page.messages?.length ?? 0;
     hasOlderMessages.value = (page.messages?.length ?? 0) >= PAGE_SIZE && transcriptOffset.value < transcriptTotal.value;
   } catch (cause) {
-    transcriptError.value = cause instanceof Error ? cause.message : "Could not load older messages.";
+    if (isCurrentScope(service, generation) && selectedSession.value?.id === sessionId) {
+      transcriptError.value = cause instanceof Error ? cause.message : "Could not load older messages.";
+    }
   } finally {
-    loadingOlder.value = false;
+    if (isCurrentScope(service, generation) && selectedSession.value?.id === sessionId) loadingOlder.value = false;
   }
 }
 
@@ -297,6 +336,33 @@ function closeTranscript(): void {
   transcriptError.value = "";
   hasOlderMessages.value = false;
 }
+
+watch(() => props.service, () => {
+  scopeGeneration++;
+  sessions.value = [];
+  total.value = 0;
+  nextOffset.value = 0;
+  hasMore.value = false;
+  loading.value = false;
+  loadingMore.value = false;
+  error.value = "";
+  isSearchMode.value = false;
+  searchQuery.value = "";
+  searchResults.value = [];
+  searchHasMore.value = false;
+  searchNextOffset.value = null;
+  searchLoading.value = false;
+  busySessionId.value = null;
+  selectedSession.value = null;
+  transcript.value = [];
+  transcriptLoading.value = false;
+  transcriptError.value = "";
+  transcriptOffset.value = 0;
+  transcriptTotal.value = 0;
+  hasOlderMessages.value = false;
+  loadingOlder.value = false;
+  void loadSessions(true);
+});
 
 watch(archivedMode, () => {
   if (!isSearchMode.value) void loadSessions(true);
