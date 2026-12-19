@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
-import { afterEach, createApp, defineComponent, h, nextTick, ref } from "vue";
-import { describe, expect, it, vi } from "vitest";
+import { createApp, defineComponent, h, nextTick, ref, shallowRef } from "vue";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HermesCronService } from "../../services/cron/cronService";
 import CronJobsView from "./CronJobsView.vue";
 
@@ -58,7 +58,7 @@ describe("CronJobsView event refresh", () => {
     const oldRequest = new Promise<never[]>(resolve => { resolveOld = resolve; });
     const oldService = { getCronJobs: vi.fn().mockReturnValue(oldRequest) } as unknown as HermesCronService;
     const newService = { getCronJobs: vi.fn().mockResolvedValue([]) } as unknown as HermesCronService;
-    const activeService = ref(oldService);
+    const activeService = shallowRef<HermesCronService>(oldService);
     const host = document.createElement("div");
     document.body.append(host);
     const Root = defineComponent({
