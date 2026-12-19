@@ -52,6 +52,13 @@ The following sections record reviewed source responsibilities, related web modu
 | `ui/chat/ChatViewModel.kt` | Accept only when the event belongs to the current session, the main turn is idle, and `turn_id` matches the latest completed turn; clear on new turn, user draft/send or session change | `client/src/features/chat/promptSuggestion.ts`, `ChatView.vue` | Acceptance/visibility policy is unit-tested and wired to chat lifecycle |
 | `ui/chat/components/ChatComposer.kt` | Show a dismissible suggestion card only while connected/ready and composer is empty; tapping fills the draft and never auto-sends | `client/src/features/chat/ChatView.vue` | Tap-to-fill and dismiss controls added; browser interaction/E2E verification pending |
 
+## Session project grouping
+
+| Upstream file | Responsibility | Web target | Status |
+|---|---|---|---|
+| `ui/sessions/SessionProject.kt` | Resolve a session to the deepest active project folder, falling back to repo-root/cwd leaf; normalize Windows path comparison; group and filter rows with Home last | `client/src/features/sessions/sessionProject.ts`, `SessionHistoryView.vue` | Project resolution, path-aware filters, project grouping and collapsible headers are implemented |
+| `data/model/ProjectInfo.kt`, `ui/sessions/SessionsViewModel.kt`, projects gateway methods | Load named projects and maintain project filter/group state | `client/src/services/projects/projectsService.ts`, `App.vue`, `SessionHistoryView.vue` | Active profile project list is loaded from the existing Gateway projects service; component tests cover filter/group interactions and helper tests cover path/grouping rules |
+
 ## Session history profile-scope fencing
 
 | Upstream file | Responsibility | Web target | Status |
