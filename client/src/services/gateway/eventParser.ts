@@ -411,6 +411,11 @@ export function parseGatewayEvent(params: unknown): ParsedGatewayEvent | null {
       event.text = (stringValue(payload?.text) ?? "").trim();
       return event;
 
+    case "prompt.suggestion":
+      event.text = (stringValue(payload?.text) ?? "").trim();
+      event.turnId = nonEmptyString(payload?.turn_id);
+      return event;
+
     case "groups.changed":
       event.roomIds = Array.isArray(payload?.room_ids)
         ? payload.room_ids.filter((item): item is string => typeof item === "string")
