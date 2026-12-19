@@ -241,7 +241,7 @@ function chooseSearchableSelect(row: ConfigRow, option: string): void {
 function commitSearchableSelect(row: ConfigRow): void {
   const raw = selectDrafts.value[row.key] ?? configValueText(row.value);
   if (row.options.includes(raw)) changeField(row.key, raw);
-  else if (raw !== configValueText(row.value)) notify("Choose one of the schema-provided options.");
+  // Non-matching text is discarded on blur, matching Android's closed-world select.
   const drafts = { ...selectDrafts.value }; delete drafts[row.key]; selectDrafts.value = drafts;
   closeSearchableSelect(row);
 }
