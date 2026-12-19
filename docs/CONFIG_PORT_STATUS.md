@@ -15,7 +15,8 @@
 - `shared/src/types/config.ts`: source-aligned JSON, schema and response contracts.
 - `client/src/services/config/configService.ts`: REST calls, object flattening, uncovered-path classification and dot-path-to-nested changeset conversion.
 - `client/src/services/config/configService.test.ts`: tests for mapping, nested writes, profile query scope, raw YAML methods and optional schema/default failure.
-- `client/src/features/config/ConfigView.vue`: category form, search, field editors, read-only unknown values, reset controls, raw YAML editor, dirty state and scope-generation fencing.
+- `client/src/features/config/ConfigView.vue`: category form, search, field editors, filtered closed-world searchable-select combobox, read-only unknown values, reset controls, raw YAML editor, dirty state, scope-generation fencing and preservation of pending form edits across YAML saves.
+- `client/src/features/config/ConfigView.test.ts`: component tests for field edits/save, raw YAML load/save, pending-form-edit preservation and searchable-select filtering/selection.
 - `client/src/App.vue`: Configuration navigation and authenticated service lifecycle.
 
 ## Porting boundaries
