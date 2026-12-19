@@ -9,16 +9,17 @@ const mounts: Array<{ unmount: () => void; host: HTMLElement }> = [];
 function createService() {
   return {
     getSnapshot: vi.fn().mockResolvedValue({
-      values: { "gateway.enabled": true, "gateway.port": 9119, "models.default": "provider/model" },
+      values: { "gateway.enabled": true, "gateway.port": 9119, "models.default": "provider/model", "timezone": "UTC" },
       schema: {
         fields: {
           "gateway.enabled": { type: "boolean", category: "gateway", description: "Enable gateway" },
           "gateway.port": { type: "number", category: "gateway", description: "Gateway port" },
-          "models.default": { type: "string", category: "models", description: "Default model" }
+          "models.default": { type: "string", category: "models", description: "Default model" },
+          "timezone": { type: "select", category: "general", description: "Timezone", searchable: true, options: ["UTC", "Asia/Amman", "America/New_York"] }
         },
         category_order: ["gateway", "models"]
       },
-      defaults: { "gateway.enabled": false, "gateway.port": 9000, "models.default": "default/model" },
+      defaults: { "gateway.enabled": false, "gateway.port": 9000, "models.default": "default/model", "timezone": "UTC" },
       path: null
     }),
     getRawConfig: vi.fn().mockResolvedValue({
@@ -117,6 +118,29 @@ describe("ConfigView", () => {
     expect(host.textContent).toContain("Unsaved change");
     expect(service.updateRawConfig).toHaveBeenCalledTimes(1);
     expect(service.updateConfig).not.toHaveBeenCalled();
+  });
+
+  it("filters searchable select options and commits only a selected schema value", async () => {
+    const service = createService();
+    const host = mountView(service);
+    await settle();
+
+    const input = host.querySelector<HTMLInputElement>('#config-select-timezone')!;
+    input.focus();
+    input.value = "Asia";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await nextTick();
+
+    const options = [...host.querySelectorAll('[role="option"]')];
+    expect(options).toHaveLength(1);
+    expect(options[0]?.textContent).toBe("Asia/Amman");
+    (options[0] as HTMLButtonElement).click();
+    await nextTick();
+    expect(host.textContent).toContain("Unsaved change");
+
+    button(host, "Save 1 changes").click();
+    await settle();
+    expect(service.updateConfig).toHaveBeenCalledWith({ timezone: "Asia/Amman" });
   });
 
   it("filters settings by path and current value", async () => {
