@@ -441,6 +441,9 @@ watch(() => props.service, () => {
   transcriptTotal.value = 0;
   hasOlderMessages.value = false;
   loadingOlder.value = false;
+  projects.value = [];
+  projectFilter.value = null;
+  collapsedProjectGroups.value = new Set();
   void loadSessions(true);
   void loadProjects();
 });
