@@ -205,6 +205,7 @@ function liveStatusLabel(status: SessionLiveStatus): string {
     case "waiting": return "Waiting";
     case "waiting_approval": return "Approval needed";
     case "waiting_clarify": return "Reply needed";
+    default: return "Active";
   }
 }
 
@@ -524,7 +525,7 @@ watch(() => props.service, () => {
   projects.value = [];
   projectFilter.value = null;
   collapsedProjectGroups.value = new Set();
-  resetLiveTracking();
+  attachGatewayListeners();
   void loadSessions(true);
   void loadProjects();
 });
