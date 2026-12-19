@@ -149,6 +149,55 @@ describe("ConfigView", () => {
     expect(service.updateConfig).toHaveBeenCalledWith({ timezone: "Asia/Amman" });
   });
 
+  it("resets a field to its source-provided default before saving", async () => {
+    const service = createService();
+    const host = mountView(service);
+    await settle();
+
+    const enabledRow = [...host.querySelectorAll<HTMLElement>(".config-row")]
+      .find(row => row.querySelector(".config-key")?.textContent === "gateway.enabled");
+    if (!enabledRow) throw new Error("Gateway enabled row not found");
+    button(enabledRow, "Reset").click();
+    await nextTick();
+    expect(enabledRow.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked).toBe(false);
+
+    button(host, "Save 1 changes").click();
+    await settle();
+    expect(service.updateConfig).toHaveBeenCalledWith({ "gateway.enabled": false });
+  });
+
+  it("resets all fields in the active category to defaults", async () => {
+    const service = createService();
+    const host = mountView(service);
+    await settle();
+
+    button(host, "Reset gateway to defaults").click();
+    await nextTick();
+    expect(host.textContent).toContain("2 change(s) pending");
+    button(host, "Save 2 changes").click();
+    await settle();
+    expect(service.updateConfig).toHaveBeenCalledWith({
+      "gateway.enabled": false,
+      "gateway.port": 9000
+    });
+  });
+
+  it("preserves valid decimal input while editing number fields", async () => {
+    const service = createService();
+    const host = mountView(service);
+    await settle();
+
+    const number = host.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
+    number.value = "9120.5";
+    number.dispatchEvent(new Event("input", { bubbles: true }));
+    await nextTick();
+    expect(host.textContent).toContain("Unsaved change");
+
+    button(host, "Save 1 changes").click();
+    await settle();
+    expect(service.updateConfig).toHaveBeenCalledWith({ "gateway.port": 9120.5 });
+  });
+
   it("filters settings by path and current value", async () => {
     const service = createService();
     const host = mountView(service);
