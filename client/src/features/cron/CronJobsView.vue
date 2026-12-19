@@ -83,7 +83,7 @@ watch(() => props.refreshKey, (value, previous) => {
 });
 
 watch(() => props.service, () => {
-  jobs.value = [];
+  jobs.value = props.service.getCachedCronJobs() ?? [];
   selected.value = null;
   error.value = "";
   pendingLoad = true;
@@ -126,7 +126,10 @@ function displayLabel(job: CronJob): string {
   return ({ active: "Scheduled", paused: "Paused", completed: "Completed", error: "Error" })[state];
 }
 
-onMounted(() => void load());
+onMounted(() => {
+  jobs.value = props.service.getCachedCronJobs() ?? [];
+  void load();
+});
 </script>
 
 <template>
