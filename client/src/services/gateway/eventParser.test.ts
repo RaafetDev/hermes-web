@@ -135,6 +135,23 @@ describe("upstream gateway event parser", () => {
     });
   });
 
+  it("parses session.info mappings and stored identity on message completion", () => {
+    expect(parseGatewayEvent({
+      type: "session.info",
+      session_id: "runtime-1",
+      payload: { data: { session_id: "runtime-1", stored_session_id: "stored-1", running: true } }
+    })).toMatchObject({
+      type: "session.info",
+      sessionId: "runtime-1",
+      data: { session_id: "runtime-1", stored_session_id: "stored-1", running: true }
+    });
+    expect(parseGatewayEvent({
+      type: "message.complete",
+      session_id: "runtime-1",
+      payload: { stored_session_id: "stored-1", turn_id: "turn-1", text: "done" }
+    })).toMatchObject({ type: "message.complete", storedSessionId: "stored-1", turnId: "turn-1" });
+  });
+
   it("parses prompt suggestions with their source turn identity and trims empty text", () => {
     expect(parseGatewayEvent({
       type: "prompt.suggestion",
