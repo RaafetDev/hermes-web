@@ -4344,7 +4344,7 @@ onUnmounted(() => {
       <label for="chat-prompt">Message</label>
       <div v-if="visiblePromptSuggestion" class="chat-prompt-suggestion" role="status">
         <span class="chat-prompt-suggestion-icon" aria-hidden="true">✦</span>
-        <button class="chat-prompt-suggestion-accept" type="button" @click="acceptPromptSuggestion">{{ promptSuggestion }}</button>
+        <button class="chat-prompt-suggestion-accept" type="button" dir="auto" @click="acceptPromptSuggestion">{{ promptSuggestion }}</button>
         <button class="control chat-prompt-suggestion-dismiss" type="button" aria-label="Dismiss prompt suggestion" @click="dismissPromptSuggestion">Dismiss</button>
       </div>
       <textarea
@@ -4422,7 +4422,7 @@ onUnmounted(() => {
 
 <style scoped>
 .chat-page { display: grid; gap: 16px; min-width: 0; }
-.chat-prompt-suggestion { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: 12px; background: color-mix(in srgb, var(--md-sys-color-surface-variant) 48%, transparent); }
+.chat-prompt-suggestion { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 10px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: 12px; background: color-mix(in srgb, var(--md-sys-color-surface-variant) 48%, transparent); }
 .chat-prompt-suggestion-icon { flex: 0 0 auto; color: var(--md-sys-color-primary); }
 .chat-prompt-suggestion-accept { flex: 1 1 auto; min-width: 0; padding: 5px 0; border: 0; background: transparent; color: var(--md-sys-color-on-surface-variant); text-align: start; overflow-wrap: anywhere; cursor: pointer; }
 .chat-prompt-suggestion-accept:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: 3px; border-radius: 4px; }
