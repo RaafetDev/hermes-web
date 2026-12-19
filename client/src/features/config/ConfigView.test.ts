@@ -125,6 +125,12 @@ describe("ConfigView", () => {
     const host = mountView(service);
     await settle();
 
+    const generalCategory = [...host.querySelectorAll<HTMLButtonElement>(".config-categories button")]
+      .find(item => item.textContent?.toLowerCase().includes("general"));
+    if (!generalCategory) throw new Error("General category not found");
+    generalCategory.click();
+    await nextTick();
+
     const input = host.querySelector<HTMLInputElement>('#config-select-timezone')!;
     input.focus();
     input.value = "Asia";
