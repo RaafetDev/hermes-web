@@ -28,6 +28,75 @@ afterEach(() => {
 });
 
 describe("SessionHistoryView profile scope", () => {
+  it("filters and groups history rows using the deepest matching project folder", async () => {
+    const service = {
+      getSessions: vi.fn().mockResolvedValue({
+        sessions: [
+          {
+            id: "alpha-session",
+            title: "Alpha session",
+            cwd: "/work/alpha/src",
+            git_repo_root: "/work/alpha",
+            source: "chat",
+            last_active: 1_800_000_000,
+            message_count: 2,
+            archived: false
+          },
+          {
+            id: "beta-session",
+            title: "Beta session",
+            cwd: "/work/beta/src",
+            git_repo_root: "/work/beta",
+            source: "chat",
+            last_active: 1_800_000_001,
+            message_count: 1,
+            archived: false
+          }
+        ],
+        total: 2,
+        offset: 0
+      })
+    } as unknown as HermesSessionService;
+    const projectsService = {
+      list: vi.fn().mockResolvedValue([
+        { id: "alpha", name: "Alpha", color: "#336699", archived: false, folders: [{ path: "/work/alpha" }] },
+        { id: "beta", name: "Beta", color: "#993366", archived: false, folders: [{ path: "/work/beta" }] }
+      ])
+    } as unknown as import("../../services/projects/projectsService").HermesProjectsService;
+    const host = document.createElement("div");
+    document.body.append(host);
+    const Root = defineComponent({
+      setup: () => () => h(SessionHistoryView, { service, projectsService })
+    });
+    const app = createApp(Root);
+    app.mount(host);
+    mounts.push({ unmount: () => app.unmount(), host });
+    await settle();
+
+    const groupToggle = [...host.querySelectorAll<HTMLButtonElement>(".session-project-chip")]
+      .find(button => button.textContent?.includes("Group by project"));
+    expect(groupToggle).toBeDefined();
+    groupToggle!.click();
+    await nextTick();
+    expect([...host.querySelectorAll(".session-project-header")].map(header => header.textContent))
+      .toEqual(expect.arrayContaining([expect.stringContaining("Alpha"), expect.stringContaining("Beta")]));
+
+    const alphaChip = [...host.querySelectorAll<HTMLButtonElement>(".session-project-chip")]
+      .find(button => button.textContent?.includes("Alpha"));
+    expect(alphaChip).toBeDefined();
+    alphaChip!.click();
+    await nextTick();
+    expect(host.textContent).toContain("Alpha session");
+    expect(host.textContent).not.toContain("Beta session");
+
+    const alphaHeader = [...host.querySelectorAll<HTMLButtonElement>(".session-project-header")]
+      .find(button => button.textContent?.includes("Alpha"));
+    expect(alphaHeader).toBeDefined();
+    alphaHeader!.click();
+    await nextTick();
+    expect(host.textContent).not.toContain("Alpha session");
+  });
+
   it("discards an old profile's session page when the active service changes", async () => {
     let resolveOld!: (page: unknown) => void;
     const oldPage = new Promise<unknown>(resolve => { resolveOld = resolve; });
