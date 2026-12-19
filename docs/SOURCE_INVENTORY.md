@@ -52,6 +52,13 @@ The following sections record reviewed source responsibilities, related web modu
 | `ui/chat/ChatViewModel.kt` | Accept only when the event belongs to the current session, the main turn is idle, and `turn_id` matches the latest completed turn; clear on new turn, user draft/send or session change | `client/src/features/chat/promptSuggestion.ts`, `ChatView.vue` | Acceptance/visibility policy is unit-tested and wired to chat lifecycle |
 | `ui/chat/components/ChatComposer.kt` | Show a dismissible suggestion card only while connected/ready and composer is empty; tapping fills the draft and never auto-sends | `client/src/features/chat/ChatView.vue` | Tap-to-fill and dismiss controls added; browser interaction/E2E verification pending |
 
+## Session history profile-scope fencing
+
+| Upstream file | Responsibility | Web target | Status |
+|---|---|---|---|
+| `ui/sessions/SessionsViewModel.kt` | Cancel/invalidate in-flight history, search and transcript reads when the active DataScope/profile changes; prevent stale responses from updating the new scope | `client/src/features/sessions/SessionHistoryView.vue` | Each async request captures the service instance and scope generation; profile changes clear old rows/transcripts and start a fresh history load |
+| Session history scope regression | Verify a slow old-profile response cannot replace the new profile's rows | `client/src/features/sessions/SessionHistoryView.test.ts` | Component regression test passes in GitHub Actions |
+
 ## Cron live refresh
 
 | Upstream file | Responsibility | Web target | Status |
