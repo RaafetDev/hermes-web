@@ -16,6 +16,26 @@ describe("HermesCronService", () => {
     expect(url.searchParams.get("profile")).toBe("work profile");
   });
 
+  it("hydrates only the matching endpoint/profile cache and invalidates after mutations", async () => {
+    const jobs = [{ id: "cache-job", name: "Cached job" }];
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(json(jobs))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const service = new HermesCronService({
+      endpoint, authentication: { mode: "cookie" }, profile: "cache-work", fetcher
+    });
+    await expect(service.getCronJobs()).resolves.toEqual(jobs);
+    expect(service.getCachedCronJobs()).toEqual(jobs);
+
+    const otherProfile = new HermesCronService({
+      endpoint, authentication: { mode: "cookie" }, profile: "cache-personal", fetcher
+    });
+    expect(otherProfile.getCachedCronJobs()).toBeNull();
+
+    await service.pauseCronJob("cache-job");
+    expect(service.getCachedCronJobs()).toBeNull();
+  });
+
   it("maps pause, resume, trigger, cancel and delete to the upstream HTTP methods and paths", async () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
