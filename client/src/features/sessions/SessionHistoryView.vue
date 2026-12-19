@@ -33,6 +33,8 @@ let removeGatewayEventListener: (() => void) | null = null;
 let removeGatewayStatusListener: (() => void) | null = null;
 let livePollTimer: ReturnType<typeof setInterval> | null = null;
 let liveStatusRequestGeneration = 0;
+let liveStatusRequestInFlight = false;
+let liveStatusRefreshPending = false;
 const total = ref(0);
 const nextOffset = ref(0);
 const hasMore = ref(false);
@@ -144,17 +146,30 @@ function handleLiveGatewayEvent(event: import("../../services/gateway/eventParse
 }
 
 async function refreshLiveStatuses(): Promise<void> {
-  const gateway = props.gateway;
-  if (!gateway || gateway.status !== "ready") return;
-  const generation = ++liveStatusRequestGeneration;
-  const scope = scopeGeneration;
+  if (liveStatusRequestInFlight) {
+    liveStatusRefreshPending = true;
+    return;
+  }
+  liveStatusRequestInFlight = true;
   try {
-    const raw = await gateway.sendRpc(mobileGatewayMethods.SESSION_ACTIVE_LIST, {});
-    if (gateway !== props.gateway || generation !== liveStatusRequestGeneration || scope !== scopeGeneration) return;
-    const snapshot = decodeLiveSessionSnapshot(raw);
-    if (snapshot) publishLiveTrackingState(applyLiveSessionSnapshot(liveTrackingState, snapshot));
-  } catch {
-    // Older gateways may not implement session.active_list; event-derived state remains useful.
+    do {
+      liveStatusRefreshPending = false;
+      const gateway = props.gateway;
+      if (!gateway || gateway.status !== "ready") return;
+      const generation = ++liveStatusRequestGeneration;
+      const scope = scopeGeneration;
+      try {
+        const raw = await gateway.sendRpc(mobileGatewayMethods.SESSION_ACTIVE_LIST, {});
+        if (gateway === props.gateway && generation === liveStatusRequestGeneration && scope === scopeGeneration) {
+          const snapshot = decodeLiveSessionSnapshot(raw);
+          if (snapshot) publishLiveTrackingState(applyLiveSessionSnapshot(liveTrackingState, snapshot));
+        }
+      } catch {
+        // Older gateways may not implement session.active_list; event-derived state remains useful.
+      }
+    } while (liveStatusRefreshPending);
+  } finally {
+    liveStatusRequestInFlight = false;
   }
 }
 
