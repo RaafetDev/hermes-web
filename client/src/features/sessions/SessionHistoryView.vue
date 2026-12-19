@@ -13,7 +13,9 @@ import {
   type ProjectInfo
 } from "@hermes-web/shared";
 import { HermesSessionService } from "../../services/sessions/sessionService";
-import type { HermesGatewaySocket } from "../../services/gateway/gatewaySocket";
+import type { HermesGatewaySocket, GatewayConnectionStatus } from "../../services/gateway/gatewaySocket";
+import { mobileGatewayMethods } from "../../services/gateway/methods";
+import { applyLiveSessionSnapshot, decodeLiveSessionSnapshot, emptySessionLiveTrackingState, reduceSessionLiveEvent, type SessionLiveStatus, type SessionLiveTrackingState } from "./sessionLiveStatus";
 import { createBrowserChatLocalProjectionStore } from "../chat/chatProjectionStore";
 import { HermesProjectsService } from "../../services/projects/projectsService";
 import { groupSessionsByProject, projectChoices as getProjectChoices, sessionProjectKey, NO_PROJECT_KEY } from "./sessionProject";
