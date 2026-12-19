@@ -151,6 +151,7 @@ const audioService = shallowRef<HermesAudioService | null>(null);
 const configService = shallowRef<HermesConfigService | null>(null);
 const hostedRoomsService = shallowRef<HermesHostedRoomsService | null>(null);
 const pairingRefreshKey = ref(0);
+const cronRefreshKey = ref(0);
 const activeView = ref<"overview" | "connections" | "config" | "sessions" | "chat" | "localModels" | "memory" | "skills" | "models" | "cron" | "webhooks" | "profiles" | "bots" | "analytics" | "achievements" | "logs" | "pairing" | "keys" | "billing" | "providers" | "system" | "mcp" | "toolsets" | "plugins" | "files" | "kanban" | "messaging" | "accountConnectors" | "vault" | "projects" | "hostedRooms">("overview");
 const launchIntent = parseWebLaunchIntent(new URL(window.location.href));
 const sharedDraft = ref<string | null>(launchIntent.sharedDraft);
@@ -536,6 +537,7 @@ async function attachGateway(refreshTicket: boolean): Promise<void> {
   };
   socket.onEvent = (event) => {
     if (event.type === "pairing.changed") pairingRefreshKey.value += 1;
+    if (event.type === "cron.changed") cronRefreshKey.value += 1;
     hostedRoomsService.value?.handleGatewayEvent(event);
   };
   socket.onFrame = (frame: IncomingGatewayFrame) => {
@@ -985,7 +987,7 @@ onUnmounted(() => {
         <section v-else-if="activeView === 'memory' && !memoryService" class="panel"><h2>Connect to Hermes first</h2><p class="muted">Authenticate with a dashboard to manage memory providers.</p></section>
         <section v-else-if="activeView === 'localModels' && !localModelsService" class="panel"><h2>Connect to Hermes first</h2><p class="muted">Authenticate with a dashboard to inspect managed local models.</p></section>
         <SessionHistoryView v-else-if="activeView === 'sessions' && sessionService" :service="sessionService" :gateway="gatewaySocket" />
-        <CronJobsView v-else-if="activeView === 'cron' && cronService" :service="cronService" />
+        <CronJobsView v-else-if="activeView === 'cron' && cronService" :service="cronService" :refresh-key="cronRefreshKey" />
         <WebhooksView v-else-if="activeView === 'webhooks' && webhookService" :service="webhookService" :profile="activeProfileId" />
         <ProfilesView v-else-if="activeView === 'profiles' && profileService" :service="profileService" :active-profile="activeProfileId" :switching-profile="switchingProfileId" @select-profile="switchActiveProfile" />
         <BotsView v-else-if="activeView === 'bots' && profileService && botRosterService" :service="profileService" :gateway="botRosterService" :active-profile="activeProfileId" :switching-profile="switchingProfileId" @select-profile="switchActiveProfile" />
