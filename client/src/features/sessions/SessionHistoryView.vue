@@ -27,6 +27,12 @@ const projects = ref<ProjectInfo[]>([]);
 const projectFilter = ref<string | null>(null);
 const groupByProject = ref(false);
 const collapsedProjectGroups = ref<Set<string>>(new Set());
+const liveStatusByStoredId = ref<Record<string, SessionLiveStatus>>({});
+let liveTrackingState: SessionLiveTrackingState = emptySessionLiveTrackingState();
+let removeGatewayEventListener: (() => void) | null = null;
+let removeGatewayStatusListener: (() => void) | null = null;
+let livePollTimer: ReturnType<typeof setInterval> | null = null;
+let liveStatusRequestGeneration = 0;
 const total = ref(0);
 const nextOffset = ref(0);
 const hasMore = ref(false);
@@ -126,6 +132,80 @@ function searchResultToSession(result: SessionSearchResult): SessionInfo {
     archived: result.archived,
     _lineage_root_id: result.lineage_root
   };
+}
+
+function publishLiveTrackingState(next: SessionLiveTrackingState): void {
+  liveTrackingState = next;
+  liveStatusByStoredId.value = { ...next.statusByStoredId };
+}
+
+function handleLiveGatewayEvent(event: import("../../services/gateway/eventParser").ParsedGatewayEvent): void {
+  publishLiveTrackingState(reduceSessionLiveEvent(liveTrackingState, event));
+}
+
+async function refreshLiveStatuses(): Promise<void> {
+  const gateway = props.gateway;
+  if (!gateway || gateway.status !== "ready") return;
+  const generation = ++liveStatusRequestGeneration;
+  const scope = scopeGeneration;
+  try {
+    const raw = await gateway.sendRpc(mobileGatewayMethods.SESSION_ACTIVE_LIST, {});
+    if (gateway !== props.gateway || generation !== liveStatusRequestGeneration || scope !== scopeGeneration) return;
+    const snapshot = decodeLiveSessionSnapshot(raw);
+    if (snapshot) publishLiveTrackingState(applyLiveSessionSnapshot(liveTrackingState, snapshot));
+  } catch {
+    // Older gateways may not implement session.active_list; event-derived state remains useful.
+  }
+}
+
+function stopLivePolling(): void {
+  if (livePollTimer !== null) {
+    clearInterval(livePollTimer);
+    livePollTimer = null;
+  }
+}
+
+function startLivePolling(): void {
+  if (livePollTimer !== null) return;
+  livePollTimer = setInterval(() => void refreshLiveStatuses(), 15_000);
+}
+
+function resetLiveTracking(): void {
+  liveStatusRequestGeneration++;
+  publishLiveTrackingState(emptySessionLiveTrackingState());
+  stopLivePolling();
+}
+
+function detachGatewayListeners(): void {
+  removeGatewayEventListener?.();
+  removeGatewayStatusListener?.();
+  removeGatewayEventListener = null;
+  removeGatewayStatusListener = null;
+  resetLiveTracking();
+}
+
+function attachGatewayListeners(): void {
+  detachGatewayListeners();
+  const gateway = props.gateway;
+  if (!gateway) return;
+  removeGatewayEventListener = gateway.addEventListener(handleLiveGatewayEvent);
+  removeGatewayStatusListener = gateway.addStatusListener((status: GatewayConnectionStatus) => {
+    if (status === "ready") {
+      void refreshLiveStatuses();
+      startLivePolling();
+    } else {
+      resetLiveTracking();
+    }
+  });
+}
+
+function liveStatusLabel(status: SessionLiveStatus): string {
+  switch (status) {
+    case "working": return "Working";
+    case "waiting": return "Waiting";
+    case "waiting_approval": return "Approval needed";
+    case "waiting_clarify": return "Reply needed";
+  }
 }
 
 async function loadProjects(): Promise<void> {
@@ -444,9 +524,12 @@ watch(() => props.service, () => {
   projects.value = [];
   projectFilter.value = null;
   collapsedProjectGroups.value = new Set();
+  resetLiveTracking();
   void loadSessions(true);
   void loadProjects();
 });
+
+watch(() => props.gateway, () => attachGatewayListeners());
 
 watch(() => props.projectsService, () => {
   projects.value = [];
@@ -468,11 +551,13 @@ watch(archivedMode, () => {
 onMounted(() => {
   void loadSessions(true);
   void loadProjects();
+  attachGatewayListeners();
 });
 
 onUnmounted(() => {
   scopeGeneration++;
   projectsLoadGeneration++;
+  detachGatewayListeners();
   void localProjectionStore.close();
 });
 </script>
@@ -556,6 +641,12 @@ onUnmounted(() => {
                   <strong>{{ row.item.displayTitle }}</strong>
                   <span v-if="parseLenientNullableBoolean(row.item.session.pinned)" class="session-chip">Pinned</span>
                   <span v-if="parseLenientNullableBoolean(row.item.session.unread)" class="session-chip session-chip-unread">Unread</span>
+                  <span
+                    v-if="liveStatusByStoredId[row.item.session.id]"
+                    class="session-live-status"
+                    :class="'session-live-status-' + liveStatusByStoredId[row.item.session.id]"
+                    role="status"
+                  >{{ liveStatusLabel(liveStatusByStoredId[row.item.session.id]!) }}</span>
                 </div>
                 <p class="session-preview">{{ row.item.session.preview || "No preview available" }}</p>
                 <div class="session-meta">
