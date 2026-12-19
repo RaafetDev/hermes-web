@@ -57,7 +57,7 @@ The following sections record reviewed source responsibilities, related web modu
 | Upstream file | Responsibility | Web target | Status |
 |---|---|---|---|
 | `data/ws/ChangeEvents.kt` (`CRON = cron.changed`) and `data/ws/EventParser.kt` | Notify active clients when scheduled jobs change | `client/src/App.vue`, `client/src/features/cron/CronJobsView.vue` | App forwards the source-defined event to a refresh key; the Cron view coalesces refreshes while a request is in flight and ignores responses from a replaced profile service |
-| `CronJobsViewModel.kt`, `data/local/SwrCache.kt` | Refresh job list without overlapping requests, fence stale profile scope and cache list state for five minutes with a 50-entry LRU bound | `client/src/features/cron/CronJobsView.vue`, `client/src/services/cron/cronService.ts`, `client/src/services/cron/cronJobsCache.ts` | Component tests cover event-refresh coalescing, profile-switch response fencing and stale cache hydration; cache unit/service tests cover TTL, LRU, profile isolation and mutation invalidation |
+| `CronJobsViewModel.kt`, `data/local/SwrCache.kt` | Refresh job list without overlapping requests, fence stale profile scope and cache list state for five minutes with a 50-entry LRU bound, scoped to the authenticated endpoint/profile service instance | `client/src/features/cron/CronJobsView.vue`, `client/src/services/cron/cronService.ts`, `client/src/services/cron/cronJobsCache.ts` | Component tests cover event-refresh coalescing, profile-switch response fencing and stale cache hydration; cache unit/service tests cover TTL, LRU, profile isolation and mutation invalidation |
 
 ## Configuration editor
 
