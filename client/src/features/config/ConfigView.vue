@@ -22,6 +22,7 @@ const toast = ref("");
 const jsonDrafts = ref<Record<string, string>>({});
 const numberDrafts = ref<Record<string, string>>({});
 const selectDrafts = ref<Record<string, string>>({});
+const selectOpen = ref<Record<string, boolean>>({});
 let alive = true;
 let generation = 0;
 let scopeGeneration = 0;
@@ -215,16 +216,33 @@ async function saveYaml(): Promise<void> {
   }
 }
 
+function beginSearchableSelect(row: ConfigRow, event: FocusEvent): void {
+  selectDrafts.value = { ...selectDrafts.value, [row.key]: configValueText(row.value) };
+  selectOpen.value = { ...selectOpen.value, [row.key]: true };
+  (event.target as HTMLInputElement).select();
+}
 function updateSearchableSelectDraft(row: ConfigRow, raw: string): void {
   selectDrafts.value = { ...selectDrafts.value, [row.key]: raw };
+  selectOpen.value = { ...selectOpen.value, [row.key]: true };
+}
+function searchableOptions(row: ConfigRow): string[] {
+  const query = (selectDrafts.value[row.key] ?? "").trim().toLowerCase();
+  return row.options.filter(option => !query || option.toLowerCase().includes(query));
+}
+function closeSearchableSelect(row: ConfigRow): void {
+  selectOpen.value = { ...selectOpen.value, [row.key]: false };
+}
+function chooseSearchableSelect(row: ConfigRow, option: string): void {
+  changeField(row.key, option);
+  const drafts = { ...selectDrafts.value }; delete drafts[row.key]; selectDrafts.value = drafts;
+  closeSearchableSelect(row);
 }
 function commitSearchableSelect(row: ConfigRow): void {
   const raw = selectDrafts.value[row.key] ?? configValueText(row.value);
   if (row.options.includes(raw)) changeField(row.key, raw);
-  else notify("Choose one of the schema-provided options.");
-  const next = { ...selectDrafts.value };
-  delete next[row.key];
-  selectDrafts.value = next;
+  else if (raw !== configValueText(row.value)) notify("Choose one of the schema-provided options.");
+  const drafts = { ...selectDrafts.value }; delete drafts[row.key]; selectDrafts.value = drafts;
+  closeSearchableSelect(row);
 }
 function updateNumberDraft(row: ConfigRow, raw: string): void {
   numberDrafts.value = { ...numberDrafts.value, [row.key]: raw };
@@ -352,13 +370,16 @@ onUnmounted(() => {
             <span>{{ row.value === true ? "Enabled" : "Disabled" }}</span>
             <input type="checkbox" :checked="row.value === true" @change="changeField(row.key, ($event.target as HTMLInputElement).checked)">
           </div>
-          <label v-else-if="row.type === 'select' && row.searchable" class="config-field">
-            <span>{{ row.label }}</span>
-            <input class="field" :list="'config-options-' + row.key.replaceAll('.', '-')" :value="selectDrafts[row.key] ?? configValueText(row.value)" @input="updateSearchableSelectDraft(row, ($event.target as HTMLInputElement).value)" @change="commitSearchableSelect(row)">
-            <datalist :id="'config-options-' + row.key.replaceAll('.', '-')">
-              <option v-for="option in row.options" :key="option" :value="option" />
-            </datalist>
-          </label>
+          <div v-else-if="row.type === 'select' && row.searchable" class="config-field config-searchable-select">
+            <label :for="'config-select-' + row.key.replaceAll('.', '-')">{{ row.label }}</label>
+            <div class="config-select-control">
+              <input :id="'config-select-' + row.key.replaceAll('.', '-')" class="field" role="combobox" aria-autocomplete="list" :aria-expanded="!!selectOpen[row.key]" :aria-controls="'config-options-' + row.key.replaceAll('.', '-')" :value="selectDrafts[row.key] ?? configValueText(row.value)" @focus="beginSearchableSelect(row, $event)" @input="updateSearchableSelectDraft(row, ($event.target as HTMLInputElement).value)" @blur="commitSearchableSelect(row)" @keydown.escape="closeSearchableSelect(row)" @keydown.enter.prevent="commitSearchableSelect(row)">
+              <div v-if="selectOpen[row.key]" :id="'config-options-' + row.key.replaceAll('.', '-')" class="config-select-options" role="listbox">
+                <button v-for="option in searchableOptions(row)" :key="option" class="config-select-option" type="button" role="option" :aria-selected="option === row.value" @mousedown.prevent @click="chooseSearchableSelect(row, option)">{{ option }}</button>
+                <p v-if="!searchableOptions(row).length" class="config-select-empty">No matching options</p>
+              </div>
+            </div>
+          </div>
           <label v-else-if="row.type === 'select'" class="config-field">
             <span>{{ row.label }}</span>
             <select class="field" :value="configValueText(row.value)" @change="changeField(row.key, ($event.target as HTMLSelectElement).value)">
@@ -391,5 +412,5 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.config-page{display:grid;gap:16px}.config-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}.config-heading h1{margin:0 0 6px}.config-heading p{margin:0}.config-path{margin-top:6px!important}.config-actions,.config-toolbar,.config-row-heading,.config-row-actions,.config-field,.config-save-footer{display:flex;align-items:center;gap:10px}.config-actions{flex-wrap:wrap}.config-toolbar{justify-content:space-between}.config-toolbar input{flex:1;min-width:180px}.config-categories{display:flex;gap:8px;overflow-x:auto;padding:2px 0 8px}.config-count{opacity:.7;font-size:.8em}.config-list{display:grid;gap:10px}.config-row{display:grid;gap:12px}.config-row-dirty{outline:1px solid var(--md-sys-color-primary)}.config-row-heading{justify-content:space-between;align-items:flex-start}.config-row-heading h2{font-size:1rem;margin:2px 0}.config-description{margin:2px 0 5px}.config-key{font-size:.75rem;opacity:.7;overflow-wrap:anywhere}.config-row-actions{flex-wrap:wrap}.config-category{font-size:.75rem;color:var(--md-sys-color-primary)}.config-field{justify-content:space-between;flex-wrap:wrap}.config-field>.field{flex:1;min-width:180px}.config-json-field{display:grid;align-items:stretch}.config-code{width:100%;min-height:110px;resize:vertical;border:1px solid var(--md-sys-color-outline);border-radius:var(--md-sys-shape-corner-small);background:var(--md-sys-color-surface-container-low);color:var(--md-sys-color-on-surface);padding:12px;font: .88rem/1.5 ui-monospace,monospace;box-sizing:border-box}.config-yaml{display:grid;gap:12px}.config-yaml .config-code{min-height:55vh}.config-readonly pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}.config-state{padding:24px}.config-toast{position:sticky;top:8px;z-index:2;padding:10px 14px;border-radius:12px;background:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container)}.config-dirty-note{font-size:.78rem;color:var(--md-sys-color-primary)}.config-save-footer{justify-content:space-between;position:sticky;bottom:12px;z-index:1}.config-field input[type=checkbox]{width:20px;height:20px;accent-color:var(--md-sys-color-primary)}@media(max-width:640px){.config-heading{display:grid}.config-actions{width:100%}.config-actions>*{flex:1}.config-row-heading{display:grid}.config-row-actions{justify-content:flex-start}}
+.config-page{display:grid;gap:16px}.config-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}.config-heading h1{margin:0 0 6px}.config-heading p{margin:0}.config-path{margin-top:6px!important}.config-actions,.config-toolbar,.config-row-heading,.config-row-actions,.config-field,.config-save-footer{display:flex;align-items:center;gap:10px}.config-actions{flex-wrap:wrap}.config-toolbar{justify-content:space-between}.config-toolbar input{flex:1;min-width:180px}.config-categories{display:flex;gap:8px;overflow-x:auto;padding:2px 0 8px}.config-count{opacity:.7;font-size:.8em}.config-list{display:grid;gap:10px}.config-row{display:grid;gap:12px}.config-row-dirty{outline:1px solid var(--md-sys-color-primary)}.config-row-heading{justify-content:space-between;align-items:flex-start}.config-row-heading h2{font-size:1rem;margin:2px 0}.config-description{margin:2px 0 5px}.config-key{font-size:.75rem;opacity:.7;overflow-wrap:anywhere}.config-row-actions{flex-wrap:wrap}.config-category{font-size:.75rem;color:var(--md-sys-color-primary)}.config-field{justify-content:space-between;flex-wrap:wrap}.config-field>.field{flex:1;min-width:180px}.config-searchable-select{display:grid;align-items:stretch}.config-select-control{position:relative;width:100%}.config-select-options{position:absolute;inset-inline:0;top:calc(100% + 4px);z-index:5;max-height:260px;overflow:auto;padding:5px;border:1px solid var(--md-sys-color-outline-variant);border-radius:12px;background:var(--md-sys-color-surface-container-high);box-shadow:0 8px 24px #0002}.config-select-option{display:block;width:100%;padding:9px 12px;text-align:start;border:0;border-radius:8px;background:transparent;color:var(--md-sys-color-on-surface);cursor:pointer}.config-select-option:hover,.config-select-option:focus-visible{background:var(--md-sys-color-secondary-container);outline:0}.config-select-empty{padding:8px 12px;margin:0;color:var(--md-sys-color-on-surface-variant)}.config-json-field{display:grid;align-items:stretch}.config-code{width:100%;min-height:110px;resize:vertical;border:1px solid var(--md-sys-color-outline);border-radius:var(--md-sys-shape-corner-small);background:var(--md-sys-color-surface-container-low);color:var(--md-sys-color-on-surface);padding:12px;font: .88rem/1.5 ui-monospace,monospace;box-sizing:border-box}.config-yaml{display:grid;gap:12px}.config-yaml .config-code{min-height:55vh}.config-readonly pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}.config-state{padding:24px}.config-toast{position:sticky;top:8px;z-index:2;padding:10px 14px;border-radius:12px;background:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container)}.config-dirty-note{font-size:.78rem;color:var(--md-sys-color-primary)}.config-save-footer{justify-content:space-between;position:sticky;bottom:12px;z-index:1}.config-field input[type=checkbox]{width:20px;height:20px;accent-color:var(--md-sys-color-primary)}@media(max-width:640px){.config-heading{display:grid}.config-actions{width:100%}.config-actions>*{flex:1}.config-row-heading{display:grid}.config-row-actions{justify-content:flex-start}}
 </style>
