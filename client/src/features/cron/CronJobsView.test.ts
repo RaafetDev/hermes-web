@@ -37,6 +37,7 @@ describe("CronJobsView event refresh", () => {
     let resolveFirst!: (jobs: never[]) => void;
     const first = new Promise<never[]>(resolve => { resolveFirst = resolve; });
     const service = {
+      getCachedCronJobs: vi.fn().mockReturnValue(null),
       getCronJobs: vi.fn().mockReturnValueOnce(first).mockResolvedValueOnce([])
     } as unknown as HermesCronService;
     const refreshKey = ref(0);
@@ -56,8 +57,8 @@ describe("CronJobsView event refresh", () => {
   it("discards an old profile response and reloads through the new service", async () => {
     let resolveOld!: (jobs: never[]) => void;
     const oldRequest = new Promise<never[]>(resolve => { resolveOld = resolve; });
-    const oldService = { getCronJobs: vi.fn().mockReturnValue(oldRequest) } as unknown as HermesCronService;
-    const newService = { getCronJobs: vi.fn().mockResolvedValue([]) } as unknown as HermesCronService;
+    const oldService = { getCachedCronJobs: vi.fn().mockReturnValue(null), getCronJobs: vi.fn().mockReturnValue(oldRequest) } as unknown as HermesCronService;
+    const newService = { getCachedCronJobs: vi.fn().mockReturnValue(null), getCronJobs: vi.fn().mockResolvedValue([]) } as unknown as HermesCronService;
     const activeService = shallowRef<HermesCronService>(oldService);
     const host = document.createElement("div");
     document.body.append(host);
