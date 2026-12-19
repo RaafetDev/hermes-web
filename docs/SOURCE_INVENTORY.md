@@ -52,6 +52,13 @@ The following sections record reviewed source responsibilities, related web modu
 | `ui/chat/ChatViewModel.kt` | Accept only when the event belongs to the current session, the main turn is idle, and `turn_id` matches the latest completed turn; clear on new turn, user draft/send or session change | `client/src/features/chat/promptSuggestion.ts`, `ChatView.vue` | Acceptance/visibility policy is unit-tested and wired to chat lifecycle |
 | `ui/chat/components/ChatComposer.kt` | Show a dismissible suggestion card only while connected/ready and composer is empty; tapping fills the draft and never auto-sends | `client/src/features/chat/ChatView.vue` | Tap-to-fill and dismiss controls added; browser interaction/E2E verification pending |
 
+## Cron live refresh
+
+| Upstream file | Responsibility | Web target | Status |
+|---|---|---|---|
+| `data/ws/ChangeEvents.kt` (`CRON = cron.changed`) and `data/ws/EventParser.kt` | Notify active clients when scheduled jobs change | `client/src/App.vue`, `client/src/features/cron/CronJobsView.vue` | App forwards the source-defined event to a refresh key; the Cron view coalesces refreshes while a request is in flight and ignores responses from a replaced profile service |
+| `CronJobsViewModel.kt` | Refresh job list without overlapping requests and fence stale profile scope | `client/src/features/cron/CronJobsView.vue` | Component tests cover event-refresh coalescing and profile-switch response fencing; profile-scoped SWR cache remains pending |
+
 ## Configuration editor
 
 | Upstream file | Responsibility | Web target | Status |
