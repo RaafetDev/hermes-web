@@ -60,6 +60,7 @@ const transcriptTotal = ref(0);
 const hasOlderMessages = ref(false);
 const loadingOlder = ref(false);
 let scopeGeneration = 0;
+let sessionRefreshPending = false;
 let projectsLoadGeneration = 0;
 
 type SessionDisplayRow =
@@ -144,6 +145,10 @@ function publishLiveTrackingState(next: SessionLiveTrackingState): void {
 }
 
 function handleLiveGatewayEvent(event: import("../../services/gateway/eventParser").ParsedGatewayEvent): void {
+  if (event.type === "sessions.changed") {
+    void refresh();
+    return;
+  }
   publishLiveTrackingState(reduceSessionLiveEvent(liveTrackingState, event));
 }
 
@@ -272,7 +277,10 @@ function formatTimestampMs(value: number | null): string {
 }
 
 async function loadSessions(reset = true): Promise<void> {
-  if (loading.value || loadingMore.value) return;
+  if (loading.value || loadingMore.value) {
+    if (reset) sessionRefreshPending = true;
+    return;
+  }
   const service = props.service;
   const generation = scopeGeneration;
   if (reset) {
@@ -316,6 +324,10 @@ async function loadSessions(reset = true): Promise<void> {
     if (isCurrentScope(service, generation)) {
       loading.value = false;
       loadingMore.value = false;
+      if (sessionRefreshPending) {
+        sessionRefreshPending = false;
+        void loadSessions(true);
+      }
     }
   }
 }
@@ -516,6 +528,7 @@ function closeTranscript(): void {
 }
 
 watch(() => props.service, () => {
+  sessionRefreshPending = false;
   scopeGeneration++;
   sessions.value = [];
   total.value = 0;
