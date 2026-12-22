@@ -27,7 +27,7 @@ The current repository includes working code across the following areas. These a
 - **Appearance:** seven source-derived theme presets (Default, Monochrome, Gruvbox, Catppuccin, AMOLED, Nord and Garnet), semantic CSS tokens, light/dark/system modes, and RTL direction support.
 - **Production foundation:** Node/Express static hosting and health endpoint, security headers, Docker image, container smoke test, TypeScript/build/test checks, and upstream comparison/report scripts. An optional same-origin REST/WebSocket bridge supports fixed upstreams, authenticated WebSocket upgrades, signed HttpOnly UI sessions, HTTPS-only remote upstreams, upstream cookie/redirect rewriting, and server-managed gateway-token injection.
 
-The Android source inventory and contract references currently index **219 REST operations**, **102 Android WebSocket method constants**, and the vendored OpenRPC contract with **265 methods and 926 component schemas**. These counts describe the upstream contract surface; they do not mean every operation has a complete web implementation.
+The Android source inventory and contract references currently index **219 REST operations**, **103 Android WebSocket method constants**, and the vendored OpenRPC contract with **265 methods and 926 component schemas**. These counts describe the upstream contract surface; they do not mean every operation has a complete web implementation.
 
 ## Architecture
 
