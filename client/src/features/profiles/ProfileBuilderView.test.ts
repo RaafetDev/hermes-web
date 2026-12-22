@@ -16,6 +16,10 @@ async function settle(): Promise<void> {
   await nextTick();
 }
 
+async function waitForText(host: HTMLElement, text: string): Promise<void> {
+  await vi.waitFor(() => expect(host.textContent).toContain(text));
+}
+
 function setInput(host: HTMLElement, placeholder: string, value: string): void {
   const input = [...host.querySelectorAll<HTMLInputElement>("input")].find(item => item.placeholder === placeholder);
   if (!input) throw new Error("Missing input: " + placeholder);
@@ -51,23 +55,20 @@ describe("ProfileBuilderView", () => {
     const app = createApp(Root);
     app.mount(host);
     mounts.push({ unmount: () => app.unmount(), host });
-    await settle();
+    await waitForText(host, "Identity");
 
     setInput(host, "my-agent-profile", "studio_agent");
     await settle();
     const next = () => [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent?.trim() === "Next")!;
     expect(next().disabled).toBe(false);
     next().click();
-    await settle();
-    expect(host.textContent).toContain("Model configuration");
+    await waitForText(host, "Model configuration");
 
     next().click();
-    await settle();
-    expect(host.textContent).toContain("Skills");
+    await waitForText(host, "Skills");
 
     next().click();
-    await settle();
-    expect(host.textContent).toContain("MCP servers");
+    await waitForText(host, "MCP servers");
     setInput(host, "my-server", "local-tools");
     setInput(host, "npx", "npx");
     setInput(host, "-y package-name", "-y @example/mcp");
@@ -76,8 +77,7 @@ describe("ProfileBuilderView", () => {
     await settle();
 
     next().click();
-    await settle();
-    expect(host.textContent).toContain("Review");
+    await waitForText(host, "Review");
     [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent?.trim() === "Create profile")!.click();
     await settle();
 
