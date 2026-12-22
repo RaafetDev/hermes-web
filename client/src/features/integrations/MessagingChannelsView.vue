@@ -326,10 +326,17 @@ async function applyTelegramOnboarding(): Promise<void> {
     resetTelegramOnboarding();
     notice.value = "Telegram saved.";
     if (result.needs_restart) {
-      await service.restartGateway();
-      if (!alive || service !== props.service) return;
-      notice.value = "Telegram saved. Gateway restart requested.";
-      await new Promise(resolve => window.setTimeout(resolve, 4000));
+      try {
+        await service.restartGateway();
+        if (!alive || service !== props.service) return;
+        notice.value = "Telegram saved. Gateway restart requested.";
+        await new Promise(resolve => window.setTimeout(resolve, 4000));
+      } catch (cause) {
+        if (alive && service === props.service) {
+          telegramError.value = "Telegram was saved, but gateway restart failed: " + (cause instanceof Error ? cause.message : "Unknown error");
+        }
+        return;
+      }
     }
     if (alive && service === props.service) await load();
   } catch (cause) {
