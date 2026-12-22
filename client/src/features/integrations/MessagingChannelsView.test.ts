@@ -36,6 +36,7 @@ afterEach(() => {
     mount.unmount();
     mount.host.remove();
   }
+  vi.useRealTimers();
 });
 
 describe("MessagingChannelsView gateway refresh", () => {
@@ -101,33 +102,53 @@ describe("MessagingChannelsView gateway refresh", () => {
     expect(oldService.getPlatforms).toHaveBeenCalledTimes(1);
     expect(newService.getPlatforms).toHaveBeenCalledTimes(1);
   });
-  it("discards a previous profile response and loads through the new service", async () => {
-    let resolveOld!: (value: typeof emptyResult) => void;
-    const oldRequest = new Promise<typeof emptyResult>(resolve => { resolveOld = resolve; });
-    const oldService = {
-      getPlatforms: vi.fn().mockReturnValue(oldRequest)
+
+  it("completes Telegram onboarding and applies the detected owner allowlist", async () => {
+    vi.useFakeTimers();
+    const service = {
+      getPlatforms: vi.fn().mockResolvedValue(emptyResult),
+      startTelegramOnboarding: vi.fn().mockResolvedValue({
+        pairing_id: "pair-1",
+        suggested_username: "HermesBot",
+        deep_link: "https://t.me/HermesBot",
+        qr_payload: "https://t.me/HermesBot?start=abc",
+        expires_at: "2030-01-01T00:00:00Z"
+      }),
+      getTelegramOnboardingStatus: vi.fn().mockResolvedValue({
+        status: "ready",
+        bot_username: "HermesBot",
+        owner_user_id: "12345"
+      }),
+      applyTelegramOnboarding: vi.fn().mockResolvedValue({
+        ok: true,
+        platform: "telegram",
+        needs_restart: false
+      })
     } as unknown as HermesMessagingService;
-    const newService = {
-      getPlatforms: vi.fn().mockResolvedValue(emptyResult)
-    } as unknown as HermesMessagingService;
-    const activeService = shallowRef<HermesMessagingService>(oldService);
-    const host = document.createElement("div");
-    document.body.append(host);
-    const Root = defineComponent({
-      setup: () => () => h(MessagingChannelsView, { service: activeService.value, refreshKey: 0 })
-    });
-    const app = createApp(Root);
-    app.mount(host);
-    mounts.push({ unmount: () => app.unmount(), host });
+    const host = mountView(service);
     await settle();
 
-    activeService.value = newService;
-    await nextTick();
-    resolveOld(emptyResult);
+    const start = [...host.querySelectorAll<HTMLButtonElement>("button")]
+      .find(button => button.textContent?.includes("Set up Telegram"));
+    expect(start).toBeDefined();
+    start!.click();
+    await settle();
+    expect(host.textContent).toContain("Open Telegram");
+    expect(host.textContent).toContain("https://t.me/HermesBot");
+
+    await vi.advanceTimersByTimeAsync(2000);
+    await settle();
+    expect(host.textContent).toContain("@HermesBot");
+    expect(host.textContent).toContain("12345");
+
+    const save = [...host.querySelectorAll<HTMLButtonElement>("button")]
+      .find(button => button.textContent?.includes("Save and restart gateway"));
+    expect(save).toBeDefined();
+    save!.click();
     await settle();
 
-    expect(oldService.getPlatforms).toHaveBeenCalledTimes(1);
-    expect(newService.getPlatforms).toHaveBeenCalledTimes(1);
+    expect(service.applyTelegramOnboarding).toHaveBeenCalledWith("pair-1", ["12345"]);
+    expect(host.textContent).toContain("Telegram saved.");
   });
 
 });
