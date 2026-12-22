@@ -958,7 +958,7 @@ onUnmounted(() => {
   <div class="app-shell" :lang="locale" :dir="direction">
     <aside class="sidebar">
       <div class="brand"><span class="brand-mark">H</span><span>Hermes Web</span></div>
-      <nav class="side-nav" :aria-label="shellText("overview")">
+      <nav class="side-nav" :aria-label="shellText('mainNavigation')">
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'overview' }" type="button" @click="activeView = 'overview'">{{ shellText("overview") }}</button>
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'connections' }" type="button" :disabled="profileLockPolicyState.enabled" @click="activeView = 'connections'">{{ shellText("connections") }}</button>
         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'config' }" type="button" :disabled="!configService" @click="activeView = 'config'">{{ shellText("config") }}</button>
