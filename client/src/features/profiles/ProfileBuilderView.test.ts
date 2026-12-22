@@ -59,7 +59,7 @@ describe("ProfileBuilderView", () => {
     mounts.push({ unmount: () => app.unmount(), host });
     await vi.waitFor(() => expect(host.querySelector<HTMLInputElement>('input[placeholder="my-agent-profile"]')).not.toBeNull());
 
-    setInput(host, "my-agent-profile", "studio_agent");
+    setInput(host, "my-agent-profile", "studio-agent");
     await settle();
     const next = () => [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent?.trim() === "Next")!;
     await vi.waitFor(() => expect(next().disabled).toBe(false));
