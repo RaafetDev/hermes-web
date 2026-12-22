@@ -43,8 +43,8 @@ describe("HermesMessagingService", () => {
     expect(started.pairing_id).toBe("pair/1");
     expect(fetcher.mock.calls[0]![1]?.method).toBe("POST");
     expect(JSON.parse(String(fetcher.mock.calls[0]![1]?.body))).toEqual({ bot_name: "Hermes Agent" });
-    expect(new URL(String(fetcher.mock.calls[1]![0])).pathname).toBe("/proxy/api/messaging/telegram/onboarding/pair%2F1");
     expect((await service.getTelegramOnboardingStatus(started.pairing_id)).status).toBe("ready");
+    expect(new URL(String(fetcher.mock.calls[1]![0])).pathname).toBe("/proxy/api/messaging/telegram/onboarding/pair%2F1");
 
     const applied = await service.applyTelegramOnboarding(started.pairing_id, ["12345", "12345", "67890"]);
     expect(applied.needs_restart).toBe(true);
