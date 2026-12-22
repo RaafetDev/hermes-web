@@ -123,7 +123,8 @@ describe("MessagingChannelsView gateway refresh", () => {
         ok: true,
         platform: "telegram",
         needs_restart: false
-      })
+      }),
+      cancelTelegramOnboarding: vi.fn().mockResolvedValue(undefined)
     } as unknown as HermesMessagingService;
     const host = mountView(service);
     await settle();
