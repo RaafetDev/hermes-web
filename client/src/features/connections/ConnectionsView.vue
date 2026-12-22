@@ -3,11 +3,13 @@ import { computed, ref, watch } from "vue";
 import type { SavedConnectionProfile } from "@hermes-web/shared/types";
 import { normalizeSavedConnection } from "../../services/connections/connectionProfiles";
 import { ServerEndpoint } from "../../services/network/serverEndpoint";
+import { getShellMessage, type ShellLocale } from "../../i18n/shellLocale";
 
 const props = defineProps<{
   profiles: readonly SavedConnectionProfile[];
   activeUrl: string;
   locked?: boolean;
+  locale: ShellLocale;
 }>();
 const emit = defineEmits<{
   select: [profile: SavedConnectionProfile];
@@ -26,6 +28,7 @@ const activeNormalized = computed(() => {
   catch { return ""; }
 });
 const sortedProfiles = computed(() => [...props.profiles].sort((a, b) => a.name.localeCompare(b.name)));
+function t(key: Parameters<typeof getShellMessage>[1]): string { return getShellMessage(props.locale, key); }
 
 function createId(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
@@ -89,38 +92,38 @@ watch(() => props.locked, locked => {
   <section class="connections-page">
     <header class="connections-heading">
       <div>
-        <h1>Connections</h1>
-        <p class="muted">Save dashboard addresses and switch between Hermes servers. Authentication is requested separately for each connection; credentials are never saved in these profiles.</p>
+        <h1>{{ t("connections") }}</h1>
+        <p class="muted">{{ t("connectionsDescription") }}</p>
       </div>
-      <button class="primary-button" type="button" :disabled="locked" @click="beginAdd">＋ Add connection</button>
+      <button class="primary-button" type="button" :disabled="locked" @click="beginAdd">{{ t("addConnection") }}</button>
     </header>
 
     <div v-if="locked" class="panel connections-lock" role="status">
-      Connection changes are disabled while the profile lock is active.
+      {{ t("connectionLocked") }}
     </div>
 
     <form v-if="editingId !== null || name !== '' || baseUrl !== '' && profiles.length === 0" class="panel connection-editor" @submit.prevent="save">
-      <h2>{{ editingId ? "Edit connection" : "Add connection" }}</h2>
+      <h2>{{ editingId ? t("editConnection") : t("addConnectionTitle") }}</h2>
       <label class="connection-field">
-        <span>Connection name</span>
-        <input v-model="name" class="field" type="text" maxlength="80" autocomplete="off" placeholder="Home server" required>
+        <span>{{ t("connectionName") }}</span>
+        <input v-model="name" class="field" type="text" maxlength="80" autocomplete="off"  :placeholder="t('homeServer')" required>
       </label>
       <label class="connection-field">
-        <span>Dashboard base URL</span>
+        <span>{{ t("dashboardBaseUrl") }}</span>
         <input v-model="baseUrl" class="field" type="url" autocomplete="url" placeholder="https://hermes.example.com/" required>
       </label>
       <p v-if="error" class="connection-error" role="alert">{{ error }}</p>
-      <p class="muted connection-hint">Use HTTPS for remote servers. HTTP is allowed for trusted local development networks, but it exposes traffic to anyone on that network.</p>
+      <p class="muted connection-hint">{{ t("httpsHint") }}</p>
       <div class="connection-actions">
-        <button class="primary-button" type="submit">Save connection</button>
-        <button class="control" type="button" @click="cancelEdit">Cancel</button>
+        <button class="primary-button" type="submit">{{ t("saveConnection") }}</button>
+        <button class="control" type="button" @click="cancelEdit">{{ t("cancel") }}</button>
       </div>
     </form>
 
     <div v-if="!sortedProfiles.length && !editorOpen" class="panel connections-empty">
-      <h2>No saved connections</h2>
-      <p class="muted">Add a dashboard address to keep it available for quick switching. The current connection can be saved too.</p>
-      <button class="primary-button" type="button" :disabled="locked" @click="beginAdd">Add first connection</button>
+      <h2>{{ t("noSavedConnections") }}</h2>
+      <p class="muted">{{ t("addDashboardHint") }}</p>
+      <button class="primary-button" type="button" :disabled="locked" @click="beginAdd">{{ t("addFirstConnection") }}</button>
     </div>
 
     <div v-else-if="sortedProfiles.length" class="connections-list">
@@ -128,24 +131,24 @@ watch(() => props.locked, locked => {
         <div class="connection-main">
           <div class="connection-title-row">
             <h2>{{ profile.name }}</h2>
-            <span v-if="profile.baseUrl === activeNormalized" class="connection-active-label">Current</span>
+            <span v-if="profile.baseUrl === activeNormalized" class="connection-active-label">{{ t("current") }}</span>
           </div>
           <code>{{ profile.baseUrl }}</code>
         </div>
         <div class="connection-card-actions">
           <button class="primary-button" type="button" :disabled="locked || profile.baseUrl === activeNormalized" @click="emit('select', profile)">
-            {{ profile.baseUrl === activeNormalized ? "Connected address" : "Switch" }}
+            {{ profile.baseUrl === activeNormalized ? t("connectedAddress") : t("switch") }}
           </button>
-          <button class="control" type="button" :disabled="locked" @click="beginEdit(profile)">Edit</button>
-          <button class="control danger-control" type="button" :disabled="locked" @click="deleteTarget = profile.id">Delete</button>
+          <button class="control" type="button" :disabled="locked" @click="beginEdit(profile)">{{ t("edit") }}</button>
+          <button class="control danger-control" type="button" :disabled="locked" @click="deleteTarget = profile.id">{{ t("delete") }}</button>
         </div>
       </article>
     </div>
 
-    <div v-if="deleteTarget" class="panel connection-delete" role="alertdialog" aria-label="Delete saved connection">
-      <p>Delete this saved connection? This only removes its name and URL from this browser; it does not change the Hermes server.</p>
+    <div v-if="deleteTarget" class="panel connection-delete" role="alertdialog"  :aria-label="t('deleteSavedConnection')">
+      <p>{{ t("deleteSavedConnectionPrompt") }}</p>
       <div class="connection-actions">
-        <button class="danger-button" type="button" @click="confirmRemove">Delete connection</button>
+        <button class="danger-button" type="button" @click="confirmRemove">{{ t("deleteConnection") }}</button>
         <button class="control" type="button" @click="deleteTarget = null">Cancel</button>
       </div>
     </div>
