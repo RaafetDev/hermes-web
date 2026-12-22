@@ -8,6 +8,8 @@ describe("shell localization", () => {
 
   it("translates primary navigation and session history", () => {
     expect(getShellMessage("ar", "overview")).toBe("نظرة عامة");
+    expect(getShellMessage("ar", "addConnection")).toBe("＋ إضافة اتصال");
+    expect(getShellMessage("en", "deleteConnection")).toBe("Delete connection");
     expect(getShellViewTitle("ar", "sessions")).toBe("سجل الجلسات");
     expect(getShellViewTitle("en", "sessions")).toBe("Session history");
   });
