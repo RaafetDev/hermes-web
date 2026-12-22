@@ -233,7 +233,7 @@ async function pollTelegramOnboarding(service: HermesMessagingService, generatio
       telegramPhase.value = "ready";
       telegramBotUsername.value = status.bot_username ?? "";
       const ownerId = status.owner_user_id?.trim() ?? "";
-      if (/^\\d+$/.test(ownerId) && !telegramAllowedIds.value.includes(ownerId)) {
+      if (/^\d+$/.test(ownerId) && !telegramAllowedIds.value.includes(ownerId)) {
         telegramAllowedIds.value = [...telegramAllowedIds.value, ownerId];
       }
       clearTelegramTimers();
@@ -290,7 +290,7 @@ async function startTelegramOnboarding(): Promise<void> {
 }
 function addTelegramAllowedId(): void {
   const value = telegramNewAllowedId.value.trim();
-  if (!/^\\d+$/.test(value)) {
+  if (!/^\d+$/.test(value)) {
     telegramError.value = "Allowed Telegram user IDs must be numeric.";
     return;
   }
