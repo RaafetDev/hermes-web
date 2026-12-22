@@ -102,7 +102,7 @@ const arabic: Record<keyof typeof english, string> = {
   active: "النشط"
 };
 
-export const shellMessages: Record<ShellLocale, typeof english> = {
+export const shellMessages: Record<ShellLocale, Record<keyof typeof english, string>> = {
   en: english,
   ar: arabic
 };
