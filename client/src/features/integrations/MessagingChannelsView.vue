@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import type { MessagingEnvVarField, MessagingPlatform, MessagingPlatformUpdateResponse } from "@hermes-web/shared/types";
 import { HermesMessagingService } from "../../services/messaging/messagingService";
 import { messagingAppliedLive, messagingOptimisticState, messagingRestartPending, messagingRestartReason, validateMessagingEnvField } from "./messagingModel";
 
-const props = defineProps<{ service: HermesMessagingService }>();
+const props = defineProps<{ service: HermesMessagingService; refreshKey?: number }>();
 const platforms = ref<MessagingPlatform[]>([]);
 const available = ref<NonNullable<Awaited<ReturnType<HermesMessagingService["getPlatforms"]>>["available"]>>([]);
 const envPath = ref("~/.hermes/.env");
@@ -39,16 +39,40 @@ function stateLabel(state?: string): string {
 function appliedMessage(id: string, result: MessagingPlatformUpdateResponse, fallback: string): string {
   return messagingAppliedLive(result) ? `${id} updated live` : messagingRestartReason(result, fallback);
 }
+let loadingRequest = false;
+let pendingLoad = false;
+let alive = true;
+
 async function load(): Promise<void> {
-  loading.value = true; error.value = "";
+  if (loadingRequest) {
+    pendingLoad = true;
+    return;
+  }
+  loadingRequest = true;
+  loading.value = true;
   try {
-    const result = await props.service.getPlatforms();
-    platforms.value = result.platforms ?? [];
-    available.value = result.available ?? [];
-    envPath.value = result.env_path;
-    gatewayStartCommand.value = result.gateway_start_command;
-  } catch (cause) { error.value = cause instanceof Error ? cause.message : "Could not load messaging channels."; }
-  finally { loading.value = false; }
+    do {
+      pendingLoad = false;
+      error.value = "";
+      const service = props.service;
+      try {
+        const result = await service.getPlatforms();
+        if (alive && service === props.service) {
+          platforms.value = result.platforms ?? [];
+          available.value = result.available ?? [];
+          envPath.value = result.env_path;
+          gatewayStartCommand.value = result.gateway_start_command;
+        }
+      } catch (cause) {
+        if (alive && service === props.service) {
+          error.value = cause instanceof Error ? cause.message : "Could not load messaging channels.";
+        }
+      }
+    } while (pendingLoad && alive);
+  } finally {
+    loadingRequest = false;
+    if (alive) loading.value = false;
+  }
 }
 async function toggle(platform: MessagingPlatform, enabled: boolean): Promise<void> {
   if (platform.relay_exclusive || platform.disabled_by_relay || toggling.value) return;
@@ -151,8 +175,23 @@ function docsUrl(platform: MessagingPlatform): string | null {
   try { const url = new URL(platform.docs_url ?? ""); return url.protocol === "https:" ? url.href : null; }
   catch { return null; }
 }
-watch(() => props.service, () => { platforms.value = []; available.value = []; restartPending.value = new Set(); void load(); });
+watch(() => props.refreshKey, (value, previous) => {
+  if (value !== previous) void load();
+});
+watch(() => props.service, () => {
+  platforms.value = [];
+  available.value = [];
+  restartPending.value = new Set();
+  testResults.value = {};
+  configPlatformId.value = "";
+  if (loadingRequest) pendingLoad = true;
+  else void load();
+});
 onMounted(() => void load());
+onUnmounted(() => {
+  alive = false;
+  pendingLoad = false;
+});
 </script>
 
 <template>
