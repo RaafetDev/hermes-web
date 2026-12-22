@@ -10,6 +10,7 @@ function mountView(options: {
   profiles?: SavedConnectionProfile[];
   activeUrl?: string;
   locked?: boolean;
+  locale?: "en" | "ar";
 } = {}) {
   const host = document.createElement("div");
   document.body.append(host);
@@ -22,6 +23,7 @@ function mountView(options: {
     profiles: options.profiles ?? [],
     activeUrl: options.activeUrl ?? "https://dashboard.test/",
     locked: options.locked ?? false,
+    locale: options.locale,
     onSelect: events.select,
     onSave: events.save,
     onRemove: events.remove
@@ -83,6 +85,19 @@ describe("ConnectionsView", () => {
     await nextTick();
     button(host, "Delete connection").click();
     expect(events.remove).toHaveBeenCalledWith("home");
+  });
+
+
+  it("renders the saved-connection workflow in Arabic when selected", async () => {
+    const { host } = mountView({ locale: "ar" });
+    expect(host.textContent).toContain("الاتصالات");
+    expect(button(host, "＋ إضافة اتصال")).toBeInstanceOf(HTMLButtonElement);
+    button(host, "＋ إضافة اتصال").click();
+    await nextTick();
+    expect(host.textContent).toContain("اسم الاتصال");
+    expect(host.textContent).toContain("عنوان URL الأساسي للوحة التحكم");
+    expect(button(host, "حفظ الاتصال")).toBeInstanceOf(HTMLButtonElement);
+    expect(button(host, "إلغاء")).toBeInstanceOf(HTMLButtonElement);
   });
 
   it("disables profile editing and switching while the profile lock is active", async () => {
