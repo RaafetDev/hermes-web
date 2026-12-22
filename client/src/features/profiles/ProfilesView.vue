@@ -11,6 +11,7 @@ import { HermesProfileService } from "../../services/profiles/profileService";
 import type { HermesModelService } from "../../services/models/modelService";
 import type { HermesSkillsService } from "../../services/skills/skillsService";
 import type { ShellLocale } from "../../i18n/shellLocale";
+import { getProfilesMessage, type ProfilesMessage } from "./profilesLocale";
 
 const ProfileBuilderView = defineAsyncComponent(() => import("./ProfileBuilderView.vue"));
 
@@ -22,6 +23,9 @@ const props = withDefaults(defineProps<{
   skillsService?: HermesSkillsService | null;
   locale?: ShellLocale;
 }>(), { switchingProfile: null, modelService: null, skillsService: null, locale: "en" });
+function t(key: ProfilesMessage, values: Record<string, string> = {}): string {
+  return Object.entries(values).reduce((message, [name, value]) => message.replaceAll(`{${name}}`, value), getProfilesMessage(props.locale, key));
+}
 const emit = defineEmits<{ selectProfile: [name: string] }>();
 
 const profiles = ref<ProfileInfo[]>([]);
@@ -79,7 +83,7 @@ async function load(): Promise<void> {
     const response = await props.service.getProfiles();
     profiles.value = response.profiles ?? [];
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Failed to load profiles.";
+    error.value = cause instanceof Error ? cause.message : t("failedLoad");
   } finally {
     loading.value = false;
   }
@@ -95,7 +99,7 @@ function openBuilder(): void {
 }
 async function handleBuilderCreated(name: string): Promise<void> {
   builderOpen.value = false;
-  notice.value = "Profile \"" + name + "\" created";
+  notice.value = t("created", { name });
   await load();
 }
 
@@ -142,11 +146,11 @@ function selectProfile(name: string): void {
 async function saveClone(): Promise<void> {
   const name = nameValue.value.trim();
   if (!target.value) return;
-  if (!name) { dialogError.value = "Profile name is required"; return; }
+  if (!name) { dialogError.value = t("profileNameRequired"); return; }
   if (validateProfileName(name)) { dialogError.value = validateProfileName(name) ?? ""; return; }
   await perform(
     async () => props.service.createProfile({ name, clone_from: target.value!.name }),
-    `Profile "${target.value.name}" cloned to "${name}"`
+    t("cloned", { from: target.value.name, to: name })
   );
 }
 
@@ -157,7 +161,7 @@ async function saveRename(): Promise<void> {
   if (validateProfileName(name)) { dialogError.value = validateProfileName(name) ?? ""; return; }
   if (name === target.value.name) { closeDialog(); return; }
   const oldName = target.value.name;
-  await perform(async () => props.service.renameProfile(oldName, { new_name: name }), `Profile renamed to "${name}"`, () => {
+  await perform(async () => props.service.renameProfile(oldName, { new_name: name }), t("renamed", { name }), () => {
     if (props.activeProfile === oldName) emit("selectProfile", name);
   });
 }
@@ -167,20 +171,20 @@ async function saveDescription(): Promise<void> {
   const name = target.value.name;
   await perform(
     async () => props.service.updateProfileDescription(name, { description: descriptionValue.value }),
-    `Description updated for "${name}"`
+    t("descriptionUpdated", { name })
   );
 }
 
 async function saveModel(): Promise<void> {
   if (!target.value) return;
   if (!providerValue.value.trim() || !modelValue.value.trim()) {
-    dialogError.value = "Provider and model are required.";
+    dialogError.value = t("providerModelRequired");
     return;
   }
   const name = target.value.name;
   await perform(
     async () => props.service.updateProfileModel(name, { provider: providerValue.value.trim(), model: modelValue.value.trim() }),
-    `Model settings updated for "${name}"`
+    t("modelUpdated", { name })
   );
 }
 
@@ -190,7 +194,7 @@ async function loadSoul(name: string): Promise<void> {
     const response = await props.service.getProfileSoul(name);
     soulValue.value = response.content;
   } catch (cause) {
-    dialogError.value = cause instanceof Error ? cause.message : "Failed to load profile soul.";
+    dialogError.value = cause instanceof Error ? cause.message : t("failedSoul");
   } finally {
     soulLoading.value = false;
   }
@@ -201,7 +205,7 @@ async function saveSoul(): Promise<void> {
   const name = target.value.name;
   await perform(
     async () => props.service.updateProfileSoul(name, { content: soulValue.value }),
-    `Soul updated for "${name}"`
+    t("soulUpdated", { name })
   );
 }
 
@@ -211,7 +215,7 @@ async function loadSetupCommand(name: string): Promise<void> {
     const response = await props.service.getProfileSetupCommand(name);
     setupCommand.value = response.command;
   } catch (cause) {
-    dialogError.value = cause instanceof Error ? cause.message : "Failed to load setup command.";
+    dialogError.value = cause instanceof Error ? cause.message : t("failedSetup");
   } finally {
     setupLoading.value = false;
   }
@@ -220,9 +224,9 @@ async function loadSetupCommand(name: string): Promise<void> {
 async function copySetupCommand(): Promise<void> {
   try {
     await navigator.clipboard.writeText(setupCommand.value);
-    notice.value = "Setup command copied.";
+    notice.value = t("setupCopied");
   } catch {
-    dialogError.value = "Clipboard access is unavailable in this browser.";
+    dialogError.value = t("clipboardUnavailable");
   }
 }
 
@@ -233,13 +237,13 @@ async function autoDescribe(profile: ProfileInfo): Promise<void> {
   try {
     const result = await props.service.describeProfileAuto(profile.name, { overwrite: true });
     if (!result.ok) {
-      notice.value = `Auto-description failed: ${result.reason ?? "unknown reason"}`;
+      notice.value = t("autoDescriptionFailed", { reason: result.reason ?? "unknown reason" });
     } else {
-      notice.value = `Profile "${profile.name}" auto-described.`;
+      notice.value = t("autoDescribed", { name: profile.name });
       await load();
     }
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Auto-description failed.";
+    error.value = cause instanceof Error ? cause.message : t("autoDescriptionFailed", { reason: "unknown reason" });
   } finally {
     busy.value = false;
   }
@@ -248,7 +252,7 @@ async function autoDescribe(profile: ProfileInfo): Promise<void> {
 async function deleteProfile(): Promise<void> {
   if (!target.value) return;
   const name = target.value.name;
-  await perform(async () => props.service.deleteProfile(name), `Profile "${name}" deleted`, () => {
+  await perform(async () => props.service.deleteProfile(name), t("deleted", { name }), () => {
     if (props.activeProfile === name) emit("selectProfile", "default");
   });
 }
@@ -265,7 +269,7 @@ async function perform(action: () => Promise<unknown>, successMessage: string, a
     after?.();
     await load();
   } catch (cause) {
-    dialogError.value = cause instanceof Error ? cause.message : "The profile operation failed.";
+    dialogError.value = cause instanceof Error ? cause.message : t("operationFailed");
   } finally {
     busy.value = false;
   }
