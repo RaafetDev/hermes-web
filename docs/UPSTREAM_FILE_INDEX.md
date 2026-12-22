@@ -811,7 +811,7 @@ The recursive upstream Git tree contains **1540 files** (1773 total tree/blob en
 | `app/src/main/java/com/m57/hermescontrol/ui/profiles/components/ProfileBuilderView.kt` | kt | client/src/features/profiles/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/profiles/components/SkillsStep.kt` | kt | client/src/features/profiles/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/projects/ProjectsScreen.kt` | kt | client/src/features/projects/ | NOT_ANALYZED |
-| `app/src/main/java/com/m57/hermescontrol/ui/projects/ProjectsViewModel.kt` | kt | client/src/features/projects/ | NOT_ANALYZED |
+| `app/src/main/java/com/m57/hermescontrol/ui/projects/ProjectsViewModel.kt` | kt | client/src/features/projects/ | PARTIAL |
 | `app/src/main/java/com/m57/hermescontrol/ui/projects/RemoteFolderPickerDialog.kt` | kt | client/src/features/projects/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/providers/ProvidersScreen.kt` | kt | client/src/features/providers/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/providers/ProvidersViewModel.kt` | kt | client/src/features/providers/ | NOT_ANALYZED |
