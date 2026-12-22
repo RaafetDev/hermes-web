@@ -232,6 +232,7 @@ describe("ProfileBuilderView", () => {
       command: null,
       args: null
     }]);
+  });
 
   it("renders the profile builder workflow in Arabic when selected", async () => {
     const service = { createProfile: vi.fn().mockResolvedValue(undefined) } as unknown as HermesProfileService;
@@ -261,6 +262,5 @@ describe("ProfileBuilderView", () => {
     next().click();
     await waitForText(host, "خوادم MCP");
     expect(host.textContent).toContain("إضافة خادم MCP");
-  });
   });
 });
