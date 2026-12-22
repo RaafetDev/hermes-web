@@ -13,7 +13,31 @@ const isArchived=(p:ProjectInfo)=>p.archived===true||p.archived===1;
 const isPrimary=(f:{is_primary?:boolean|number|null})=>f.is_primary===true||f.is_primary===1;
 const visible=computed(()=>projects.value.filter(p=>isArchived(p)===(filter.value==="archived")&&(!query.value.trim()||p.name.toLowerCase().includes(query.value.trim().toLowerCase())||p.folders.some(f=>f.path.toLowerCase().includes(query.value.trim().toLowerCase())))));
 const archivedCount=computed(()=>projects.value.filter(isArchived).length);
-async function load(){const id=++loadGeneration;const scope=scopeGeneration;const service=props.service;loading.value=true;error.value="";try{const [p,s]=await Promise.all([service.list(),service.discoveredRepos()]);if(id!==loadGeneration||scope!==scopeGeneration||service!==props.service)return;projects.value=p;suggestions.value=s.filter(r=>!p.some(x=>x.folders.some(f=>f.path===r.root)));}catch(e){if(id===loadGeneration&&scope===scopeGeneration&&service===props.service)error.value=e instanceof Error?e.message:"Could not load projects";}finally{if(id===loadGeneration&&scope===scopeGeneration&&service===props.service)loading.value=false;}}
+let loadingRequest = false;
+let pendingLoad = false;
+async function load(){
+  if(loadingRequest){pendingLoad=true;return;}
+  loadingRequest=true;
+  try{
+    do{
+      pendingLoad=false;
+      const id=++loadGeneration,scope=scopeGeneration,service=props.service;
+      loading.value=true;error.value="";
+      try{
+        const [p,s]=await Promise.all([service.list(),service.discoveredRepos()]);
+        if(id===loadGeneration&&scope===scopeGeneration&&service===props.service){
+          projects.value=p;
+          suggestions.value=s.filter(r=>!p.some(x=>x.folders.some(f=>f.path===r.root)));
+        }
+      }catch(e){
+        if(id===loadGeneration&&scope===scopeGeneration&&service===props.service)
+          error.value=e instanceof Error?e.message:"Could not load projects";
+      }finally{
+        if(id===loadGeneration&&scope===scopeGeneration&&service===props.service)loading.value=false;
+      }
+    }while(pendingLoad);
+  }finally{loadingRequest=false;}
+}
 function create(r?:DiscoveredRepo){editor.value={id:null,name:r?.label??"",description:"",color:null,folder:r?.root??""};}
 function edit(p:ProjectInfo){editor.value={id:p.id,name:p.name,description:p.description??"",color:p.color??null,folder:""};}
 async function save(){const d=editor.value;if(!d||saving.value)return;if(!d.name.trim()){error.value="Project name is required";return;}const service=props.service,scope=scopeGeneration;saving.value=true;try{if(d.id)await service.update(d.id,d.name.trim(),d.description.trim(),d.color);else await service.create(d.name.trim(),d.folder.trim()||null,d.color);if(scope!==scopeGeneration||service!==props.service)return;editor.value=null;notice.value=d.id?"Project updated":"Project created";await load();}catch(e){if(scope===scopeGeneration&&service===props.service)error.value=e instanceof Error?e.message:"Could not save project";}finally{if(scope===scopeGeneration&&service===props.service)saving.value=false;}}
@@ -23,7 +47,7 @@ async function removeFolder(p:ProjectInfo,path:string){if(!window.confirm("Remov
 async function primaryFolder(p:ProjectInfo,path:string){await mutate(p,()=>props.service.setPrimaryFolder(p.id,path),"Primary folder updated");}
 async function archive(p:ProjectInfo){const next=!isArchived(p);await mutate(p,()=>props.service.setArchived(p.id,next),next?"Project archived":"Project restored");}
 async function remove(){const p=deleteProject.value;if(!p)return;deleteProject.value=null;await mutate(p,()=>props.service.delete(p.id),"Project deleted");}
-watch(()=>props.service,()=>{scopeGeneration++;loadGeneration++;projects.value=[];suggestions.value=[];editor.value=null;folderProject.value=null;deleteProject.value=null;void load();});
+watch(()=>props.service,()=>{scopeGeneration++;loadGeneration++;projects.value=[];suggestions.value=[];editor.value=null;folderProject.value=null;deleteProject.value=null;pendingLoad=true;if(!loadingRequest)void load();});
 watch(()=>props.refreshKey,(value,previous)=>{if(value!==previous)void load();});
 onMounted(()=>void load());
 </script>
