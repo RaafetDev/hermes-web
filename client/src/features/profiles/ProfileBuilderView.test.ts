@@ -1,0 +1,101 @@
+/** @vitest-environment jsdom */
+import { createApp, defineComponent, h, nextTick } from "vue";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { CreateProfileRequest, ProfileInfo } from "@hermes-web/shared/types";
+import type { HermesProfileService } from "../../services/profiles/profileService";
+import type { HermesModelService } from "../../services/models/modelService";
+import type { HermesSkillsService } from "../../services/skills/skillsService";
+import ProfileBuilderView from "./ProfileBuilderView.vue";
+
+const mounts: Array<{ unmount: () => void; host: HTMLElement }> = [];
+
+async function settle(): Promise<void> {
+  await Promise.resolve();
+  await nextTick();
+  await Promise.resolve();
+  await nextTick();
+}
+
+function setInput(host: HTMLElement, placeholder: string, value: string): void {
+  const input = [...host.querySelectorAll<HTMLInputElement>("input")].find(item => item.placeholder === placeholder);
+  if (!input) throw new Error("Missing input: " + placeholder);
+  input.value = value;
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+afterEach(() => {
+  for (const mount of mounts.splice(0)) {
+    mount.unmount();
+    mount.host.remove();
+  }
+});
+
+describe("ProfileBuilderView", () => {
+  it("creates a profile from the five-step identity, model, skills and MCP flow", async () => {
+    const request = vi.fn().mockResolvedValue({ name: "studio_agent" } as ProfileInfo);
+    const service = { createProfile: request } as unknown as HermesProfileService;
+    const modelService = {
+      getModelOptions: vi.fn().mockResolvedValue({ providers: [] })
+    } as unknown as HermesModelService;
+    const skillsService = {
+      getSkills: vi.fn().mockResolvedValue([]),
+      searchHub: vi.fn().mockResolvedValue({ results: [] })
+    } as unknown as HermesSkillsService;
+    const host = document.createElement("div");
+    document.body.append(host);
+    const Root = defineComponent({
+      setup: () => () => h(ProfileBuilderView, {
+        service, modelService, skillsService
+      })
+    });
+    const app = createApp(Root);
+    app.mount(host);
+    mounts.push({ unmount: () => app.unmount(), host });
+    await settle();
+
+    setInput(host, "my-agent-profile", "studio_agent");
+    const next = () => [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent?.trim() === "Next")!;
+    next().click();
+    await settle();
+    expect(host.textContent).toContain("Model configuration");
+
+    next().click();
+    await settle();
+    expect(host.textContent).toContain("Skills");
+
+    next().click();
+    await settle();
+    expect(host.textContent).toContain("MCP servers");
+    setInput(host, "my-server", "local-tools");
+    setInput(host, "npx", "npx");
+    setInput(host, "-y package-name", "-y @example/mcp");
+    [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent?.trim() === "Add MCP server")!.click();
+    await settle();
+
+    next().click();
+    await settle();
+    expect(host.textContent).toContain("Review");
+    [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent?.trim() === "Create profile")!.click();
+    await settle();
+
+    const body = request.mock.calls[0]![0] as CreateProfileRequest;
+    expect(body).toEqual({
+      name: "studio_agent",
+      description: null,
+      provider: null,
+      model: null,
+      mcp_servers: [{
+        name: "local-tools",
+        transport: "stdio",
+        url: null,
+        command: "npx",
+        args: ["-y", "@example/mcp"]
+      }],
+      keep_skills: null,
+      hub_skills: null,
+      no_skills: null
+    });
+    expect(modelService.getModelOptions).toHaveBeenCalledTimes(1);
+    expect(skillsService.getSkills).toHaveBeenCalledTimes(1);
+  });
+});
