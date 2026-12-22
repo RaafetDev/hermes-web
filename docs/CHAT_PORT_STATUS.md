@@ -90,3 +90,10 @@ The upstream `ui/chat/` package contains 189 Kotlin source files. The 8,899-line
 ## Outbox storage and privacy
 
 The browser outbox stores pending prompt text and attachment metadata in origin-scoped IndexedDB; original attachment Blob bytes are stored separately in origin-scoped IndexedDB and keyed by the local send receipt. Its scope key is a SHA-256 fingerprint of the normalized dashboard URL plus a stable authentication identity (token fingerprint or provider/username); raw passwords, access tokens and WebSocket tickets are never stored. IndexedDB is not encrypted by this application; same-origin script execution (including an XSS vulnerability) can read it. The UI exposes the outbox as a local receipt/recovery surface, not as a secure vault. Legacy attachment URIs that are not `file:` are quarantined as REJECTED and are never replayed.
+
+
+## Recent browser voice-input work
+
+The web composer now provides a browser-native voice-note hold gesture: a 600 ms hold starts recording, release requests transcription, sliding upward locks the recording, and sliding left cancels it. A live 14-sample microphone level meter is shown while recording. A short press remains the separate dictation path. The gesture thresholds and microphone-level normalization have deterministic unit tests.
+
+This is a browser interaction port, not proof of full Android parity: browser pointer behavior, haptic feedback, animation timing and live Gateway transcription behavior still require end-to-end device/browser validation.
