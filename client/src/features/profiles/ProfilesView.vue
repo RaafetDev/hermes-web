@@ -358,7 +358,7 @@ function startClone(profile: ProfileInfo): void {
 
     <div v-if="dialog" class="profile-scrim" role="presentation" @click.self="closeDialog" @keydown.esc="closeDialog" tabindex="-1">
       <section class="profile-dialog" role="dialog" aria-modal="true" :aria-label="dialog">
-        <template v-else-if="dialog === 'clone'">
+        <template v-if="dialog === 'clone'">
           <h2>Clone profile</h2>
           <p class="muted">Clone from “{{ target?.name }}”.</p>
           <form class="profile-form" @submit.prevent="saveClone">
