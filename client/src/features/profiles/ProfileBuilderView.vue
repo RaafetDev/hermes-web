@@ -12,12 +12,16 @@ import {
 import type { HermesProfileService } from "../../services/profiles/profileService";
 import type { HermesModelService } from "../../services/models/modelService";
 import type { HermesSkillsService } from "../../services/skills/skillsService";
+import { getProfileBuilderMessage, type ProfileBuilderLocale, type ProfileBuilderMessage } from "./profileBuilderLocale";
 
 const props = defineProps<{
   service: HermesProfileService;
   modelService: HermesModelService | null;
   skillsService: HermesSkillsService | null;
+  locale?: ProfileBuilderLocale;
 }>();
+function t(key: ProfileBuilderMessage): string { return getProfileBuilderMessage(props.locale ?? "en", key); }
+function countText(key: "selectedInstalledSkills" | "hubAdditions", count: number): string { return t(key).replace("{count}", String(count)); }
 const emit = defineEmits<{ cancel: []; created: [name: string] }>();
 
 const step = ref(1);
@@ -48,8 +52,8 @@ const nameError = computed(() => name.value.trim() ? validateProfileName(name.va
 const provider = computed(() => modelProviders.value.find(item => item.slug === selectedProvider.value) ?? null);
 const modelOptions = computed(() => provider.value?.models ?? []);
 const currentStepLabel = computed(() => [
-  "Identity", "Model", "Skills", "MCP servers", "Review"
-][step.value - 1] ?? "Review");
+  t("identityStep"), t("modelStep"), t("skillsStep"), t("mcpStep"), t("reviewStep")
+][step.value - 1] ?? t("reviewStep"));
 
 async function loadBuilderData(): Promise<void> {
   const generation = ++loadGeneration;
@@ -59,7 +63,7 @@ async function loadBuilderData(): Promise<void> {
   error.value = "";
   if (!modelService || !skillsService) {
     loadingData.value = false;
-    error.value = "Model and skills services are unavailable for this profile.";
+    error.value = t("modelSkillsUnavailable");
     return;
   }
   try {
@@ -71,7 +75,7 @@ async function loadBuilderData(): Promise<void> {
     modelProviders.value = models.providers;
     availableSkills.value = skills;
   } catch (cause) {
-    if (generation === loadGeneration) error.value = cause instanceof Error ? cause.message : "Could not load profile builder data.";
+    if (generation === loadGeneration) error.value = cause instanceof Error ? cause.message : t("builderLoadFailed");
   } finally {
     if (generation === loadGeneration) loadingData.value = false;
   }
@@ -89,7 +93,7 @@ async function searchHubSkills(): Promise<void> {
     const response = await props.skillsService.searchHub(query);
     hubSearchResults.value = response.results;
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Could not search Hermes Hub.";
+    error.value = cause instanceof Error ? cause.message : t("hubSearchFailed");
   } finally {
     searchingHub.value = false;
   }
@@ -112,7 +116,7 @@ function toggleSkill(skillName: string): void {
 
 function addMcpServer(): void {
   const serverName = mcpName.value.trim();
-  if (!serverName) { error.value = "MCP server name is required."; return; }
+  if (!serverName) { error.value = t("mcpNameRequired"); return; }
   const config: McpServerConfigInput = {
     name: serverName,
     transport: mcpTransport.value,
@@ -123,11 +127,11 @@ function addMcpServer(): void {
       : null
   };
   if (mcpTransport.value === "stdio" && !config.command) {
-    error.value = "A command is required for stdio MCP servers.";
+    error.value = t("stdioCommandRequired");
     return;
   }
   if (mcpTransport.value !== "stdio" && !config.url) {
-    error.value = "A URL is required for SSE MCP servers.";
+    error.value = t("sseUrlRequired");
     return;
   }
   mcpServers.value = [...mcpServers.value, config];
@@ -144,7 +148,7 @@ function removeMcpServer(nameToRemove: string): void {
 function nextStep(): void {
   error.value = "";
   if (step.value === 1) {
-    if (!name.value.trim()) { error.value = "Profile name is required."; return; }
+    if (!name.value.trim()) { error.value = t("nameRequired"); return; }
     if (nameError.value) { error.value = nameError.value; return; }
   }
   step.value = Math.min(5, step.value + 1);
@@ -158,7 +162,7 @@ async function createProfile(): Promise<void> {
   const profileName = name.value.trim();
   if (!profileName || nameError.value) {
     step.value = 1;
-    error.value = nameError.value ?? "Profile name is required.";
+    error.value = nameError.value ?? t("nameRequired");
     return;
   }
   const body: CreateProfileRequest = {
@@ -178,7 +182,7 @@ async function createProfile(): Promise<void> {
     await props.service.createProfile(body);
     created = true;
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Could not create profile.";
+    error.value = cause instanceof Error ? cause.message : t("createFailed");
   } finally {
     busy.value = false;
   }
