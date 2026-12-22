@@ -2545,6 +2545,7 @@ function stopVoiceRecording(discard = false): void {
       voiceRecorder = null;
       voiceRecording.value = false;
       voiceChunks = [];
+      resetVoiceHoldState();
       releaseVoiceStream();
     }
   }
@@ -2596,7 +2597,7 @@ function beginVoiceHold(event: PointerEvent): void {
   }, VOICE_HOLD_ARM_MS);
 }
 function moveVoiceHold(event: PointerEvent): void {
-  if (voiceHoldPointerId !== event.pointerId || voiceHoldLocked.value) return;
+  if (voiceHoldPointerId !== event.pointerId || voiceHoldLocked.value || voiceHoldCancelPending) return;
   const deltaX = event.clientX - voiceHoldStartX;
   const deltaY = event.clientY - voiceHoldStartY;
   const action = classifyVoiceHoldMove(deltaX, deltaY);
