@@ -89,13 +89,18 @@ import { cleanupExpiredSharedInbox, readSharedInbox, writeSharedInbox, type Shar
 const ProfileLockPanel = defineAsyncComponent(() => import("./features/profiles/ProfileLockPanel.vue"));
 import { isProfileLockDestinationAllowed, isProfileLockProfileAllowed, profileLockPolicyState, refreshProfileLockPolicy } from "./services/profiles/profileLockRuntime";
 import { PROFILE_LOCK_STORAGE_KEY } from "./services/profiles/profileLockStore";
+import { getShellMessage, getShellViewTitle, type ShellLocale } from "./i18n/shellLocale";
 
 const storedTheme = localStorage.getItem("hermes-theme");
 const storedMode = localStorage.getItem("hermes-mode");
 const storedDirection = localStorage.getItem("hermes-direction");
+const storedLocale = localStorage.getItem("hermes-locale");
 const theme = ref<ThemeName>(themeOptions.some((item) => item.id === storedTheme) ? storedTheme as ThemeName : "default");
 const mode = ref<ThemeMode>(storedMode === "light" || storedMode === "dark" ? storedMode : "system");
 const direction = ref<"ltr" | "rtl">(storedDirection === "rtl" ? "rtl" : "ltr");
+const locale = ref<ShellLocale>(storedLocale === "ar" ? "ar" : "en");
+function shellText(key: Parameters<typeof getShellMessage>[1]): string { return getShellMessage(locale.value, key); }
+const activeViewTitle = computed(() => getShellViewTitle(locale.value, activeView.value));
 const systemDark = ref(window.matchMedia("(prefers-color-scheme: dark)").matches);
 const resolvedMode = computed(() => resolveMode(mode.value, systemDark.value));
 const currentThemeLabel = computed(() => themeOptions.find((item) => item.id === theme.value)?.label ?? "Default / Slate");
@@ -312,6 +317,10 @@ watch([theme, resolvedMode], ([nextTheme, nextMode]) => {
 watch(direction, (value) => {
   document.documentElement.dir = value;
   localStorage.setItem("hermes-direction", value);
+}, { immediate: true });
+watch(locale, (value) => {
+  document.documentElement.lang = value;
+  localStorage.setItem("hermes-locale", value);
 }, { immediate: true });
 function clearReconnectTimer(): void {
   if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
@@ -946,51 +955,51 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="app-shell">
+  <div class="app-shell" :lang="locale" :dir="direction">
     <aside class="sidebar">
       <div class="brand"><span class="brand-mark">H</span><span>Hermes Web</span></div>
-      <nav class="side-nav" aria-label="Main navigation">
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'overview' }" type="button" @click="activeView = 'overview'">Overview</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'connections' }" type="button" :disabled="profileLockPolicyState.enabled" @click="activeView = 'connections'">Connections</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'config' }" type="button" :disabled="!configService" @click="activeView = 'config'">Configuration</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'system' }" type="button" :disabled="!systemService" @click="activeView = 'system'">System</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'mcp' }" type="button" :disabled="!mcpService" @click="activeView = 'mcp'">MCP servers</button>
-         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'toolsets' }" type="button" :disabled="!toolsetsService" @click="activeView = 'toolsets'">Toolsets</button>
-         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'files' }" type="button" :disabled="!filesService" @click="activeView = 'files'">Files</button>
-         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'projects' }" type="button" :disabled="!projectsService || gatewayStatus !== 'ready'" @click="activeView = 'projects'">Projects</button>
-         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'kanban' }" type="button" :disabled="!kanbanService" @click="activeView = 'kanban'">Kanban</button>
-         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'messaging' }" type="button" :disabled="!messagingService" @click="activeView = 'messaging'">Messaging channels</button>
-         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'accountConnectors' }" type="button" :disabled="!accountConnectorsService || gatewayStatus !== 'ready'" @click="activeView = 'accountConnectors'">Account connectors</button>
-         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'vault' }" type="button" :disabled="!vaultService || gatewayStatus !== 'ready'" @click="activeView = 'vault'">Credential vault</button>
-         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'hostedRooms' }" type="button" :disabled="!hostedRoomsService || gatewayStatus !== 'ready'" @click="activeView = 'hostedRooms'">Hosted rooms</button>
-         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'plugins' }" type="button" :disabled="!pluginsService || gatewayStatus !== 'ready'" @click="activeView = 'plugins'">Plugins</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'sessions' }" type="button" :disabled="!sessionService" @click="activeView = 'sessions'">Sessions</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'chat' }" type="button" :disabled="!sessionService || !gatewaySocket || gatewayStatus !== 'ready'" @click="activeView = 'chat'">Chat</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'localModels' }" type="button" :disabled="!localModelsService" @click="activeView = 'localModels'">Local models</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'memory' }" type="button" :disabled="!memoryService" @click="activeView = 'memory'">Memory</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'skills' }" type="button" :disabled="!skillsService" @click="activeView = 'skills'">Skills</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'models' }" type="button" :disabled="!modelService" @click="activeView = 'models'">Models</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'cron' }" type="button" :disabled="!cronService" @click="activeView = 'cron'">Cron jobs</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'webhooks' }" type="button" :disabled="!webhookService" @click="activeView = 'webhooks'">Webhooks</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'profiles' }" type="button" :disabled="!profileService" @click="activeView = 'profiles'">Profiles</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'bots' }" type="button" :disabled="!profileService || !botRosterService || gatewayStatus !== 'ready'" @click="activeView = 'bots'">Bots</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'analytics' }" type="button" :disabled="!analyticsService" @click="activeView = 'analytics'">Analytics</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'achievements' }" type="button" :disabled="!achievementsService" @click="activeView = 'achievements'">Achievements</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'logs' }" type="button" :disabled="!logsService" @click="activeView = 'logs'">Logs</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'pairing' }" type="button" :disabled="!pairingService" @click="activeView = 'pairing'">Pairing</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'keys' }" type="button" :disabled="!keysService" @click="activeView = 'keys'">Environment keys</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'billing' }" type="button" :disabled="!billingService" @click="activeView = 'billing'">Billing &amp; plan</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'providers' }" type="button" :disabled="!providersService" @click="activeView = 'providers'">Providers</button>
+      <nav class="side-nav" :aria-label="shellText("overview")">
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'overview' }" type="button" @click="activeView = 'overview'">{{ shellText("overview") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'connections' }" type="button" :disabled="profileLockPolicyState.enabled" @click="activeView = 'connections'">{{ shellText("connections") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'config' }" type="button" :disabled="!configService" @click="activeView = 'config'">{{ shellText("config") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'system' }" type="button" :disabled="!systemService" @click="activeView = 'system'">{{ shellText("system") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'mcp' }" type="button" :disabled="!mcpService" @click="activeView = 'mcp'">{{ shellText("mcp") }}</button>
+         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'toolsets' }" type="button" :disabled="!toolsetsService" @click="activeView = 'toolsets'">{{ shellText("toolsets") }}</button>
+         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'files' }" type="button" :disabled="!filesService" @click="activeView = 'files'">{{ shellText("files") }}</button>
+         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'projects' }" type="button" :disabled="!projectsService || gatewayStatus !== 'ready'" @click="activeView = 'projects'">{{ shellText("projects") }}</button>
+         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'kanban' }" type="button" :disabled="!kanbanService" @click="activeView = 'kanban'">{{ shellText("kanban") }}</button>
+         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'messaging' }" type="button" :disabled="!messagingService" @click="activeView = 'messaging'">{{ shellText("messaging") }}</button>
+         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'accountConnectors' }" type="button" :disabled="!accountConnectorsService || gatewayStatus !== 'ready'" @click="activeView = 'accountConnectors'">{{ shellText("accountConnectors") }}</button>
+         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'vault' }" type="button" :disabled="!vaultService || gatewayStatus !== 'ready'" @click="activeView = 'vault'">{{ shellText("vault") }}</button>
+         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'hostedRooms' }" type="button" :disabled="!hostedRoomsService || gatewayStatus !== 'ready'" @click="activeView = 'hostedRooms'">{{ shellText("hostedRooms") }}</button>
+         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'plugins' }" type="button" :disabled="!pluginsService || gatewayStatus !== 'ready'" @click="activeView = 'plugins'">{{ shellText("plugins") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'sessions' }" type="button" :disabled="!sessionService" @click="activeView = 'sessions'">{{ shellText("sessions") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'chat' }" type="button" :disabled="!sessionService || !gatewaySocket || gatewayStatus !== 'ready'" @click="activeView = 'chat'">{{ shellText("chat") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'localModels' }" type="button" :disabled="!localModelsService" @click="activeView = 'localModels'">{{ shellText("localModels") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'memory' }" type="button" :disabled="!memoryService" @click="activeView = 'memory'">{{ shellText("memory") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'skills' }" type="button" :disabled="!skillsService" @click="activeView = 'skills'">{{ shellText("skills") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'models' }" type="button" :disabled="!modelService" @click="activeView = 'models'">{{ shellText("models") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'cron' }" type="button" :disabled="!cronService" @click="activeView = 'cron'">{{ shellText("cron") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'webhooks' }" type="button" :disabled="!webhookService" @click="activeView = 'webhooks'">{{ shellText("webhooks") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'profiles' }" type="button" :disabled="!profileService" @click="activeView = 'profiles'">{{ shellText("profiles") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'bots' }" type="button" :disabled="!profileService || !botRosterService || gatewayStatus !== 'ready'" @click="activeView = 'bots'">{{ shellText("bots") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'analytics' }" type="button" :disabled="!analyticsService" @click="activeView = 'analytics'">{{ shellText("analytics") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'achievements' }" type="button" :disabled="!achievementsService" @click="activeView = 'achievements'">{{ shellText("achievements") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'logs' }" type="button" :disabled="!logsService" @click="activeView = 'logs'">{{ shellText("logs") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'pairing' }" type="button" :disabled="!pairingService" @click="activeView = 'pairing'">{{ shellText("pairing") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'keys' }" type="button" :disabled="!keysService" @click="activeView = 'keys'">{{ shellText("keys") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'billing' }" type="button" :disabled="!billingService" @click="activeView = 'billing'">{{ shellText("billing") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'providers' }" type="button" :disabled="!providersService" @click="activeView = 'providers'">{{ shellText("providers") }}</button>
       </nav>
-      <div class="sidebar-caption">Project</div>
-      <p class="muted sidebar-copy">Full web port of the Hermes Mobile client.</p>
-      <div class="sidebar-caption">Port status</div>
-      <p class="muted sidebar-copy">Source analysis and feature migration are in progress.</p>
+      <div class="sidebar-caption">{{ shellText("project") }}</div>
+      <p class="muted sidebar-copy">{{ shellText("projectDescription") }}</p>
+      <div class="sidebar-caption">{{ shellText("portStatus") }}</div>
+      <p class="muted sidebar-copy">{{ shellText("portDescription") }}</p>
     </aside>
 
     <main class="main-area">
       <header class="topbar">
-        <div class="topbar-title">{{ activeView === "overview" ? "Overview" : activeView === "connections" ? "Connections" : activeView === "sessions" ? "Session history" : activeView === "chat" ? "Chat" : activeView === "localModels" ? "Local models" : activeView === "memory" ? "Memory" : activeView === "skills" ? "Skills" : activeView === "models" ? "Models" : activeView === "cron" ? "Cron jobs" : activeView === "webhooks" ? "Webhooks" : activeView === "profiles" ? "Profiles" : activeView === "bots" ? "Bots" : activeView === "analytics" ? "Analytics" : activeView === "achievements" ? "Achievements" : activeView === "logs" ? "Logs" : activeView === "pairing" ? "Pairing" : activeView === "keys" ? "Environment keys" : activeView === "billing" ? "Billing & plan" : activeView === "config" ? "Configuration" : activeView === "system" ? "System" : activeView === "mcp" ? "MCP servers" : activeView === "toolsets" ? "Toolsets" : activeView === "plugins" ? "Plugins" : activeView === "files" ? "Files" : activeView === "kanban" ? "Kanban" : activeView === "messaging" ? "Messaging channels" : activeView === "accountConnectors" ? "Account connectors" : activeView === "vault" ? "Credential vault" : activeView === "projects" ? "Projects" : activeView === "hostedRooms" ? "Hosted rooms" : "Providers" }}</div>
+        <div class="topbar-title">{{ activeViewTitle }}</div>
         <div class="control-row">
           <span v-if="profileService" class="muted">Profile: {{ activeProfileId }}</span>
           <span class="muted"><span class="status-dot" :class="{ 'status-success': gatewayStatus === 'ready' }"></span>{{ connectionLabel }}</span>
@@ -1105,30 +1114,37 @@ onUnmounted(() => {
 
         <section class="grid-two">
           <article class="panel">
-            <h2>Appearance</h2>
-            <p class="muted">Presets and semantic colors are extracted from the upstream Android theme implementation.</p>
+            <h2>{{ shellText("appearance") }}</h2>
+            <p class="muted">{{ shellText("appearanceDescription") }}</p>
             <div class="control-row field-spaced">
-              <label for="theme-select">Theme</label>
+              <label for="theme-select">{{ shellText("theme") }}</label>
               <select id="theme-select" class="control" v-model="theme">
                 <option v-for="item in themeOptions" :key="item.id" :value="item.id">{{ item.label }}</option>
               </select>
             </div>
             <div class="control-row field-spaced">
-              <label for="mode-select">Color mode</label>
+              <label for="mode-select">{{ shellText("colorMode") }}</label>
               <select id="mode-select" class="control" v-model="mode">
-                <option value="system">System</option>
-                <option value="light">Light</option>
-                <option value="dark">Dark</option>
+                <option value="system">{{ shellText("systemMode") }}</option>
+                <option value="light">{{ shellText("light") }}</option>
+                <option value="dark">{{ shellText("dark") }}</option>
               </select>
             </div>
             <div class="control-row field-spaced">
-              <label for="direction-select">Direction</label>
+              <label for="direction-select">{{ shellText("direction") }}</label>
               <select id="direction-select" class="control" v-model="direction">
-                <option value="ltr">Left to right</option>
-                <option value="rtl">Right to left</option>
+                <option value="ltr">{{ shellText("leftToRight") }}</option>
+                <option value="rtl">{{ shellText("rightToLeft") }}</option>
               </select>
             </div>
-            <p class="muted" style="margin: 14px 0 0;">Active: {{ currentThemeLabel }} · {{ resolvedMode }}</p>
+            <div class="control-row field-spaced">
+              <label for="locale-select">{{ shellText("language") }}</label>
+              <select id="locale-select" class="control" v-model="locale">
+                <option value="en">English</option>
+                <option value="ar">العربية</option>
+              </select>
+            </div>
+            <p class="muted" style="margin: 14px 0 0;">{{ shellText("active") }}: {{ currentThemeLabel }} · {{ resolvedMode }}</p>
           </article>
 
           <article class="panel">
