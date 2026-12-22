@@ -203,4 +203,49 @@ describe("SessionHistoryView profile scope", () => {
     expect(host.textContent).not.toContain("Old profile session");
     expect(newService.getSessions).toHaveBeenCalledTimes(1);
   });
+  it("refreshes session history when the gateway broadcasts sessions.changed", async () => {
+    let receiveEvent!: (event: import("../../services/gateway/eventParser").ParsedGatewayEvent) => void;
+    const session = (id: string, title: string) => ({
+      id, title, preview: title, source: "chat", last_active: 1_800_000_000, message_count: 1, archived: false
+    });
+    const service = {
+      getSessions: vi.fn()
+        .mockResolvedValueOnce({ sessions: [session("before", "Before change")], total: 1, offset: 0 })
+        .mockResolvedValueOnce({ sessions: [session("after", "After change")], total: 1, offset: 0 })
+    } as unknown as HermesSessionService;
+    const gateway = {
+      status: "ready",
+      addEventListener: vi.fn((listener: typeof receiveEvent) => {
+        receiveEvent = listener;
+        return () => undefined;
+      }),
+      addStatusListener: vi.fn((listener: (status: "ready") => void) => {
+        listener("ready");
+        return () => undefined;
+      }),
+      sendRpc: vi.fn().mockResolvedValue({ sessions: [] })
+    } as unknown as import("../../services/gateway/gatewaySocket").HermesGatewaySocket;
+    const host = document.createElement("div");
+    document.body.append(host);
+    const Root = defineComponent({
+      setup: () => () => h(SessionHistoryView, { service, gateway })
+    });
+    const app = createApp(Root);
+    app.mount(host);
+    mounts.push({ unmount: () => app.unmount(), host });
+    await settle();
+    expect(host.textContent).toContain("Before change");
+    expect(service.getSessions).toHaveBeenCalledTimes(1);
+
+    receiveEvent((await import("../../services/gateway/eventParser")).parseGatewayEvent({
+      type: "sessions.changed",
+      payload: {}
+    })!);
+    await settle();
+
+    expect(service.getSessions).toHaveBeenCalledTimes(2);
+    expect(host.textContent).toContain("After change");
+    expect(host.textContent).not.toContain("Before change");
+  });
+
 });
