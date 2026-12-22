@@ -12,6 +12,7 @@ This document records capabilities declared or used by the upstream Android appl
 | Launcher shortcuts | `shortcuts/*`, manifest shortcut metadata | PWA shortcuts on supported installed browsers | PARTIAL |
 | Quick Settings tile | `tile/NewChatTileService.kt`, manifest | No standard browser equivalent | UNAVAILABLE |
 | Biometric app lock | `applock/*`, manifest `USE_BIOMETRIC` | WebAuthn/platform authenticator may gate a web session, but is not equivalent to Android BiometricPrompt or secure-window behavior | NOT EQUIVALENT |
+| Profile PIN lock | `profilelock/ProfileLock.kt`, `ProfileLockStore.kt`, `ProfileLockUi.kt` | Browser-local PBKDF2 PIN policy in Web Storage, shell/profile/endpoint restrictions, slash-command allowlist and shared Gateway `config.set` guard | PARTIAL; browser-local only, not server authorization; full DataScope and browser E2E coverage remain pending |
 | Encrypted preferences and SQLCipher Room database | `data/local/*`, app dependencies | IndexedDB/Storage APIs do not provide the same encryption boundary; use server-side secrets and carefully designed WebCrypto where appropriate | NOT EQUIVALENT |
 | Custom CA trust and client certificates | `data/remote/ServerTrust.kt`, `ClientCertificates.kt`, manifest network security config | Browser trust is controlled by browser/OS; arbitrary per-app CA stores and client certificate selection are not generally exposed to JavaScript | BLOCKED / server bridge investigation |
 | SSH tunnels | `data/tunnel/*` | Browsers cannot open raw SSH sockets; a separately secured server-side tunnel could be considered | NOT DIRECTLY AVAILABLE |
@@ -71,9 +72,9 @@ Live Voice Mode was introduced after the pinned baseline in upstream commit `856
 ## Arabic and English localization
 
 - The shell now exposes an explicit English/Arabic locale selector and persists the choice under `hermes-locale`.
-- The locale catalog currently translates primary navigation, active-view titles, the sidebar project/port-status copy, the Overview appearance controls, and the saved Connections workflow. The document language is updated with the selected locale.
+- The locale catalog currently translates primary navigation, active-view titles, sidebar project/port-status copy, Overview appearance controls, saved Connections, Profile Lock setup/status copy, the five-step Profile Builder workflow, and the Profiles management screen and its dialogs. `ConnectionsView.test.ts`, `ProfileLockPanel.test.ts`, `ProfileBuilderView.test.ts`, and `ProfilesView.test.ts` cover representative Arabic flows. The document language is updated with the selected locale.
 - Text direction remains a separate user preference (`hermes-direction`); choosing Arabic does not silently force RTL, and choosing English does not silently force LTR. This preserves the existing explicit direction control.
-- Feature screens and most workflow copy are not yet localized. This is a localization foundation and a partial shell translation, not a complete Arabic translation of Hermes Web.
+- Most other feature screens and workflows are still English-only. This is an incremental localization foundation, not a complete Arabic translation of Hermes Web.
 - The locale catalog has unit tests for key coverage, translated labels and title fallback. `ConnectionsView.test.ts` checks the Arabic saved-connection form and its primary actions; `ProfileLockPanel.test.ts` checks English and Arabic lock setup labels and the device-local security warning. Browser-level locale persistence and full RTL visual regression remain outstanding.
 
 ## Verification boundary
