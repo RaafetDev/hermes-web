@@ -177,7 +177,7 @@ The recursive upstream Git tree contains **1540 files** (1773 total tree/blob en
 | `app/src/main/java/com/m57/hermescontrol/data/config/ServerStoreMigration.kt` | kt | shared/src/types/ + client/src/features/settings/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/data/config/ServerStoreState.kt` | kt | shared/src/types/ + client/src/features/settings/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/data/config/ServerUrlMigration.kt` | kt | shared/src/types/ + client/src/features/settings/ | NOT_ANALYZED |
-| `app/src/main/java/com/m57/hermescontrol/data/local/AgentDisplayName.kt` | kt | client/src/services/storage/ | NOT_ANALYZED |
+| `app/src/main/java/com/m57/hermescontrol/data/local/AgentDisplayName.kt` | kt | client/src/services/profiles/ (pending) | ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/data/local/AuthManager.kt` | kt | client/src/services/storage/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/data/local/ChatMessageDao.kt` | kt | client/src/services/storage/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/data/local/ChatMessageEntity.kt` | kt | client/src/services/storage/ | NOT_ANALYZED |
@@ -805,8 +805,8 @@ The recursive upstream Git tree contains **1540 files** (1773 total tree/blob en
 | `app/src/main/java/com/m57/hermescontrol/ui/plugins/PluginsViewModel.kt` | kt | client/src/features/plugins/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/plugins/components/CatalogPluginsView.kt` | kt | client/src/features/plugins/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/plugins/components/PluginDetailDialog.kt` | kt | client/src/features/plugins/ | NOT_ANALYZED |
-| `app/src/main/java/com/m57/hermescontrol/ui/profiles/AgentNameDialog.kt` | kt | client/src/features/profiles/ | NOT_ANALYZED |
-| `app/src/main/java/com/m57/hermescontrol/ui/profiles/ProfilesScreen.kt` | kt | client/src/features/profiles/ | NOT_ANALYZED |
+| `app/src/main/java/com/m57/hermescontrol/ui/profiles/AgentNameDialog.kt` | kt | client/src/features/profiles/ (pending) | ANALYZED |
+| `app/src/main/java/com/m57/hermescontrol/ui/profiles/ProfilesScreen.kt` | kt | client/src/features/profiles/ | PARTIAL |
 | `app/src/main/java/com/m57/hermescontrol/ui/profiles/ProfilesViewModel.kt` | kt | client/src/features/profiles/ | PARTIAL |
 | `app/src/main/java/com/m57/hermescontrol/ui/profiles/components/ProfileBuilderView.kt` | kt | client/src/features/profiles/ | ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/profiles/components/SkillsStep.kt` | kt | client/src/features/profiles/ | ANALYZED |
