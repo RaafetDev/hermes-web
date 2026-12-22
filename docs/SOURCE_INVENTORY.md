@@ -6,7 +6,7 @@
 
 - `docs/UPSTREAM_FILE_INDEX.md` enumerates all **1,540 blobs** in the pinned recursive source tree (1,773 total tree/blob entries).
 - The pinned tree contains **756 Kotlin source files** under the application source subtree.
-- Current per-file content-review states in the index: **16 ANALYZED**, **49 PARTIAL**, **1,475 NOT_ANALYZED**.
+- Current per-file content-review states in the index: **16 ANALYZED**, **52 PARTIAL**, **1,472 NOT_ANALYZED**.
 - These counts are intentionally conservative: path indexing is not semantic review, and no file is considered ported solely because a web destination is listed.
 
 ## Reviewed responsibility inventory
