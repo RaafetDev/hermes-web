@@ -108,7 +108,7 @@ The recursive upstream Git tree contains **1540 files** (1773 total tree/blob en
 | `app/src/androidTest/java/com/m57/hermescontrol/ui/chat/components/SubagentInspectionSheetTest.kt` | kt | review repository-level build/configuration | NOT_ANALYZED |
 | `app/src/androidTest/java/com/m57/hermescontrol/ui/chat/components/TileNavigationGuardTest.kt` | kt | review repository-level build/configuration | NOT_ANALYZED |
 | `app/src/androidTest/java/com/m57/hermescontrol/ui/chat/components/VaultPromptCardsTest.kt` | kt | review repository-level build/configuration | NOT_ANALYZED |
-| `app/src/androidTest/java/com/m57/hermescontrol/ui/chat/components/VoiceNoteGestureTest.kt` | kt | review repository-level build/configuration | NOT_ANALYZED |
+| `app/src/androidTest/java/com/m57/hermescontrol/ui/chat/components/VoiceNoteGestureTest.kt` | kt | client/src/features/chat/voiceHoldGesture.test.ts | PARTIAL |
 | `app/src/androidTest/java/com/m57/hermescontrol/ui/chat/fullbleed/FullBleedChatAnchorTest.kt` | kt | review repository-level build/configuration | NOT_ANALYZED |
 | `app/src/androidTest/java/com/m57/hermescontrol/ui/chat/fullbleed/FullBleedChatListTest.kt` | kt | review repository-level build/configuration | NOT_ANALYZED |
 | `app/src/androidTest/java/com/m57/hermescontrol/ui/chat/fullbleed/FullBleedImageScrollTest.kt` | kt | review repository-level build/configuration | NOT_ANALYZED |
@@ -581,7 +581,7 @@ The recursive upstream Git tree contains **1540 files** (1773 total tree/blob en
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/ToolSchemaRegistry.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/UserBubble.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/UserImageAttachments.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
-| `app/src/main/java/com/m57/hermescontrol/ui/chat/VoiceNoteRecorder.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
+| `app/src/main/java/com/m57/hermescontrol/ui/chat/VoiceNoteRecorder.kt` | kt | client/src/features/chat/ | ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/artifacts/ArtifactExportHelper.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/artifacts/ArtifactModel.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/artifacts/ArtifactPreviewDialog.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
@@ -590,7 +590,7 @@ The recursive upstream Git tree contains **1540 files** (1773 total tree/blob en
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/components/AndroidSpeech.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/components/AttachmentTray.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/components/ChatAppUpdateSection.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
-| `app/src/main/java/com/m57/hermescontrol/ui/chat/components/ChatComposer.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
+| `app/src/main/java/com/m57/hermescontrol/ui/chat/components/ChatComposer.kt` | kt | client/src/features/chat/ | PARTIAL |
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/components/ChatComposerState.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/components/ChatConnectionBanner.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/components/ChatDialogs.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
@@ -655,7 +655,7 @@ The recursive upstream Git tree contains **1540 files** (1773 total tree/blob en
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/components/TaskProgressChip.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/components/TypingIndicator.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/components/VaultPromptCards.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
-| `app/src/main/java/com/m57/hermescontrol/ui/chat/components/VoiceNoteRecordingPanel.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
+| `app/src/main/java/com/m57/hermescontrol/ui/chat/components/VoiceNoteRecordingPanel.kt` | kt | client/src/features/chat/ | ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/fullbleed/AgentStatusIndicator.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/fullbleed/ChatSearchScrollEffect.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/fullbleed/ChatStreamingFlowPreview.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
