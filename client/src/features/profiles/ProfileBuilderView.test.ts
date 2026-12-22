@@ -251,10 +251,13 @@ describe("ProfileBuilderView", () => {
     mounts.push({ unmount: () => app.unmount(), host });
 
     await vi.waitFor(() => expect(host.querySelector<HTMLInputElement>('input[placeholder="my-agent-profile"]')).not.toBeNull());
+    setInput(host, "my-agent-profile", "arabic-agent");
+    await settle();
     expect(host.textContent).toContain("إنشاء ملف Hermes شخصي");
     expect(host.textContent).toContain("الخطوة 1 من 5");
     expect(host.textContent).toContain("اسم الملف الشخصي");
     const next = () => [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent?.trim() === "التالي")!;
+    await vi.waitFor(() => expect(next().disabled).toBe(false));
     next().click();
     await waitForText(host, "إعداد النموذج");
     next().click();
