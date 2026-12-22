@@ -33,7 +33,7 @@ const hubSearchResults = ref<HubSkill[]>([]);
 const searchingHub = ref(false);
 const mcpServers = ref<McpServerConfigInput[]>([]);
 const mcpName = ref("");
-const mcpTransport = ref<"stdio" | "http" | "sse">("stdio");
+const mcpTransport = ref<"stdio" | "sse">("sse");
 const mcpCommand = ref("");
 const mcpArgs = ref("");
 const mcpUrl = ref("");
@@ -122,7 +122,7 @@ function addMcpServer(): void {
     transport: mcpTransport.value,
     url: mcpTransport.value === "stdio" ? null : mcpUrl.value.trim() || null,
     command: mcpTransport.value === "stdio" ? mcpCommand.value.trim() || null : null,
-    args: mcpTransport.value === "stdio" ? mcpArgs.value.split(/\s+/).filter(Boolean) : null
+    args: mcpTransport.value === "stdio" && mcpArgs.value.trim()\n      ? mcpArgs.value.split(",").map(argument => argument.trim()).filter(Boolean)\n      : null
   };
   if (mcpTransport.value === "stdio" && !config.command) {
     error.value = "A command is required for stdio MCP servers.";
@@ -265,10 +265,10 @@ async function createProfile(): Promise<void> {
         <p class="muted">Optionally attach MCP servers to this profile.</p>
         <div class="profile-builder-mcp-form">
           <label class="field"><span class="field-label">Name</span><input v-model="mcpName" class="field-input" placeholder="my-server" /></label>
-          <label class="field"><span class="field-label">Transport</span><select v-model="mcpTransport" class="field-input"><option value="stdio">stdio</option><option value="http">HTTP</option><option value="sse">SSE</option></select></label>
+          <label class="field"><span class="field-label">Transport</span><select v-model="mcpTransport" class="field-input"><option value="stdio">stdio</option><option value="sse">SSE</option></select></label>
           <template v-if="mcpTransport === 'stdio'">
             <label class="field"><span class="field-label">Command</span><input v-model="mcpCommand" class="field-input" placeholder="npx" /></label>
-            <label class="field"><span class="field-label">Arguments (space separated)</span><input v-model="mcpArgs" class="field-input" placeholder="-y package-name" /></label>
+            <label class="field"><span class="field-label">Arguments (comma separated)</span><input v-model="mcpArgs" class="field-input" placeholder="-y, package-name" /></label>
           </template>
           <label v-else class="field"><span class="field-label">URL</span><input v-model="mcpUrl" class="field-input" type="url" placeholder="https://example.com/mcp" /></label>
           <button class="control" type="button" @click="addMcpServer">Add MCP server</button>
