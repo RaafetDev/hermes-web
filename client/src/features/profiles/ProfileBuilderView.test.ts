@@ -232,5 +232,35 @@ describe("ProfileBuilderView", () => {
       command: null,
       args: null
     }]);
+
+  it("renders the profile builder workflow in Arabic when selected", async () => {
+    const service = { createProfile: vi.fn().mockResolvedValue(undefined) } as unknown as HermesProfileService;
+    const modelService = { getModelOptions: vi.fn().mockResolvedValue({ providers: [] }) } as unknown as HermesModelService;
+    const skillsService = {
+      getSkills: vi.fn().mockResolvedValue([]),
+      searchHub: vi.fn().mockResolvedValue({ results: [] })
+    } as unknown as HermesSkillsService;
+    const host = document.createElement("div");
+    document.body.append(host);
+    const Root = defineComponent({
+      setup: () => () => h(ProfileBuilderView, { service, modelService, skillsService, locale: "ar" })
+    });
+    const app = createApp(Root);
+    app.mount(host);
+    mounts.push({ unmount: () => app.unmount(), host });
+
+    await vi.waitFor(() => expect(host.querySelector<HTMLInputElement>('input[placeholder="my-agent-profile"]')).not.toBeNull());
+    expect(host.textContent).toContain("إنشاء ملف Hermes شخصي");
+    expect(host.textContent).toContain("الخطوة 1 من 5");
+    expect(host.textContent).toContain("اسم الملف الشخصي");
+    const next = () => [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent?.trim() === "التالي")!;
+    next().click();
+    await waitForText(host, "إعداد النموذج");
+    next().click();
+    await waitForText(host, "المهارات");
+    next().click();
+    await waitForText(host, "خوادم MCP");
+    expect(host.textContent).toContain("إضافة خادم MCP");
+  });
   });
 });
