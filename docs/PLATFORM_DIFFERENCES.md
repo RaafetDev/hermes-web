@@ -4,11 +4,11 @@ This document records capabilities declared or used by the upstream Android appl
 
 | Android capability | Upstream evidence | Web mapping | Parity |
 |---|---|---|---|
-| Native foreground services and persistent background connection | `AndroidManifest.xml`, `notification/BackgroundConnectionController.kt`, `notification/ForegroundServiceLifecycle.kt` | Active-tab socket plus optional Web Push/service worker and a server-side push sender | PARTIAL / BLOCKED pending design |
-| Actionable Android notifications | `notification/ChatNotificationService.kt`, notification receivers | Browser notifications and notification actions where supported; support varies by browser/OS | PARTIAL |
+| Native foreground services and persistent background connection | `AndroidManifest.xml`, `notification/BackgroundConnectionController.kt`, `notification/ForegroundServiceLifecycle.kt` | Active-page Gateway socket and optional browser Notification API while the page remains open; no persistent background socket or closed-tab push delivery is implemented | PARTIAL / BLOCKED pending separate push architecture |
+| Actionable Android notifications | `notification/ChatNotificationService.kt`, notification receivers | Generic privacy-safe browser notifications; click focuses the dashboard. No equivalent approval/inline-reply action receivers or durable Android delivery ledger | PARTIAL |
 | Native OAuth callback listener | `ui/authlogin/GatewayAuth.kt`, `data/remote/NativeLogin.kt` | Upstream native PKCE flow requires a one-shot loopback HTTP listener at `127.0.0.1:<ephemeral-port>`; ordinary browser JavaScript cannot bind this listener | BLOCKED for standard browser build |
 | Voice interaction service | `assistant/AssistantService.kt`, `AssistantSessionService.kt`, manifest | Web Speech API and media capture during an active browser session | NOT EQUIVALENT |
-| Android share intents | `share/ShareTargetActivity.kt`, manifest | Web Share API and file input/drop upload | PARTIAL |
+| Android share intents | `share/ShareTargetActivity.kt`, manifest | PWA `/share-target` service-worker handler stages text/files in IndexedDB; browser support and install mode vary | PARTIAL |
 | Launcher shortcuts | `shortcuts/*`, manifest shortcut metadata | PWA shortcuts on supported installed browsers | PARTIAL |
 | Quick Settings tile | `tile/NewChatTileService.kt`, manifest | No standard browser equivalent | UNAVAILABLE |
 | Biometric app lock | `applock/*`, manifest `USE_BIOMETRIC` | WebAuthn/platform authenticator may gate a web session, but is not equivalent to Android BiometricPrompt or secure-window behavior | NOT EQUIVALENT |
@@ -34,6 +34,42 @@ This document records capabilities declared or used by the upstream Android appl
 - **UNAVAILABLE:** no standard browser capability offers the Android feature.
 - **BLOCKED:** a secure implementation requires further architecture and threat-model work.
 
+## Confirmed browser implementation details
+
+The following describes the inspected web branch, not an aspirational target:
+
+### Notifications and background connection
+
+- `client/src/App.vue` consumes Gateway events from the active page connection and may request a browser notification only when the page is hidden, notifications are enabled, and browser permission is granted.
+- `client/src/services/notifications/browserNotifications.ts` produces generic text and tags; it intentionally does not place prompt or message contents in operating-system notification text.
+- Clicking a browser notification focuses the dashboard window. The current implementation does not expose Android-style approval/deny or inline-reply actions.
+- `docs/NOTIFICATIONS_PORT_STATUS.md` records the Android delivery coordinator, foreground-service and background monitor source files, as well as the remaining web gaps.
+- The web behavior is best-effort while the page remains open and its Gateway connection remains alive. A service worker does not keep a permanent WebSocket alive and is not an Android foreground service. There is no authenticated closed-tab push backend in the current implementation.
+
+### Voice notes
+
+- The pinned Android `ui/chat/VoiceNoteRecorder.kt` uses MPEG-4/AAC, 16 kHz mono, 32 kbit/s, a 500 ms minimum duration and a 120 s maximum duration; its amplitude value comes from Android `MediaRecorder.maxAmplitude`.
+- The web composer uses browser media capture and browser-specific recording capabilities. `client/src/services/audio/audioService.ts` submits a base64 data URL to `api/audio/transcribe` and rejects payloads above 25 MiB.
+- The web hold-to-talk interaction uses a 600 ms hold, release-to-transcribe, upward lock, leftward cancel and a 14-sample microphone-level meter. Gesture and meter helpers have deterministic unit tests.
+- **Not equivalent yet:** supported MIME types, codec/container, amplitude scale, permission UI, haptics, pointer-event behavior and real-device recording reliability differ by browser and device. The current tests do not prove full browser/device or live transcription parity.
+
+### PWA share target and offline shell
+
+- `client/public/service-worker.js` handles `POST /share-target`, stages text and files in the origin-scoped share inbox, and redirects to the app. Its current bounds are 8 files, 10 MiB per file and 20 MiB total.
+- The service worker caches the application shell and selected static assets and can return the cached root page after a failed navigation. API and proxy requests are excluded from the static cache path.
+- This is not Android intent dispatch, and cached shell availability is not offline Gateway/API operation. Browser and installed-PWA support varies.
+
+### Browser storage and LAN access
+
+- Chat outbox receipts and attachment Blob snapshots use origin-scoped IndexedDB. The current web implementation does not encrypt this data; same-origin script execution can read it. It is not equivalent to Android encrypted preferences or SQLCipher-backed storage and must not be described as a secure vault.
+- Android's manifest declares `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_LOCAL_NETWORK`, `POST_NOTIFICATIONS`, `RECORD_AUDIO`, and foreground-service permissions. Browser applications instead operate under browser origin, secure-context, permission, mixed-content, CORS and private-network rules. The Android permission model cannot be copied into browser JavaScript.
+
 ## Live voice mode: browser adaptation status
 
 Live Voice Mode was introduced after the pinned baseline in upstream commit `856007f0288096382819d7afe370ec45daa8b3cc` (2026-12-15). The Android implementation includes microphone capture, foreground call service, lock-screen call controls, audio routing, four vendor transports, transcript/caption state and delegation back into Hermes chat. Browser media capture and WebRTC/WebSocket APIs can cover parts of the transport, but a browser cannot guarantee Android-style background microphone operation, lock-screen controls, audio focus routing or foreground-service lifetime. The feature is not yet ported in this web repository; see the upstream impact section in `UPSTREAM_SYNC.md`.
+
+## Verification boundary
+
+The current unit and CI suites verify selected policy helpers, protocol contracts, build output and service logic. They do **not** prove reliable background delivery after the tab is closed, live interoperability with a real Hermes Dashboard/Gateway, equivalent microphone codecs or recording quality across devices, full Android touch/haptic/accessibility/navigation parity, share-target behavior across all supported browsers, or complete offline application behavior.
+
+Keep affected features at PARTIAL (or the more specific status in `FEATURE_PARITY.md`) until the missing platform-specific tests are performed. Never upgrade a status based only on the presence of a screen or browser API call.
