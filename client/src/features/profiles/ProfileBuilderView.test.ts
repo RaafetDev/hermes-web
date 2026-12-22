@@ -54,7 +54,9 @@ describe("ProfileBuilderView", () => {
     await settle();
 
     setInput(host, "my-agent-profile", "studio_agent");
+    await settle();
     const next = () => [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent?.trim() === "Next")!;
+    expect(next().disabled).toBe(false);
     next().click();
     await settle();
     expect(host.textContent).toContain("Model configuration");
@@ -69,6 +71,7 @@ describe("ProfileBuilderView", () => {
     setInput(host, "my-server", "local-tools");
     setInput(host, "npx", "npx");
     setInput(host, "-y package-name", "-y @example/mcp");
+    await settle();
     [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent?.trim() === "Add MCP server")!.click();
     await settle();
 
