@@ -1,0 +1,117 @@
+export type ShellLocale = "en" | "ar";
+
+const english = {
+  overview: "Overview",
+  connections: "Connections",
+  config: "Configuration",
+  system: "System",
+  mcp: "MCP servers",
+  toolsets: "Toolsets",
+  files: "Files",
+  projects: "Projects",
+  kanban: "Kanban",
+  messaging: "Messaging channels",
+  accountConnectors: "Account connectors",
+  vault: "Credential vault",
+  hostedRooms: "Hosted rooms",
+  plugins: "Plugins",
+  sessions: "Sessions",
+  chat: "Chat",
+  localModels: "Local models",
+  memory: "Memory",
+  skills: "Skills",
+  models: "Models",
+  cron: "Cron jobs",
+  webhooks: "Webhooks",
+  profiles: "Profiles",
+  bots: "Bots",
+  analytics: "Analytics",
+  achievements: "Achievements",
+  logs: "Logs",
+  pairing: "Pairing",
+  keys: "Environment keys",
+  billing: "Billing & plan",
+  providers: "Providers",
+  sessionHistory: "Session history",
+  project: "Project",
+  projectDescription: "Full web port of the Hermes Mobile client.",
+  portStatus: "Port status",
+  portDescription: "Source analysis and feature migration are in progress.",
+  appearance: "Appearance",
+  appearanceDescription: "Presets and semantic colors are extracted from the upstream Android theme implementation.",
+  theme: "Theme",
+  colorMode: "Color mode",
+  direction: "Direction",
+  language: "Language",
+  systemMode: "System",
+  light: "Light",
+  dark: "Dark",
+  leftToRight: "Left to right",
+  rightToLeft: "Right to left",
+  active: "Active"
+} as const;
+
+const arabic: Record<keyof typeof english, string> = {
+  overview: "نظرة عامة",
+  connections: "الاتصالات",
+  config: "الإعدادات",
+  system: "النظام",
+  mcp: "خوادم MCP",
+  toolsets: "مجموعات الأدوات",
+  files: "الملفات",
+  projects: "المشاريع",
+  kanban: "كانبان",
+  messaging: "قنوات المراسلة",
+  accountConnectors: "موصلات الحسابات",
+  vault: "خزنة بيانات الاعتماد",
+  hostedRooms: "الغرف المستضافة",
+  plugins: "الإضافات",
+  sessions: "الجلسات",
+  chat: "المحادثة",
+  localModels: "النماذج المحلية",
+  memory: "الذاكرة",
+  skills: "المهارات",
+  models: "النماذج",
+  cron: "المهام المجدولة",
+  webhooks: "خطافات الويب",
+  profiles: "الملفات الشخصية",
+  bots: "الوكلاء",
+  analytics: "التحليلات",
+  achievements: "الإنجازات",
+  logs: "السجلات",
+  pairing: "الاقتران",
+  keys: "مفاتيح البيئة",
+  billing: "الفوترة والخطة",
+  providers: "المزوّدون",
+  sessionHistory: "سجل الجلسات",
+  project: "المشروع",
+  projectDescription: "نقل كامل لعميل Hermes Mobile إلى الويب.",
+  portStatus: "حالة النقل",
+  portDescription: "ما زال تحليل المصدر ونقل الميزات قيد التنفيذ.",
+  appearance: "المظهر",
+  appearanceDescription: "الإعدادات المسبقة والألوان الدلالية مستخرجة من تنفيذ السمات في Android.",
+  theme: "السمة",
+  colorMode: "وضع الألوان",
+  direction: "اتجاه العرض",
+  language: "اللغة",
+  systemMode: "حسب النظام",
+  light: "فاتح",
+  dark: "داكن",
+  leftToRight: "من اليسار إلى اليمين",
+  rightToLeft: "من اليمين إلى اليسار",
+  active: "النشط"
+};
+
+export const shellMessages: Record<ShellLocale, typeof english> = {
+  en: english,
+  ar: arabic
+};
+
+export function getShellMessage(locale: ShellLocale, key: keyof typeof english): string {
+  return shellMessages[locale][key] ?? english[key];
+}
+
+export function getShellViewTitle(locale: ShellLocale, view: string): string {
+  const key = view === "sessions" ? "sessionHistory" : view;
+  return key in english ? getShellMessage(locale, key as keyof typeof english) : getShellMessage(locale, "providers");
+}
