@@ -1,4 +1,5 @@
 import { HermesHttpClient, type HermesHttpClientOptions, type RestAuthentication } from "../http/httpClient";
+import { CronJobsCache } from "./cronJobsCache";
 import type {
   CronBlueprintListResponse,
   CronCancelResult,
@@ -31,13 +32,33 @@ function withProfile(path: string, profile?: string | null): string {
 /** REST contract ported from HermesApiService.kt at the pinned Android baseline. */
 export class HermesCronService {
   private readonly client: HermesHttpClient;
+  private readonly profile: string | null;
+  private readonly jobsCache = new CronJobsCache<CronJob[]>({ maxCapacity: 50, ttlMs: 5 * 60 * 1000 });
 
   constructor(options: CronServiceOptions) {
     this.client = new HermesHttpClient(options);
+    this.profile = options.profile ?? null;
+  }
+
+  private cacheKey(profile?: string | null): string {
+    const scopedProfile = profile === undefined ? this.profile : profile;
+    return scopedProfile ?? "<unscoped>";
+  }
+
+  getCachedCronJobs(profile?: string | null): CronJob[] | null {
+    const cached = this.jobsCache.get(this.cacheKey(profile));
+    return cached ? [...cached] : null;
   }
 
   getCronJobs(profile?: string | null): Promise<CronJob[]> {
-    return this.client.request(withProfile("api/cron/jobs", profile));
+    return this.client.request<CronJob[]>(withProfile("api/cron/jobs", profile)).then(jobs => {
+      this.jobsCache.put(this.cacheKey(profile), [...jobs]);
+      return jobs;
+    });
+  }
+
+  private invalidateJobsCache(): void {
+    this.jobsCache.remove(this.cacheKey());
   }
 
   getCronJob(id: string): Promise<CronJob> {
@@ -45,23 +66,23 @@ export class HermesCronService {
   }
 
   pauseCronJob(id: string): Promise<void> {
-    return this.client.request(`api/cron/jobs/${pathId(id)}/pause`, { method: "POST" });
+    return this.client.request<void>(`api/cron/jobs/${pathId(id)}/pause`, { method: "POST" }).then(result => { this.invalidateJobsCache(); return result; });
   }
 
   resumeCronJob(id: string): Promise<void> {
-    return this.client.request(`api/cron/jobs/${pathId(id)}/resume`, { method: "POST" });
+    return this.client.request<void>(`api/cron/jobs/${pathId(id)}/resume`, { method: "POST" }).then(result => { this.invalidateJobsCache(); return result; });
   }
 
   triggerCronJob(id: string): Promise<void> {
-    return this.client.request(`api/cron/jobs/${pathId(id)}/trigger`, { method: "POST" });
+    return this.client.request<void>(`api/cron/jobs/${pathId(id)}/trigger`, { method: "POST" }).then(result => { this.invalidateJobsCache(); return result; });
   }
 
   cancelCronJob(id: string): Promise<CronCancelResult> {
-    return this.client.request(`api/cron/jobs/${pathId(id)}/cancel`, { method: "POST" });
+    return this.client.request<CronCancelResult>(`api/cron/jobs/${pathId(id)}/cancel`, { method: "POST" }).then(result => { this.invalidateJobsCache(); return result; });
   }
 
   deleteCronJob(id: string): Promise<void> {
-    return this.client.request(`api/cron/jobs/${pathId(id)}`, { method: "DELETE" });
+    return this.client.request<void>(`api/cron/jobs/${pathId(id)}`, { method: "DELETE" }).then(result => { this.invalidateJobsCache(); return result; });
   }
 
   getCronBlueprints(): Promise<CronBlueprintListResponse> {
@@ -73,26 +94,26 @@ export class HermesCronService {
   }
 
   createCronJob(body: CreateCronJobRequest): Promise<CronJob> {
-    return this.client.request("api/cron/jobs", {
+    return this.client.request<CronJob>("api/cron/jobs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body)
-    });
+    }).then(result => { this.invalidateJobsCache(); return result; });
   }
 
   updateCronJob(id: string, body: UpdateCronJobRequest): Promise<CronJob> {
-    return this.client.request(`api/cron/jobs/${pathId(id)}`, {
+    return this.client.request<CronJob>(`api/cron/jobs/${pathId(id)}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body)
-    });
+    }).then(result => { this.invalidateJobsCache(); return result; });
   }
 
   instantiateBlueprint(body: InstantiateBlueprintRequest): Promise<CronJob> {
-    return this.client.request("api/cron/blueprints/instantiate", {
+    return this.client.request<CronJob>("api/cron/blueprints/instantiate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body)
-    });
+    }).then(result => { this.invalidateJobsCache(); return result; });
   }
 }

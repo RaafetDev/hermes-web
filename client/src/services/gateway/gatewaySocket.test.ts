@@ -43,6 +43,41 @@ describe("HermesGatewaySocket", () => {
     expect(client.status).toBe("open");
   });
 
+  it("supports independent event and status subscribers without replacing app callbacks", async () => {
+    let fake!: FakeWebSocket;
+    const client = new HermesGatewaySocket((url) => { fake = new FakeWebSocket(url); return fake as unknown as WebSocket; });
+    const appEvent = vi.fn();
+    const viewEvent = vi.fn();
+    const viewStatus = vi.fn();
+    client.onEvent = appEvent;
+    const removeEvent = client.addEventListener(viewEvent);
+    const removeStatus = client.addStatusListener(viewStatus);
+    expect(viewStatus).toHaveBeenLastCalledWith("disconnected");
+
+    const opening = client.connect(ServerEndpoint.parse("https://dashboard.test/"), "ticket", "ticket-value");
+    fake.open();
+    await opening;
+    expect(viewStatus).toHaveBeenLastCalledWith("open");
+
+    fake.receive({
+      method: "event",
+      params: {
+        type: "session.info",
+        session_id: "runtime-1",
+        payload: { data: { session_id: "runtime-1", stored_session_id: "stored-1", running: true } }
+      }
+    });
+    expect(appEvent).toHaveBeenCalledTimes(1);
+    expect(viewEvent).toHaveBeenCalledTimes(1);
+    expect(viewEvent.mock.calls[0]?.[0]).toMatchObject({ type: "session.info", sessionId: "runtime-1" });
+
+    removeEvent();
+    removeStatus();
+    fake.receive({ method: "event", params: { type: "session.updated", session_id: "runtime-1", payload: {} } });
+    expect(appEvent).toHaveBeenCalledTimes(2);
+    expect(viewEvent).toHaveBeenCalledTimes(1);
+  });
+
   it("correlates JSON-RPC responses by ID", async () => {
     let fake!: FakeWebSocket;
     const client = new HermesGatewaySocket((url) => { fake = new FakeWebSocket(url); return fake as unknown as WebSocket; });

@@ -23,3 +23,32 @@ export interface MessagingCatalogInstallResponse {
   ok: boolean; plugin_name?: string | null; platforms?: string[]; warnings?: string[];
   error?: string | null; install_command?: string | null;
 }
+
+export interface TelegramOnboardingStartRequest { bot_name?: string; }
+export interface TelegramOnboardingStartResponse {
+  pairing_id: string;
+  suggested_username: string;
+  deep_link: string;
+  qr_payload: string;
+  expires_at: string;
+}
+export interface TelegramOnboardingStatusResponse {
+  status: string;
+  bot_username?: string | null;
+  owner_user_id?: string | null;
+  expires_at?: string | null;
+}
+export interface TelegramOnboardingApplyRequest {
+  allowed_user_ids: string[];
+  profile?: string | null;
+}
+export interface TelegramOnboardingApplyResponse {
+  ok: boolean;
+  platform: string;
+  bot_username?: string | null;
+  needs_restart: boolean;
+  restart_started?: boolean | null;
+  restart_action?: string | null;
+  restart_pid?: number | null;
+  restart_error?: string | null;
+}

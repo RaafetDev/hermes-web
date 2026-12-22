@@ -1,20 +1,31 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, defineAsyncComponent, onMounted, ref } from "vue";
 import {
   profileEffectiveDescription,
   profileEffectiveTitle,
   profileIsHidden,
   validateProfileName,
-  type CreateProfileRequest,
   type ProfileInfo
 } from "@hermes-web/shared/types";
 import { HermesProfileService } from "../../services/profiles/profileService";
+import type { HermesModelService } from "../../services/models/modelService";
+import type { HermesSkillsService } from "../../services/skills/skillsService";
+import type { ShellLocale } from "../../i18n/shellLocale";
+import { getProfilesMessage, type ProfilesMessage } from "./profilesLocale";
+
+const ProfileBuilderView = defineAsyncComponent(() => import("./ProfileBuilderView.vue"));
 
 const props = withDefaults(defineProps<{
   service: HermesProfileService;
   activeProfile: string;
   switchingProfile?: string | null;
-}>(), { switchingProfile: null });
+  modelService?: HermesModelService | null;
+  skillsService?: HermesSkillsService | null;
+  locale?: ShellLocale;
+}>(), { switchingProfile: null, modelService: null, skillsService: null, locale: "en" });
+function t(key: ProfilesMessage, values: Record<string, string> = {}): string {
+  return Object.entries(values).reduce((message, [name, value]) => message.replaceAll(`{${name}}`, value), getProfilesMessage(props.locale, key));
+}
 const emit = defineEmits<{ selectProfile: [name: string] }>();
 
 const profiles = ref<ProfileInfo[]>([]);
@@ -24,9 +35,10 @@ const notice = ref("");
 const search = ref("");
 const showHidden = ref(localStorage.getItem("hermes-show-hidden") === "true");
 const hiddenProfiles = ref<Set<string>>(new Set(readHiddenProfiles()));
-const dialog = ref<"create" | "clone" | "rename" | "description" | "model" | "soul" | "delete" | "setup" | null>(null);
+const dialog = ref<"clone" | "rename" | "description" | "model" | "soul" | "delete" | "setup" | null>(null);
 const target = ref<ProfileInfo | null>(null);
 const busy = ref(false);
+const builderOpen = ref(false);
 const dialogError = ref("");
 const nameValue = ref("");
 const descriptionValue = ref("");
@@ -71,13 +83,25 @@ async function load(): Promise<void> {
     const response = await props.service.getProfiles();
     profiles.value = response.profiles ?? [];
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Failed to load profiles.";
+    error.value = cause instanceof Error ? cause.message : t("failedLoad");
   } finally {
     loading.value = false;
   }
 }
 
 onMounted(() => void load());
+
+function openBuilder(): void {
+  dialog.value = null;
+  target.value = null;
+  dialogError.value = "";
+  builderOpen.value = true;
+}
+async function handleBuilderCreated(name: string): Promise<void> {
+  builderOpen.value = false;
+  notice.value = t("created", { name });
+  await load();
+}
 
 function openDialog(kind: NonNullable<typeof dialog.value>, profile: ProfileInfo | null = null): void {
   target.value = profile;
@@ -119,27 +143,14 @@ function selectProfile(name: string): void {
   emit("selectProfile", name);
 }
 
-async function saveCreate(): Promise<void> {
-  const name = nameValue.value.trim();
-  if (!name) { dialogError.value = "Profile name is required"; return; }
-  if (validateProfileName(name)) { dialogError.value = validateProfileName(name) ?? ""; return; }
-  const body: CreateProfileRequest = {
-    name,
-    description: descriptionValue.value.trim() || null,
-    provider: providerValue.value.trim() || null,
-    model: modelValue.value.trim() || null
-  };
-  await perform(async () => props.service.createProfile(body), `Profile "${name}" created`);
-}
-
 async function saveClone(): Promise<void> {
   const name = nameValue.value.trim();
   if (!target.value) return;
-  if (!name) { dialogError.value = "Profile name is required"; return; }
+  if (!name) { dialogError.value = t("profileNameRequired"); return; }
   if (validateProfileName(name)) { dialogError.value = validateProfileName(name) ?? ""; return; }
   await perform(
     async () => props.service.createProfile({ name, clone_from: target.value!.name }),
-    `Profile "${target.value.name}" cloned to "${name}"`
+    t("cloned", { from: target.value.name, to: name })
   );
 }
 
@@ -150,7 +161,7 @@ async function saveRename(): Promise<void> {
   if (validateProfileName(name)) { dialogError.value = validateProfileName(name) ?? ""; return; }
   if (name === target.value.name) { closeDialog(); return; }
   const oldName = target.value.name;
-  await perform(async () => props.service.renameProfile(oldName, { new_name: name }), `Profile renamed to "${name}"`, () => {
+  await perform(async () => props.service.renameProfile(oldName, { new_name: name }), t("renamed", { name }), () => {
     if (props.activeProfile === oldName) emit("selectProfile", name);
   });
 }
@@ -160,20 +171,20 @@ async function saveDescription(): Promise<void> {
   const name = target.value.name;
   await perform(
     async () => props.service.updateProfileDescription(name, { description: descriptionValue.value }),
-    `Description updated for "${name}"`
+    t("descriptionUpdated", { name })
   );
 }
 
 async function saveModel(): Promise<void> {
   if (!target.value) return;
   if (!providerValue.value.trim() || !modelValue.value.trim()) {
-    dialogError.value = "Provider and model are required.";
+    dialogError.value = t("providerModelRequired");
     return;
   }
   const name = target.value.name;
   await perform(
     async () => props.service.updateProfileModel(name, { provider: providerValue.value.trim(), model: modelValue.value.trim() }),
-    `Model settings updated for "${name}"`
+    t("modelUpdated", { name })
   );
 }
 
@@ -183,7 +194,7 @@ async function loadSoul(name: string): Promise<void> {
     const response = await props.service.getProfileSoul(name);
     soulValue.value = response.content;
   } catch (cause) {
-    dialogError.value = cause instanceof Error ? cause.message : "Failed to load profile soul.";
+    dialogError.value = cause instanceof Error ? cause.message : t("failedSoul");
   } finally {
     soulLoading.value = false;
   }
@@ -194,7 +205,7 @@ async function saveSoul(): Promise<void> {
   const name = target.value.name;
   await perform(
     async () => props.service.updateProfileSoul(name, { content: soulValue.value }),
-    `Soul updated for "${name}"`
+    t("soulUpdated", { name })
   );
 }
 
@@ -204,7 +215,7 @@ async function loadSetupCommand(name: string): Promise<void> {
     const response = await props.service.getProfileSetupCommand(name);
     setupCommand.value = response.command;
   } catch (cause) {
-    dialogError.value = cause instanceof Error ? cause.message : "Failed to load setup command.";
+    dialogError.value = cause instanceof Error ? cause.message : t("failedSetup");
   } finally {
     setupLoading.value = false;
   }
@@ -213,9 +224,9 @@ async function loadSetupCommand(name: string): Promise<void> {
 async function copySetupCommand(): Promise<void> {
   try {
     await navigator.clipboard.writeText(setupCommand.value);
-    notice.value = "Setup command copied.";
+    notice.value = t("setupCopied");
   } catch {
-    dialogError.value = "Clipboard access is unavailable in this browser.";
+    dialogError.value = t("clipboardUnavailable");
   }
 }
 
@@ -226,13 +237,13 @@ async function autoDescribe(profile: ProfileInfo): Promise<void> {
   try {
     const result = await props.service.describeProfileAuto(profile.name, { overwrite: true });
     if (!result.ok) {
-      notice.value = `Auto-description failed: ${result.reason ?? "unknown reason"}`;
+      notice.value = t("autoDescriptionFailed", { reason: result.reason ?? "unknown reason" });
     } else {
-      notice.value = `Profile "${profile.name}" auto-described.`;
+      notice.value = t("autoDescribed", { name: profile.name });
       await load();
     }
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Auto-description failed.";
+    error.value = cause instanceof Error ? cause.message : t("autoDescriptionFailed", { reason: "unknown reason" });
   } finally {
     busy.value = false;
   }
@@ -241,7 +252,7 @@ async function autoDescribe(profile: ProfileInfo): Promise<void> {
 async function deleteProfile(): Promise<void> {
   if (!target.value) return;
   const name = target.value.name;
-  await perform(async () => props.service.deleteProfile(name), `Profile "${name}" deleted`, () => {
+  await perform(async () => props.service.deleteProfile(name), t("deleted", { name }), () => {
     if (props.activeProfile === name) emit("selectProfile", "default");
   });
 }
@@ -258,7 +269,7 @@ async function perform(action: () => Promise<unknown>, successMessage: string, a
     after?.();
     await load();
   } catch (cause) {
-    dialogError.value = cause instanceof Error ? cause.message : "The profile operation failed.";
+    dialogError.value = cause instanceof Error ? cause.message : t("operationFailed");
   } finally {
     busy.value = false;
   }
@@ -277,13 +288,13 @@ function startClone(profile: ProfileInfo): void {
   <section class="profiles-page">
     <header class="profiles-heading">
       <div>
-        <h1>Profiles</h1>
-        <p class="muted">Manage Hermes profiles and switch the active data scope.</p>
+        <h1>{{ t("title") }}</h1>
+        <p class="muted">{{ t("subtitle") }}</p>
       </div>
       <div class="profiles-heading-actions">
-        <button class="control" type="button" :disabled="loading" @click="load">Refresh</button>
-        <button class="control" type="button" @click="toggleShowHidden">{{ showHidden ? "Hide hidden" : "Show hidden" }}</button>
-        <button class="primary-button" type="button" @click="openDialog('create')">Create profile</button>
+        <button class="control" type="button" :disabled="loading" @click="load">{{ t("refresh") }}</button>
+        <button class="control" type="button" @click="toggleShowHidden">{{ showHidden ? t("hideHidden") : t("showHidden") }}</button>
+        <button class="primary-button" type="button" @click="openBuilder">{{ t("createProfile") }}</button>
       </div>
     </header>
 
@@ -291,144 +302,134 @@ function startClone(profile: ProfileInfo): void {
     <p v-if="error" class="profiles-error" role="alert">{{ error }}</p>
 
     <div class="profiles-search-row">
-      <input v-model="search" class="field-input" type="search" placeholder="Search profiles…" aria-label="Search profiles" />
+      <input v-model="search" class="field-input" type="search"  :placeholder="t('search')" :aria-label="t('search')"  />
       <span class="muted">{{ filteredProfiles.length }} / {{ profiles.length }}</span>
     </div>
 
-    <div v-if="loading && !profiles.length" class="panel profiles-empty">Loading profiles…</div>
+    <div v-if="loading && !profiles.length" class="panel profiles-empty">{{ t("loading") }}</div>
     <div v-else-if="error && !profiles.length" class="panel profiles-empty">
-      <p>Profiles could not be loaded.</p>
-      <button class="control" type="button" @click="load">Retry</button>
+      <p>{{ t("loadFailed") }}</p>
+      <button class="control" type="button" @click="load">{{ t("retry") }}</button>
     </div>
     <div v-else-if="!filteredProfiles.length" class="panel profiles-empty">
-      <h2>{{ profiles.length ? "No matching profiles" : "No profiles found" }}</h2>
-      <p class="muted">{{ profiles.length ? "Try another search or show hidden profiles." : "Create a profile to get started." }}</p>
+      <h2>{{ profiles.length ? t("noMatching") : t("noProfiles") }}</h2>
+      <p class="muted">{{ profiles.length ? t("trySearch") : t("getStarted") }}</p>
     </div>
     <div v-else class="profiles-list">
       <article v-for="profile in filteredProfiles" :key="profile.name" class="panel profile-card" :data-active="profile.name === activeProfile">
         <div class="profile-card-main">
           <div class="profile-card-title-row">
             <h2>{{ profileEffectiveTitle(profile) }}</h2>
-            <span v-if="profile.name === activeProfile" class="profile-badge" data-kind="active">Active</span>
-            <span v-if="profile.is_default" class="profile-badge">Default</span>
-            <span v-if="profileHidden(profile)" class="profile-badge">Hidden</span>
-            <span v-if="profile.description_auto" class="profile-badge" data-kind="auto">Auto description</span>
+            <span v-if="profile.name === activeProfile" class="profile-badge" data-kind="active">{{ t("active") }}</span>
+            <span v-if="profile.is_default" class="profile-badge">{{ t("default") }}</span>
+            <span v-if="profileHidden(profile)" class="profile-badge">{{ t("hidden") }}</span>
+            <span v-if="profile.description_auto" class="profile-badge" data-kind="auto">{{ t("autoDescription") }}</span>
           </div>
           <p class="profile-description" :data-placeholder="!profileEffectiveDescription(profile)">
-            {{ profileEffectiveDescription(profile) || "No description provided." }}
+            {{ profileEffectiveDescription(profile) || t("noDescription") }}
           </p>
           <div class="profile-meta">
             <span v-if="profile.provider">{{ profile.provider }}</span>
             <span v-if="profile.model">{{ profile.model }}</span>
-            <span v-if="profile.skill_count !== null && profile.skill_count !== undefined">{{ profile.skill_count }} skills</span>
-            <span v-if="profile.has_env">Environment configured</span>
-            <span v-if="profile.gateway_running">Gateway running</span>
+            <span v-if="profile.skill_count !== null && profile.skill_count !== undefined">{{ profile.skill_count }} {{ t("skills") }}</span>
+            <span v-if="profile.has_env">{{ t("environmentConfigured") }}</span>
+            <span v-if="profile.gateway_running">{{ t("gatewayRunning") }}</span>
           </div>
         </div>
         <div class="profile-card-actions">
           <button class="primary-button" type="button" :disabled="profile.name === activeProfile || !!switchingProfile" @click="selectProfile(profile.name)">
-            {{ switchingProfile === profile.name ? "Switching…" : profile.name === activeProfile ? "Active" : "Use profile" }}
+            {{ switchingProfile === profile.name ? t("switching") : profile.name === activeProfile ? t("active") : t("useProfile") }}
           </button>
           <details class="profile-more">
-            <summary class="control">More</summary>
+            <summary class="control">{{ t("more") }}</summary>
             <div class="profile-menu">
-              <button type="button" @click="startClone(profile)">Clone</button>
-              <button type="button" @click="openDialog('description', profile)">Edit description</button>
-              <button type="button" @click="openDialog('model', profile)">Set model</button>
-              <button type="button" @click="openDialog('soul', profile)">Edit soul</button>
-              <button type="button" @click="autoDescribe(profile)" :disabled="busy">Auto-describe</button>
-              <button type="button" @click="openDialog('setup', profile)">Setup command</button>
-              <button type="button" @click="toggleHidden(profile.name)">{{ profileHidden(profile) ? "Unhide locally" : "Hide locally" }}</button>
-              <button v-if="!profile.is_default" type="button" @click="openDialog('rename', profile)">Rename</button>
-              <button v-if="!profile.is_default" type="button" class="profile-danger" @click="openDialog('delete', profile)">Delete</button>
+              <button type="button" @click="startClone(profile)">{{ t("clone") }}</button>
+              <button type="button" @click="openDialog('description', profile)">{{ t("editDescription") }}</button>
+              <button type="button" @click="openDialog('model', profile)">{{ t("setModel") }}</button>
+              <button type="button" @click="openDialog('soul', profile)">{{ t("editSoul") }}</button>
+              <button type="button" @click="autoDescribe(profile)" :disabled="busy">{{ t("autoDescribe") }}</button>
+              <button type="button" @click="openDialog('setup', profile)">{{ t("setupCommand") }}</button>
+              <button type="button" @click="toggleHidden(profile.name)">{{ profileHidden(profile) ? t("unhideLocally") : t("hideLocally") }}</button>
+              <button v-if="!profile.is_default" type="button" @click="openDialog('rename', profile)">{{ t("rename") }}</button>
+              <button v-if="!profile.is_default" type="button" class="profile-danger" @click="openDialog('delete', profile)">{{ t("delete") }}</button>
             </div>
           </details>
         </div>
       </article>
     </div>
 
+    <div v-if="builderOpen" class="profile-builder-scrim">
+      <ProfileBuilderView :service="service" :model-service="modelService" :skills-service="skillsService" :locale="locale" @cancel="builderOpen = false" @created="handleBuilderCreated" />
+    </div>
+
     <div v-if="dialog" class="profile-scrim" role="presentation" @click.self="closeDialog" @keydown.esc="closeDialog" tabindex="-1">
       <section class="profile-dialog" role="dialog" aria-modal="true" :aria-label="dialog">
-        <template v-if="dialog === 'create'">
-          <h2>Create profile</h2>
-          <form class="profile-form" @submit.prevent="saveCreate">
-            <label class="field"><span class="field-label">Name</span><input v-model="nameValue" class="field-input" type="text" placeholder="my-agent-profile" required /></label>
-            <small v-if="profileNameError" class="profiles-error">{{ profileNameError }}</small>
-            <label class="field"><span class="field-label">Description</span><textarea v-model="descriptionValue" class="field-input profile-textarea"></textarea></label>
-            <label class="field"><span class="field-label">Provider slug</span><input v-model="providerValue" class="field-input" type="text" /></label>
-            <label class="field"><span class="field-label">Model</span><input v-model="modelValue" class="field-input" type="text" /></label>
-            <p class="muted">The Android five-step builder (skills, Hub skills and MCP server configuration) is not yet ported; this form sends the supported basic create fields.</p>
-            <p v-if="dialogError" class="profiles-error" role="alert">{{ dialogError }}</p>
-            <footer class="profile-dialog-actions"><button class="control" type="button" :disabled="busy" @click="closeDialog">Cancel</button><button class="primary-button" type="submit" :disabled="busy || !!profileNameError">{{ busy ? "Creating…" : "Create" }}</button></footer>
-          </form>
-        </template>
-
-        <template v-else-if="dialog === 'clone'">
-          <h2>Clone profile</h2>
-          <p class="muted">Clone from “{{ target?.name }}”.</p>
+        <template v-if="dialog === 'clone'">
+          <h2>{{ t("clone") }}</h2>
+          <p class="muted">{{ t("cloneFrom", { name: target?.name ?? "" }) }}</p>
           <form class="profile-form" @submit.prevent="saveClone">
-            <label class="field"><span class="field-label">New profile name</span><input v-model="nameValue" class="field-input" type="text" required /></label>
+            <label class="field"><span class="field-label">{{ t("newProfileName") }}</span><input v-model="nameValue" class="field-input" type="text" required /></label>
             <small v-if="profileNameError" class="profiles-error">{{ profileNameError }}</small>
             <p v-if="dialogError" class="profiles-error" role="alert">{{ dialogError }}</p>
-            <footer class="profile-dialog-actions"><button class="control" type="button" :disabled="busy" @click="closeDialog">Cancel</button><button class="primary-button" type="submit" :disabled="busy || !!profileNameError">{{ busy ? "Cloning…" : "Clone" }}</button></footer>
+            <footer class="profile-dialog-actions"><button class="control" type="button" :disabled="busy" @click="closeDialog">{{ t("cancel") }}</button><button class="primary-button" type="submit" :disabled="busy || !!profileNameError">{{ busy ? t("cloning") : t("clone") }}</button></footer>
           </form>
         </template>
 
         <template v-else-if="dialog === 'rename'">
-          <h2>Rename profile</h2>
+          <h2>{{ t("rename") }}</h2>
           <form class="profile-form" @submit.prevent="saveRename">
-            <label class="field"><span class="field-label">New name</span><input v-model="nameValue" class="field-input" type="text" required /></label>
+            <label class="field"><span class="field-label">{{ t("newName") }}</span><input v-model="nameValue" class="field-input" type="text" required /></label>
             <small v-if="profileNameError" class="profiles-error">{{ profileNameError }}</small>
             <p v-if="dialogError" class="profiles-error" role="alert">{{ dialogError }}</p>
-            <footer class="profile-dialog-actions"><button class="control" type="button" :disabled="busy" @click="closeDialog">Cancel</button><button class="primary-button" type="submit" :disabled="busy || !!profileNameError">{{ busy ? "Renaming…" : "Rename" }}</button></footer>
+            <footer class="profile-dialog-actions"><button class="control" type="button" :disabled="busy" @click="closeDialog">Cancel</button><button class="primary-button" type="submit" :disabled="busy || !!profileNameError">{{ busy ? t("renaming") : t("rename") }}</button></footer>
           </form>
         </template>
 
         <template v-else-if="dialog === 'description'">
-          <h2>Edit description</h2>
+          <h2>{{ t("editDescription") }}</h2>
           <form class="profile-form" @submit.prevent="saveDescription">
             <textarea v-model="descriptionValue" class="field-input profile-textarea" rows="5"></textarea>
             <p v-if="dialogError" class="profiles-error" role="alert">{{ dialogError }}</p>
-            <footer class="profile-dialog-actions"><button class="control" type="button" :disabled="busy" @click="closeDialog">Cancel</button><button class="primary-button" type="submit" :disabled="busy">{{ busy ? "Saving…" : "Save" }}</button></footer>
+            <footer class="profile-dialog-actions"><button class="control" type="button" :disabled="busy" @click="closeDialog">Cancel</button><button class="primary-button" type="submit" :disabled="busy">{{ busy ? t("saving") : t("save") }}</button></footer>
           </form>
         </template>
 
         <template v-else-if="dialog === 'model'">
-          <h2>Set model</h2>
+          <h2>{{ t("setModel") }}</h2>
           <form class="profile-form" @submit.prevent="saveModel">
-            <label class="field"><span class="field-label">Provider slug</span><input v-model="providerValue" class="field-input" type="text" required /></label>
-            <label class="field"><span class="field-label">Model</span><input v-model="modelValue" class="field-input" type="text" required /></label>
-            <p class="muted">This uses the exact profile model endpoint. Provider/model picker integration is still pending.</p>
+            <label class="field"><span class="field-label">{{ t("providerSlug") }}</span><input v-model="providerValue" class="field-input" type="text" required /></label>
+            <label class="field"><span class="field-label">{{ t("model") }}</span><input v-model="modelValue" class="field-input" type="text" required /></label>
+            <p class="muted">{{ t("modelEndpointNote") }}</p>
             <p v-if="dialogError" class="profiles-error" role="alert">{{ dialogError }}</p>
             <footer class="profile-dialog-actions"><button class="control" type="button" :disabled="busy" @click="closeDialog">Cancel</button><button class="primary-button" type="submit" :disabled="busy">{{ busy ? "Saving…" : "Save" }}</button></footer>
           </form>
         </template>
 
         <template v-else-if="dialog === 'soul'">
-          <h2>Edit soul — {{ target?.name }}</h2>
-          <div v-if="soulLoading" class="profile-loading">Loading profile soul…</div>
+          <h2>{{ t("editSoul") }} — {{ target?.name }}</h2>
+          <div v-if="soulLoading" class="profile-loading">{{ t("loadingSoul") }}</div>
           <form v-else class="profile-form" @submit.prevent="saveSoul">
             <textarea v-model="soulValue" class="field-input profile-textarea profile-soul-textarea" rows="14"></textarea>
             <p v-if="dialogError" class="profiles-error" role="alert">{{ dialogError }}</p>
-            <footer class="profile-dialog-actions"><button class="control" type="button" :disabled="busy" @click="closeDialog">Cancel</button><button class="primary-button" type="submit" :disabled="busy">{{ busy ? "Saving…" : "Save soul" }}</button></footer>
+            <footer class="profile-dialog-actions"><button class="control" type="button" :disabled="busy" @click="closeDialog">Cancel</button><button class="primary-button" type="submit" :disabled="busy">{{ busy ? t("saving") : t("saveSoul") }}</button></footer>
           </form>
         </template>
 
         <template v-else-if="dialog === 'setup'">
-          <h2>Setup command — {{ target?.name }}</h2>
-          <div v-if="setupLoading" class="profile-loading">Loading setup command…</div>
+          <h2>{{ t("setupCommand") }} — {{ target?.name }}</h2>
+          <div v-if="setupLoading" class="profile-loading">{{ t("loadingSetup") }}</div>
           <template v-else>
             <pre class="profile-command">{{ setupCommand }}</pre>
             <p v-if="dialogError" class="profiles-error" role="alert">{{ dialogError }}</p>
-            <footer class="profile-dialog-actions"><button class="control" type="button" @click="closeDialog">Close</button><button class="primary-button" type="button" @click="copySetupCommand">Copy command</button></footer>
+            <footer class="profile-dialog-actions"><button class="control" type="button" @click="closeDialog">{{ t("close") }}</button><button class="primary-button" type="button" @click="copySetupCommand">{{ t("copyCommand") }}</button></footer>
           </template>
         </template>
 
         <template v-else-if="dialog === 'delete'">
-          <h2>Delete profile?</h2>
-          <p>This permanently deletes profile “{{ target?.name }}”. This cannot be undone.</p>
+          <h2>{{ t("deleteQuestion") }}</h2>
+          <p>{{ t("deleteWarning", { name: target?.name ?? "" }) }}</p>
           <p v-if="dialogError" class="profiles-error" role="alert">{{ dialogError }}</p>
-          <footer class="profile-dialog-actions"><button class="control" type="button" :disabled="busy" @click="closeDialog">Cancel</button><button class="primary-button profile-danger" type="button" :disabled="busy" @click="deleteProfile">{{ busy ? "Deleting…" : "Delete profile" }}</button></footer>
+          <footer class="profile-dialog-actions"><button class="control" type="button" :disabled="busy" @click="closeDialog">Cancel</button><button class="primary-button profile-danger" type="button" :disabled="busy" @click="deleteProfile">{{ busy ? t("deleting") : t("deleteProfile") }}</button></footer>
         </template>
       </section>
     </div>
@@ -436,7 +437,7 @@ function startClone(profile: ProfileInfo): void {
 </template>
 
 <style scoped>
-.profiles-page { display: grid; gap: 16px; }
+.profile-builder-scrim { position:fixed; inset:0; z-index:1000; display:grid; place-items:center; padding:18px; overflow:auto; background:rgba(0,0,0,.58); backdrop-filter:blur(5px); }.profiles-page { display: grid; gap: 16px; }
 .profiles-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .profiles-heading h1 { margin: 0 0 6px; }
 .profiles-heading p { margin: 0; }

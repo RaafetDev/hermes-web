@@ -64,6 +64,8 @@ export class HermesGatewaySocket {
   private readonly replayTracker: GatewayReplayTracker<ParsedGatewayEvent>;
   /** Maps persisted History ids to the runtime ids used by sequenced Gateway events. */
   private readonly sessionAliases = new Map<string, string>();
+  private readonly eventListeners = new Set<(event: ParsedGatewayEvent) => void>();
+  private readonly statusListeners = new Set<(status: GatewayConnectionStatus) => void>();
 
   status: GatewayConnectionStatus = "disconnected";
   capabilities: GatewayCapabilities = { ...EMPTY_GATEWAY_CAPABILITIES };
@@ -86,7 +88,7 @@ export class HermesGatewaySocket {
         payload: null,
         raw
       },
-      (event) => this.onEvent?.(event),
+      (event) => this.emitEvent(event),
       (sessionId) => ({
         type: "transcript.resync_required",
         sessionId,
@@ -164,6 +166,24 @@ export class HermesGatewaySocket {
         if (!opened) this.socket = null;
       };
     });
+  }
+
+  addEventListener(listener: (event: ParsedGatewayEvent) => void): () => void {
+    this.eventListeners.add(listener);
+    return () => this.eventListeners.delete(listener);
+  }
+
+  addStatusListener(listener: (status: GatewayConnectionStatus) => void): () => void {
+    this.statusListeners.add(listener);
+    listener(this.status);
+    return () => this.statusListeners.delete(listener);
+  }
+
+  private emitEvent(event: ParsedGatewayEvent): void {
+    this.onEvent?.(event);
+    for (const listener of this.eventListeners) {
+      try { listener(event); } catch { /* A view listener must not interrupt gateway delivery. */ }
+    }
   }
 
   sendRpc<T = unknown>(
@@ -331,12 +351,12 @@ export class HermesGatewaySocket {
         if (parsedEvent.type === "gateway.ready") {
           // Android reads replay_epoch from gateway.ready before replaying any missed events.
           this.replayTracker.updateEpoch(parsedEvent.epoch);
-          this.onEvent?.(parsedEvent);
+          this.emitEvent(parsedEvent);
           void this.replayTracker.triggerReplay();
         } else if (parsedEvent.sessionId && parsedEvent.seq !== null) {
           this.replayTracker.acceptLiveEvent(parsedEvent.sessionId, parsedEvent.seq, parsedEvent);
         } else {
-          this.onEvent?.(parsedEvent);
+          this.emitEvent(parsedEvent);
         }
       }
     }
@@ -407,5 +427,8 @@ export class HermesGatewaySocket {
   private setStatus(status: GatewayConnectionStatus): void {
     this.status = status;
     this.onStatus?.(status);
+    for (const listener of this.statusListeners) {
+      try { listener(status); } catch { /* A view listener must not interrupt connection state. */ }
+    }
   }
 }

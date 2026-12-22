@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import {
   cronJobDisplayState,
   cronJobIsRunInFlight,
@@ -12,7 +12,7 @@ import { HermesCronService } from "../../services/cron/cronService";
 import CronJobEditor from "./CronJobEditor.vue";
 import { cronToHumanReadable } from "./cronExpression";
 
-const props = defineProps<{ service: HermesCronService }>();
+const props = defineProps<{ service: HermesCronService; refreshKey?: number }>();
 const jobs = ref<CronJob[]>([]);
 const loading = ref(false);
 const error = ref("");
@@ -23,6 +23,8 @@ const editorOpen = ref(false);
 const editorIsNew = ref(true);
 const editorJobId = ref<string | null>(null);
 const hasJobs = computed(() => jobs.value.length > 0);
+let loadingRequest = false;
+let pendingLoad = false;
 
 function openNewEditor(): void {
   editorIsNew.value = true;
@@ -50,17 +52,43 @@ function setBusy(id: string, busy: boolean): void {
 }
 
 async function load(): Promise<void> {
-  if (loading.value) return;
+  if (loadingRequest) {
+    pendingLoad = true;
+    return;
+  }
+  loadingRequest = true;
   loading.value = true;
-  error.value = "";
   try {
-    jobs.value = await props.service.getCronJobs();
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Could not load scheduled jobs.";
+    do {
+      pendingLoad = false;
+      error.value = "";
+      const service = props.service;
+      try {
+        const result = await service.getCronJobs();
+        if (service === props.service) jobs.value = result;
+      } catch (cause) {
+        if (service === props.service) {
+          error.value = cause instanceof Error ? cause.message : "Could not load scheduled jobs.";
+        }
+      }
+    } while (pendingLoad);
   } finally {
+    loadingRequest = false;
     loading.value = false;
   }
 }
+
+watch(() => props.refreshKey, (value, previous) => {
+  if (value !== previous) void load();
+});
+
+watch(() => props.service, () => {
+  jobs.value = props.service.getCachedCronJobs() ?? [];
+  selected.value = null;
+  error.value = "";
+  pendingLoad = true;
+  if (!loadingRequest) void load();
+});
 
 async function runAction(id: string, action: "pause" | "resume" | "trigger" | "stop" | "delete"): Promise<void> {
   if (isBusy(id)) return;
@@ -98,7 +126,10 @@ function displayLabel(job: CronJob): string {
   return ({ active: "Scheduled", paused: "Paused", completed: "Completed", error: "Error" })[state];
 }
 
-onMounted(() => void load());
+onMounted(() => {
+  jobs.value = props.service.getCachedCronJobs() ?? [];
+  void load();
+});
 </script>
 
 <template>

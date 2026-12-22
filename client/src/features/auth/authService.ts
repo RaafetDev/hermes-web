@@ -119,17 +119,21 @@ export async function probeGatewayAuth(options: AuthProbeOptions): Promise<Gatew
 
   if (!authRequired) {
     let extractedToken: string | undefined;
-    try {
-      const response = await (options.fetcher ?? fetch)(options.endpoint.baseUrl, {
-        credentials: "include",
-        headers: new Headers(options.customHeaders)
-      });
-      if (response.ok) {
-        const html = await response.text();
-        extractedToken = /__HERMES_SESSION_TOKEN__\s*=\s*"([^"]+)"/.exec(html)?.[1];
+    const proxyManagedAuth = typeof window !== "undefined"
+      && window.__HERMES_WEB_CONFIG__?.proxyManagedAuth === true;
+    if (!proxyManagedAuth) {
+      try {
+        const response = await (options.fetcher ?? fetch)(options.endpoint.baseUrl, {
+          credentials: "include",
+          headers: new Headers(options.customHeaders)
+        });
+        if (response.ok) {
+          const html = await response.text();
+          extractedToken = /__HERMES_SESSION_TOKEN__\s*=\s*"([^"]+)"/.exec(html)?.[1];
+        }
+      } catch {
+        // Extraction is optional; upstream still allows manual token entry.
       }
-    } catch {
-      // Extraction is optional; upstream still allows manual token entry.
     }
     return {
       authRequired: false,

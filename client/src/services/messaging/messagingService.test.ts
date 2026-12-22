@@ -31,6 +31,32 @@ describe("HermesMessagingService", () => {
     expect(JSON.parse(String(fetcher.mock.calls[2]![1]?.body))).toEqual({});
     expect(new URL(String(fetcher.mock.calls[3]![0])).pathname).toBe("/proxy/api/gateway/restart");
   });
+  it("starts, polls, applies and cancels Telegram onboarding with profile scope", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ pairing_id: "pair/1", suggested_username: "HermesBot", deep_link: "https://t.me/HermesBot", qr_payload: "https://t.me/HermesBot?start=abc", expires_at: "2030-01-01T00:00:00Z" }))
+      .mockResolvedValueOnce(json({ status: "ready", bot_username: "HermesBot", owner_user_id: "12345" }))
+      .mockResolvedValueOnce(json({ ok: true, platform: "telegram", needs_restart: true }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const service = new HermesMessagingService({ endpoint, authentication: { mode: "cookie" }, profile: "work", fetcher });
+
+    const started = await service.startTelegramOnboarding();
+    expect(started.pairing_id).toBe("pair/1");
+    expect(fetcher.mock.calls[0]![1]?.method).toBe("POST");
+    expect(JSON.parse(String(fetcher.mock.calls[0]![1]?.body))).toEqual({ bot_name: "Hermes Agent" });
+    expect((await service.getTelegramOnboardingStatus(started.pairing_id)).status).toBe("ready");
+    expect(new URL(String(fetcher.mock.calls[1]![0])).pathname).toBe("/proxy/api/messaging/telegram/onboarding/pair%2F1");
+
+    const applied = await service.applyTelegramOnboarding(started.pairing_id, ["12345", "12345", "67890"]);
+    expect(applied.needs_restart).toBe(true);
+    expect(fetcher.mock.calls[2]![1]?.method).toBe("POST");
+    expect(JSON.parse(String(fetcher.mock.calls[2]![1]?.body))).toEqual({
+      allowed_user_ids: ["12345", "67890"],
+      profile: "work"
+    });
+
+    await service.cancelTelegramOnboarding(started.pairing_id);
+    expect(fetcher.mock.calls[3]![1]?.method).toBe("DELETE");
+  });
   it("disconnects by clearing credential keys and disabling the platform", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(json({ ok: true }));
     const service = new HermesMessagingService({ endpoint, authentication: { mode: "cookie" }, profile: "default", fetcher });

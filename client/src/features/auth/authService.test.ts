@@ -29,6 +29,22 @@ describe("Hermes dashboard authentication flow", () => {
     expect(info && deriveAuthMode(info)).toBe("token");
   });
 
+  it("does not extract a gateway token into the browser in server-managed proxy mode", async () => {
+    vi.stubGlobal("window", { __HERMES_WEB_CONFIG__: { proxyManagedAuth: true } });
+    try {
+      const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({ auth_required: false }), {
+        status: 200, headers: { "content-type": "application/json" }
+      }));
+      const info = await probeGatewayAuth({ endpoint, fetcher });
+      expect(info?.authRequired).toBe(false);
+      expect(info?.extractedToken).toBeUndefined();
+      expect(fetcher).toHaveBeenCalledOnce();
+      expect(String(fetcher.mock.calls[0]![0])).toContain("/proxy/api/status");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("derives password mode from the advertised provider capability", async () => {
     const fetcher = vi.fn<typeof fetch>(async (input) => {
       const url = String(input);

@@ -9,17 +9,34 @@ import {
   type SessionInfo,
   type SessionMessage,
   type SessionSearchResult,
-  type SessionTreeItem
+  type SessionTreeItem,
+  type ProjectInfo
 } from "@hermes-web/shared";
 import { HermesSessionService } from "../../services/sessions/sessionService";
-import type { HermesGatewaySocket } from "../../services/gateway/gatewaySocket";
+import type { HermesGatewaySocket, GatewayConnectionStatus } from "../../services/gateway/gatewaySocket";
+import { mobileGatewayMethods } from "../../services/gateway/methods";
+import { applyLiveSessionSnapshot, decodeLiveSessionSnapshot, emptySessionLiveTrackingState, reduceSessionLiveEvent, type SessionLiveStatus, type SessionLiveTrackingState } from "./sessionLiveStatus";
 import { createBrowserChatLocalProjectionStore } from "../chat/chatProjectionStore";
+import { HermesProjectsService } from "../../services/projects/projectsService";
+import { groupSessionsByProject, projectChoices as getProjectChoices, sessionProjectKey, NO_PROJECT_KEY } from "./sessionProject";
 
-const props = defineProps<{ service: HermesSessionService; gateway?: HermesGatewaySocket | null }>();
+const props = defineProps<{ service: HermesSessionService; gateway?: HermesGatewaySocket | null; projectsService?: HermesProjectsService | null }>();
 const localProjectionStore = createBrowserChatLocalProjectionStore();
 const PAGE_SIZE = 50;
 const SEARCH_PAGE_SIZE = 20;
 const sessions = ref<SessionInfo[]>([]);
+const projects = ref<ProjectInfo[]>([]);
+const projectFilter = ref<string | null>(null);
+const groupByProject = ref(false);
+const collapsedProjectGroups = ref<Set<string>>(new Set());
+const liveStatusByStoredId = ref<Record<string, SessionLiveStatus>>({});
+let liveTrackingState: SessionLiveTrackingState = emptySessionLiveTrackingState();
+let removeGatewayEventListener: (() => void) | null = null;
+let removeGatewayStatusListener: (() => void) | null = null;
+let livePollTimer: ReturnType<typeof setInterval> | null = null;
+let liveStatusRequestGeneration = 0;
+let liveStatusRequestInFlight = false;
+let liveStatusRefreshPending = false;
 const total = ref(0);
 const nextOffset = ref(0);
 const hasMore = ref(false);
@@ -42,9 +59,20 @@ const transcriptOffset = ref(0);
 const transcriptTotal = ref(0);
 const hasOlderMessages = ref(false);
 const loadingOlder = ref(false);
+let scopeGeneration = 0;
+let sessionRefreshPending = false;
+let projectsLoadGeneration = 0;
+
+type SessionDisplayRow =
+  | { type: "session"; key: string; item: SessionTreeItem }
+  | { type: "project"; key: string; groupKey: string; label: string; color: string | null; count: number; expanded: boolean };
+
+function isCurrentScope(service: HermesSessionService, generation: number): boolean {
+  return service === props.service && generation === scopeGeneration;
+}
 
 const sessionTree = computed(() => flattenSessionsWithBranches(sessions.value));
-const visibleItems = computed<SessionTreeItem[]>(() => {
+const sessionItems = computed<SessionTreeItem[]>(() => {
   if (!isSearchMode.value) return sessionTree.value;
   return searchResults.value.map((result) => {
     const session = searchResultToSession(result);
@@ -57,6 +85,39 @@ const visibleItems = computed<SessionTreeItem[]>(() => {
       displayTitle: session.title?.trim() || session.preview?.trim().slice(0, 80) || session.id
     };
   });
+});
+const availableProjectChoices = computed(() => getProjectChoices(sessionTree.value, projects.value));
+const activeProjectFilter = computed(() => {
+  if (isSearchMode.value || projectFilter.value === null) return null;
+  return availableProjectChoices.value.some(choice => choice.key === projectFilter.value)
+    ? projectFilter.value
+    : null;
+});
+const filteredSessionItems = computed(() => sessionItems.value.filter(item =>
+  activeProjectFilter.value === null || sessionProjectKey(item.session, projects.value) === activeProjectFilter.value
+));
+const visibleItems = computed<SessionDisplayRow[]>(() => {
+  const items = filteredSessionItems.value;
+  if (!groupByProject.value || isSearchMode.value || availableProjectChoices.value.length < 2) {
+    return items.map(item => ({ type: "session", key: `session:${item.session.id}`, item }));
+  }
+  const rows: SessionDisplayRow[] = [];
+  for (const group of groupSessionsByProject(items, projects.value)) {
+    const expanded = !collapsedProjectGroups.value.has(group.key);
+    rows.push({
+      type: "project",
+      key: `project:${group.key}`,
+      groupKey: group.key,
+      label: group.key === NO_PROJECT_KEY ? "No project" : group.key,
+      color: group.color,
+      count: group.items.length,
+      expanded
+    });
+    if (expanded) {
+      for (const item of group.items) rows.push({ type: "session", key: `session:${item.session.id}`, item });
+    }
+  }
+  return rows;
 });
 const selectedTitle = computed(() => selectedSession.value?.title?.trim()
   || selectedSession.value?.display_name?.trim()
@@ -78,6 +139,133 @@ function searchResultToSession(result: SessionSearchResult): SessionInfo {
   };
 }
 
+function publishLiveTrackingState(next: SessionLiveTrackingState): void {
+  liveTrackingState = next;
+  liveStatusByStoredId.value = { ...next.statusByStoredId };
+}
+
+function handleLiveGatewayEvent(event: import("../../services/gateway/eventParser").ParsedGatewayEvent): void {
+  if (event.type === "sessions.changed") {
+    void refresh();
+    return;
+  }
+  publishLiveTrackingState(reduceSessionLiveEvent(liveTrackingState, event));
+}
+
+async function refreshLiveStatuses(): Promise<void> {
+  if (liveStatusRequestInFlight) {
+    liveStatusRefreshPending = true;
+    return;
+  }
+  liveStatusRequestInFlight = true;
+  try {
+    do {
+      liveStatusRefreshPending = false;
+      const gateway = props.gateway;
+      if (!gateway || gateway.status !== "ready") return;
+      const generation = ++liveStatusRequestGeneration;
+      const scope = scopeGeneration;
+      try {
+        const raw = await gateway.sendRpc(mobileGatewayMethods.SESSION_ACTIVE_LIST, {});
+        if (gateway === props.gateway && generation === liveStatusRequestGeneration && scope === scopeGeneration) {
+          const snapshot = decodeLiveSessionSnapshot(raw);
+          if (snapshot) publishLiveTrackingState(applyLiveSessionSnapshot(liveTrackingState, snapshot));
+        }
+      } catch {
+        // Older gateways may not implement session.active_list; event-derived state remains useful.
+      }
+    } while (liveStatusRefreshPending);
+  } finally {
+    liveStatusRequestInFlight = false;
+  }
+}
+
+function stopLivePolling(): void {
+  if (livePollTimer !== null) {
+    clearInterval(livePollTimer);
+    livePollTimer = null;
+  }
+}
+
+function startLivePolling(): void {
+  if (livePollTimer !== null) return;
+  livePollTimer = setInterval(() => void refreshLiveStatuses(), 15_000);
+}
+
+function resetLiveTracking(): void {
+  liveStatusRequestGeneration++;
+  publishLiveTrackingState(emptySessionLiveTrackingState());
+  stopLivePolling();
+}
+
+function detachGatewayListeners(): void {
+  removeGatewayEventListener?.();
+  removeGatewayStatusListener?.();
+  removeGatewayEventListener = null;
+  removeGatewayStatusListener = null;
+  resetLiveTracking();
+}
+
+function attachGatewayListeners(): void {
+  detachGatewayListeners();
+  const gateway = props.gateway;
+  if (!gateway) return;
+  removeGatewayEventListener = gateway.addEventListener(handleLiveGatewayEvent);
+  removeGatewayStatusListener = gateway.addStatusListener((status: GatewayConnectionStatus) => {
+    if (status === "ready") {
+      void refreshLiveStatuses();
+      startLivePolling();
+    } else {
+      resetLiveTracking();
+    }
+  });
+}
+
+function liveStatusLabel(status: SessionLiveStatus): string {
+  switch (status) {
+    case "working": return "Working";
+    case "waiting": return "Waiting";
+    case "waiting_approval": return "Approval needed";
+    case "waiting_clarify": return "Reply needed";
+    default: return "Active";
+  }
+}
+
+async function loadProjects(): Promise<void> {
+  const service = props.projectsService;
+  const generation = ++projectsLoadGeneration;
+  const scope = scopeGeneration;
+  if (!service) {
+    projects.value = [];
+    projectFilter.value = null;
+    return;
+  }
+  try {
+    const result = await service.list();
+    if (service !== props.projectsService || generation !== projectsLoadGeneration || scope !== scopeGeneration) return;
+    projects.value = result;
+  } catch {
+    if (service === props.projectsService && generation === projectsLoadGeneration && scope === scopeGeneration) {
+      projects.value = [];
+    }
+  }
+}
+
+function selectProjectFilter(key: string): void {
+  projectFilter.value = projectFilter.value === key ? null : key;
+}
+
+function toggleGroupByProject(): void {
+  groupByProject.value = !groupByProject.value;
+}
+
+function toggleProjectGroup(key: string): void {
+  const next = new Set(collapsedProjectGroups.value);
+  if (next.has(key)) next.delete(key);
+  else next.add(key);
+  collapsedProjectGroups.value = next;
+}
+
 function formatEpochSeconds(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value) || value <= 0) return "";
   return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value * 1000));
@@ -89,7 +277,12 @@ function formatTimestampMs(value: number | null): string {
 }
 
 async function loadSessions(reset = true): Promise<void> {
-  if (loading.value || loadingMore.value) return;
+  if (loading.value || loadingMore.value) {
+    if (reset) sessionRefreshPending = true;
+    return;
+  }
+  const service = props.service;
+  const generation = scopeGeneration;
   if (reset) {
     loading.value = true;
     sessions.value = [];
@@ -101,12 +294,13 @@ async function loadSessions(reset = true): Promise<void> {
   error.value = "";
   try {
     const requestOffset = reset ? 0 : nextOffset.value;
-    const page = await props.service.getSessions({
+    const page = await service.getSessions({
       limit: PAGE_SIZE,
       offset: requestOffset,
       order: "recent",
       archived: archivedMode.value
     });
+    if (!isCurrentScope(service, generation)) return;
     const incoming = page.sessions ?? [];
     let addedCount = incoming.length;
     if (reset) {
@@ -123,10 +317,18 @@ async function loadSessions(reset = true): Promise<void> {
       && sessions.value.length < total.value
       && (reset || addedCount > 0);
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Could not load session history.";
+    if (isCurrentScope(service, generation)) {
+      error.value = cause instanceof Error ? cause.message : "Could not load session history.";
+    }
   } finally {
-    loading.value = false;
-    loadingMore.value = false;
+    if (isCurrentScope(service, generation)) {
+      loading.value = false;
+      loadingMore.value = false;
+      if (sessionRefreshPending) {
+        sessionRefreshPending = false;
+        void loadSessions(true);
+      }
+    }
   }
 }
 
@@ -135,6 +337,8 @@ async function submitSearch(): Promise<void> {
     clearSearch();
     return;
   }
+  const service = props.service;
+  const generation = scopeGeneration;
   searchLoading.value = true;
   error.value = "";
   isSearchMode.value = true;
@@ -142,26 +346,30 @@ async function submitSearch(): Promise<void> {
   searchNextOffset.value = null;
   searchHasMore.value = false;
   try {
-    const page = await props.service.searchSessions(searchQuery.value, { limit: SEARCH_PAGE_SIZE, offset: 0 });
+    const page = await service.searchSessions(searchQuery.value, { limit: SEARCH_PAGE_SIZE, offset: 0 });
+    if (!isCurrentScope(service, generation)) return;
     searchResults.value = page.results ?? [];
     searchNextOffset.value = page.next_offset ?? (page.results?.length ?? 0);
     searchHasMore.value = page.has_more === true && searchNextOffset.value > 0;
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Session search failed.";
+    if (isCurrentScope(service, generation)) error.value = cause instanceof Error ? cause.message : "Session search failed.";
   } finally {
-    searchLoading.value = false;
+    if (isCurrentScope(service, generation)) searchLoading.value = false;
   }
 }
 
 async function loadMoreSearch(): Promise<void> {
   if (searchLoading.value || searchNextOffset.value === null) return;
+  const service = props.service;
+  const generation = scopeGeneration;
   searchLoading.value = true;
   error.value = "";
   try {
-    const page = await props.service.searchSessions(searchQuery.value, {
+    const page = await service.searchSessions(searchQuery.value, {
       limit: SEARCH_PAGE_SIZE,
       offset: searchNextOffset.value
     });
+    if (!isCurrentScope(service, generation)) return;
     const existing = new Set(searchResults.value.map((item) => item.session_id));
     const added = (page.results ?? []).filter((item) => !existing.has(item.session_id));
     searchResults.value = [...searchResults.value, ...added];
@@ -169,9 +377,9 @@ async function loadMoreSearch(): Promise<void> {
     searchNextOffset.value = next > searchNextOffset.value ? next : null;
     searchHasMore.value = page.has_more === true && added.length > 0 && searchNextOffset.value !== null;
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Could not load more search results.";
+    if (isCurrentScope(service, generation)) error.value = cause instanceof Error ? cause.message : "Could not load more search results.";
   } finally {
-    searchLoading.value = false;
+    if (isCurrentScope(service, generation)) searchLoading.value = false;
   }
 }
 
@@ -190,38 +398,47 @@ async function refresh(): Promise<void> {
 }
 
 async function togglePinned(session: SessionInfo): Promise<void> {
+  const service = props.service;
+  const generation = scopeGeneration;
   busySessionId.value = session.id;
   error.value = "";
   try {
-    await props.service.setSessionPinned(session.id, !parseLenientNullableBoolean(session.pinned));
+    await service.setSessionPinned(session.id, !parseLenientNullableBoolean(session.pinned));
+    if (!isCurrentScope(service, generation)) return;
     await loadSessions(true);
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Could not update the pinned state.";
+    if (isCurrentScope(service, generation)) error.value = cause instanceof Error ? cause.message : "Could not update the pinned state.";
   } finally {
-    busySessionId.value = null;
+    if (isCurrentScope(service, generation)) busySessionId.value = null;
   }
 }
 
 async function toggleArchived(session: SessionInfo): Promise<void> {
+  const service = props.service;
+  const generation = scopeGeneration;
   busySessionId.value = session.id;
   error.value = "";
   try {
-    await props.service.setSessionArchived(session.id, !parseLenientNullableBoolean(session.archived));
+    await service.setSessionArchived(session.id, !parseLenientNullableBoolean(session.archived));
+    if (!isCurrentScope(service, generation)) return;
     await loadSessions(true);
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Could not update the archived state.";
+    if (isCurrentScope(service, generation)) error.value = cause instanceof Error ? cause.message : "Could not update the archived state.";
   } finally {
-    busySessionId.value = null;
+    if (isCurrentScope(service, generation)) busySessionId.value = null;
   }
 }
 
 async function deleteSession(session: SessionInfo): Promise<void> {
   const label = session.title?.trim() || session.id;
   if (!window.confirm(`Delete session "${label}"? This cannot be undone.`)) return;
+  const service = props.service;
+  const generation = scopeGeneration;
   busySessionId.value = session.id;
   error.value = "";
   try {
-    await props.service.deleteSession(session.id);
+    await service.deleteSession(session.id);
+    if (!isCurrentScope(service, generation)) return;
     props.gateway?.forgetDeletedSessions(new Set([session.id]));
     let localCleanupFailed = false;
     try {
@@ -229,19 +446,22 @@ async function deleteSession(session: SessionInfo): Promise<void> {
     } catch {
       localCleanupFailed = true;
     }
+    if (!isCurrentScope(service, generation)) return;
     if (selectedSession.value?.id === session.id) closeTranscript();
     await loadSessions(true);
     if (localCleanupFailed) {
       error.value = "Session deleted on the server, but its local chat notices could not be cleared from this browser.";
     }
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Could not delete the session.";
+    if (isCurrentScope(service, generation)) error.value = cause instanceof Error ? cause.message : "Could not delete the session.";
   } finally {
-    busySessionId.value = null;
+    if (isCurrentScope(service, generation)) busySessionId.value = null;
   }
 }
 
 async function openTranscript(session: SessionInfo): Promise<void> {
+  const service = props.service;
+  const generation = scopeGeneration;
   selectedSession.value = session;
   transcript.value = [];
   transcriptOffset.value = 0;
@@ -250,34 +470,41 @@ async function openTranscript(session: SessionInfo): Promise<void> {
   transcriptLoading.value = true;
   transcriptError.value = "";
   try {
-    const page = await props.service.getSessionMessages(session.id, {
+    const page = await service.getSessionMessages(session.id, {
       limit: PAGE_SIZE,
       offset: 0,
       order: "latest",
       includeCompacted: true
     });
+    if (!isCurrentScope(service, generation) || selectedSession.value?.id !== session.id) return;
     transcript.value = page.messages ?? [];
     transcriptTotal.value = page.total ?? transcript.value.length;
     transcriptOffset.value = transcript.value.length;
     hasOlderMessages.value = transcript.value.length >= PAGE_SIZE && transcriptOffset.value < transcriptTotal.value;
   } catch (cause) {
-    transcriptError.value = cause instanceof Error ? cause.message : "Could not load this session's messages.";
+    if (isCurrentScope(service, generation) && selectedSession.value?.id === session.id) {
+      transcriptError.value = cause instanceof Error ? cause.message : "Could not load this session's messages.";
+    }
   } finally {
-    transcriptLoading.value = false;
+    if (isCurrentScope(service, generation) && selectedSession.value?.id === session.id) transcriptLoading.value = false;
   }
 }
 
 async function loadOlderMessages(): Promise<void> {
   if (!selectedSession.value || loadingOlder.value || !hasOlderMessages.value) return;
+  const service = props.service;
+  const generation = scopeGeneration;
+  const sessionId = selectedSession.value.id;
   loadingOlder.value = true;
   transcriptError.value = "";
   try {
-    const page = await props.service.getSessionMessages(selectedSession.value.id, {
+    const page = await service.getSessionMessages(sessionId, {
       limit: PAGE_SIZE,
       offset: transcriptOffset.value,
       order: "latest",
       includeCompacted: true
     });
+    if (!isCurrentScope(service, generation) || selectedSession.value?.id !== sessionId) return;
     const existing = new Set(transcript.value.map((message) => message.id).filter((id): id is number => id !== null && id !== undefined));
     const older = (page.messages ?? []).filter((message) => message.id === null || message.id === undefined || !existing.has(message.id));
     transcript.value = [...older, ...transcript.value];
@@ -285,9 +512,11 @@ async function loadOlderMessages(): Promise<void> {
     transcriptOffset.value += page.messages?.length ?? 0;
     hasOlderMessages.value = (page.messages?.length ?? 0) >= PAGE_SIZE && transcriptOffset.value < transcriptTotal.value;
   } catch (cause) {
-    transcriptError.value = cause instanceof Error ? cause.message : "Could not load older messages.";
+    if (isCurrentScope(service, generation) && selectedSession.value?.id === sessionId) {
+      transcriptError.value = cause instanceof Error ? cause.message : "Could not load older messages.";
+    }
   } finally {
-    loadingOlder.value = false;
+    if (isCurrentScope(service, generation) && selectedSession.value?.id === sessionId) loadingOlder.value = false;
   }
 }
 
@@ -298,13 +527,68 @@ function closeTranscript(): void {
   hasOlderMessages.value = false;
 }
 
+watch(() => props.service, () => {
+  sessionRefreshPending = false;
+  scopeGeneration++;
+  sessions.value = [];
+  total.value = 0;
+  nextOffset.value = 0;
+  hasMore.value = false;
+  loading.value = false;
+  loadingMore.value = false;
+  error.value = "";
+  isSearchMode.value = false;
+  searchQuery.value = "";
+  searchResults.value = [];
+  searchHasMore.value = false;
+  searchNextOffset.value = null;
+  searchLoading.value = false;
+  busySessionId.value = null;
+  selectedSession.value = null;
+  transcript.value = [];
+  transcriptLoading.value = false;
+  transcriptError.value = "";
+  transcriptOffset.value = 0;
+  transcriptTotal.value = 0;
+  hasOlderMessages.value = false;
+  loadingOlder.value = false;
+  projects.value = [];
+  projectFilter.value = null;
+  collapsedProjectGroups.value = new Set();
+  attachGatewayListeners();
+  void loadSessions(true);
+  void loadProjects();
+});
+
+watch(() => props.gateway, () => attachGatewayListeners());
+
+watch(() => props.projectsService, () => {
+  projects.value = [];
+  projectFilter.value = null;
+  collapsedProjectGroups.value = new Set();
+  void loadProjects();
+});
+
+watch(availableProjectChoices, choices => {
+  if (projectFilter.value !== null && !choices.some(choice => choice.key === projectFilter.value)) {
+    projectFilter.value = null;
+  }
+});
+
 watch(archivedMode, () => {
   if (!isSearchMode.value) void loadSessions(true);
 });
 
-onMounted(() => void loadSessions(true));
+onMounted(() => {
+  void loadSessions(true);
+  void loadProjects();
+  attachGatewayListeners();
+});
 
 onUnmounted(() => {
+  scopeGeneration++;
+  projectsLoadGeneration++;
+  detachGatewayListeners();
   void localProjectionStore.close();
 });
 </script>
@@ -340,42 +624,79 @@ onUnmounted(() => {
           <span class="muted">{{ searchResults.length }} search results</span>
         </div>
 
+        <div v-if="!isSearchMode && availableProjectChoices.length > 1" class="session-project-filters" aria-label="Filter sessions by project">
+          <button class="session-project-chip" :class="{ 'session-project-chip-active': groupByProject }" type="button" @click="toggleGroupByProject">Group by project</button>
+          <button
+            v-for="choice in availableProjectChoices"
+            :key="choice.key || 'home'"
+            class="session-project-chip"
+            :class="{ 'session-project-chip-active': activeProjectFilter === choice.key }"
+            type="button"
+            @click="selectProjectFilter(choice.key)"
+          >
+            <span class="session-project-dot" :style="{ backgroundColor: choice.color || 'var(--md-sys-color-outline)' }" />
+            {{ choice.key || "No project" }}
+            <small>{{ choice.count }}</small>
+          </button>
+        </div>
+
         <p v-if="error" class="session-error" role="alert">{{ error }}</p>
         <div v-if="loading || (searchLoading && visibleItems.length === 0)" class="session-empty">Loading sessions…</div>
         <div v-else-if="!visibleItems.length" class="session-empty">
           {{ isSearchMode ? "No matching sessions." : "No sessions found for this filter." }}
         </div>
         <div v-else class="session-list">
-          <article
-            v-for="item in visibleItems"
-            :key="item.session.id"
-            class="session-row"
-            :class="{ 'session-row-selected': selectedSession?.id === item.session.id }"
-          >
-            <button class="session-open-button" type="button" :aria-label="'Open session: ' + item.displayTitle" :style="{ paddingInlineStart: (item.depth * 16) + 'px' }" @click="openTranscript(item.session)">
-              <div class="session-title-line">
-                <span v-if="item.branchStem" class="session-branch">{{ item.branchStem }}</span>
-                <strong>{{ item.displayTitle }}</strong>
-                <span v-if="parseLenientNullableBoolean(item.session.pinned)" class="session-chip">Pinned</span>
-                <span v-if="parseLenientNullableBoolean(item.session.unread)" class="session-chip session-chip-unread">Unread</span>
-              </div>
-              <p class="session-preview">{{ item.session.preview || "No preview available" }}</p>
-              <div class="session-meta">
-                <span>{{ item.session.source || "Unknown source" }}</span>
-                <span v-if="item.session.message_count !== undefined && item.session.message_count !== null">{{ item.session.message_count }} messages</span>
-                <span>{{ formatEpochSeconds(item.session.last_active ?? item.session.started_at) }}</span>
-              </div>
+          <template v-for="row in visibleItems" :key="row.key">
+            <button
+              v-if="row.type === 'project'"
+              class="session-project-header"
+              :class="{ 'session-project-header-collapsed': !row.expanded }"
+              :style="{ borderInlineStartColor: row.color || 'var(--md-sys-color-outline-variant)' }"
+              type="button"
+              :aria-expanded="row.expanded"
+              @click="toggleProjectGroup(row.groupKey)"
+            >
+              <span class="session-project-dot" :style="{ backgroundColor: row.color || 'var(--md-sys-color-outline)' }" />
+              <strong>{{ row.label }}</strong>
+              <span class="muted">{{ row.count }} sessions</span>
+              <span class="session-project-chevron">{{ row.expanded ? "⌄" : "›" }}</span>
             </button>
-            <div v-if="!isSearchMode" class="session-actions">
-              <button class="icon-control" type="button" :disabled="busySessionId === item.session.id" :aria-label="parseLenientNullableBoolean(item.session.pinned) ? 'Unpin session' : 'Pin session'" @click="togglePinned(item.session)">
-                {{ parseLenientNullableBoolean(item.session.pinned) ? "★" : "☆" }}
+            <article
+              v-else
+              class="session-row"
+              :class="{ 'session-row-selected': selectedSession?.id === row.item.session.id }"
+            >
+              <button class="session-open-button" type="button" :aria-label="'Open session: ' + row.item.displayTitle" :style="{ paddingInlineStart: (row.item.depth * 16) + 'px' }" @click="openTranscript(row.item.session)">
+                <div class="session-title-line">
+                  <span v-if="row.item.branchStem" class="session-branch">{{ row.item.branchStem }}</span>
+                  <strong>{{ row.item.displayTitle }}</strong>
+                  <span v-if="parseLenientNullableBoolean(row.item.session.pinned)" class="session-chip">Pinned</span>
+                  <span v-if="parseLenientNullableBoolean(row.item.session.unread)" class="session-chip session-chip-unread">Unread</span>
+                  <span
+                    v-if="liveStatusByStoredId[row.item.session.id]"
+                    class="session-live-status"
+                    :class="'session-live-status-' + liveStatusByStoredId[row.item.session.id]"
+                    role="status"
+                  >{{ liveStatusLabel(liveStatusByStoredId[row.item.session.id]!) }}</span>
+                </div>
+                <p class="session-preview">{{ row.item.session.preview || "No preview available" }}</p>
+                <div class="session-meta">
+                  <span>{{ row.item.session.source || "Unknown source" }}</span>
+                  <span v-if="row.item.session.message_count !== undefined && row.item.session.message_count !== null">{{ row.item.session.message_count }} messages</span>
+                  <span>{{ formatEpochSeconds(row.item.session.last_active ?? row.item.session.started_at) }}</span>
+                </div>
               </button>
-              <button class="icon-control" type="button" :disabled="busySessionId === item.session.id" :aria-label="parseLenientNullableBoolean(item.session.archived) ? 'Unarchive session' : 'Archive session'" @click="toggleArchived(item.session)">
-                {{ parseLenientNullableBoolean(item.session.archived) ? "Unarchive" : "Archive" }}
-              </button>
-              <button class="icon-control danger-control" type="button" :disabled="busySessionId === item.session.id" aria-label="Delete session" @click="deleteSession(item.session)">Delete</button>
-            </div>
-          </article>
+              <div v-if="!isSearchMode" class="session-actions">
+                <button class="icon-control" type="button" :disabled="busySessionId === row.item.session.id" :aria-label="parseLenientNullableBoolean(row.item.session.pinned) ? 'Unpin session' : 'Pin session'" @click="togglePinned(row.item.session)">
+                  {{ parseLenientNullableBoolean(row.item.session.pinned) ? "★" : "☆" }}
+                </button>
+                <button class="icon-control" type="button" :disabled="busySessionId === row.item.session.id" :aria-label="parseLenientNullableBoolean(row.item.session.archived) ? 'Unarchive session' : 'Archive session'" @click="toggleArchived(row.item.session)">
+                  {{ parseLenientNullableBoolean(row.item.session.archived) ? "Unarchive" : "Archive" }}
+                </button>
+                <button class="icon-control danger-control" type="button" :disabled="busySessionId === row.item.session.id" aria-label="Delete session" @click="deleteSession(row.item.session)">Delete</button>
+              </div>
+            </article>
+          </template>
         </div>
 
         <button v-if="!isSearchMode && hasMore" class="control load-more" type="button" :disabled="loadingMore" @click="loadSessions(false)">

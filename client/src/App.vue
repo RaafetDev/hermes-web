@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { applyTheme } from "./themes/applyTheme";
 import { themeOptions, resolveMode, type ThemeName, type ThemeMode } from "./themes/registry";
 import {
@@ -14,91 +14,158 @@ import {
 import { DEFAULT_BASE_URL, ServerEndpoint } from "./services/network/serverEndpoint";
 import { HermesGatewaySocket, type GatewayConnectionStatus } from "./services/gateway/gatewaySocket";
 import { GatewayReconnectPolicy } from "./services/gateway/reconnectPolicy";
+import { gatewayNotificationCopy, shouldDeliverGatewayNotification, type GatewayNotificationPermission } from "./services/notifications/browserNotifications";
 import { HermesApiError } from "./services/http/httpClient";
 import type { IncomingGatewayFrame } from "./services/gateway/jsonRpc";
 import { HermesSessionService } from "./services/sessions/sessionService";
-import SessionHistoryView from "./features/sessions/SessionHistoryView.vue";
-import ChatView from "./features/chat/ChatView.vue";
+const SessionHistoryView = defineAsyncComponent(() => import("./features/sessions/SessionHistoryView.vue"));
+const ChatView = defineAsyncComponent(() => import("./features/chat/ChatView.vue"));
 import { deriveOutboxScope } from "./features/chat/outboxScope";
-import CronJobsView from "./features/cron/CronJobsView.vue";
+const CronJobsView = defineAsyncComponent(() => import("./features/cron/CronJobsView.vue"));
 import { HermesCronService } from "./services/cron/cronService";
-import WebhooksView from "./features/webhooks/WebhooksView.vue";
+const WebhooksView = defineAsyncComponent(() => import("./features/webhooks/WebhooksView.vue"));
 import { HermesWebhookService } from "./services/webhooks/webhookService";
-import ProfilesView from "./features/profiles/ProfilesView.vue";
+const ProfilesView = defineAsyncComponent(() => import("./features/profiles/ProfilesView.vue"));
 import { HermesProfileService } from "./services/profiles/profileService";
-import BotsView from "./features/bots/BotsView.vue";
+const BotsView = defineAsyncComponent(() => import("./features/bots/BotsView.vue"));
 import { HermesBotRosterService } from "./services/bots/botRosterService";
-import AnalyticsView from "./features/analytics/AnalyticsView.vue";
+const AnalyticsView = defineAsyncComponent(() => import("./features/analytics/AnalyticsView.vue"));
 import { HermesAnalyticsService } from "./services/analytics/analyticsService";
-import AchievementsView from "./features/achievements/AchievementsView.vue";
+const AchievementsView = defineAsyncComponent(() => import("./features/achievements/AchievementsView.vue"));
 import { HermesAchievementsService } from "./services/achievements/achievementsService";
-import LogsView from "./features/logs/LogsView.vue";
+const LogsView = defineAsyncComponent(() => import("./features/logs/LogsView.vue"));
 import { HermesLogsService } from "./services/logs/logsService";
-import PairingView from "./features/pairing/PairingView.vue";
+const PairingView = defineAsyncComponent(() => import("./features/pairing/PairingView.vue"));
 import { HermesPairingService } from "./services/pairing/pairingService";
-import KeysView from "./features/keys/KeysView.vue";
+const KeysView = defineAsyncComponent(() => import("./features/keys/KeysView.vue"));
 import { HermesKeysService } from "./services/keys/keysService";
-import BillingView from "./features/billing/BillingView.vue";
+const BillingView = defineAsyncComponent(() => import("./features/billing/BillingView.vue"));
 import { HermesBillingService } from "./services/billing/billingService";
-import ProvidersView from "./features/providers/ProvidersView.vue";
+const ProvidersView = defineAsyncComponent(() => import("./features/providers/ProvidersView.vue"));
 import { HermesProvidersService } from "./services/providers/providersService";
-import LocalModelsView from "./features/localModels/LocalModelsView.vue";
+const LocalModelsView = defineAsyncComponent(() => import("./features/localModels/LocalModelsView.vue"));
 import { HermesLocalModelsService } from "./services/localModels/localModelsService";
-import MemoryView from "./features/memory/MemoryView.vue";
+const MemoryView = defineAsyncComponent(() => import("./features/memory/MemoryView.vue"));
 import { HermesMemoryService } from "./services/memory/memoryService";
-import SkillsView from "./features/skills/SkillsView.vue";
+const SkillsView = defineAsyncComponent(() => import("./features/skills/SkillsView.vue"));
 import { HermesSkillsService } from "./services/skills/skillsService";
-import ModelsView from "./features/models/ModelsView.vue";
+const ModelsView = defineAsyncComponent(() => import("./features/models/ModelsView.vue"));
 import { HermesModelService } from "./services/models/modelService";
-import SystemView from "./features/system/SystemView.vue";
+const SystemView = defineAsyncComponent(() => import("./features/system/SystemView.vue"));
 import { HermesSystemService } from "./services/system/systemService";
-import McpServersView from "./features/mcp/McpServersView.vue";
+const McpServersView = defineAsyncComponent(() => import("./features/mcp/McpServersView.vue"));
 import { HermesMcpService } from "./services/mcp/mcpService";
-import ToolsetsView from "./features/toolsets/ToolsetsView.vue";
+const ToolsetsView = defineAsyncComponent(() => import("./features/toolsets/ToolsetsView.vue"));
 import { HermesToolsetsService } from "./services/toolsets/toolsetsService";
-import PluginsView from "./features/plugins/PluginsView.vue";
+const PluginsView = defineAsyncComponent(() => import("./features/plugins/PluginsView.vue"));
 import { HermesPluginsService } from "./services/plugins/pluginsService";
-import FilesView from "./features/files/FilesView.vue";
+const FilesView = defineAsyncComponent(() => import("./features/files/FilesView.vue"));
 import { HermesFilesService } from "./services/files/filesService";
-import ProjectsView from "./features/projects/ProjectsView.vue";
+const ProjectsView = defineAsyncComponent(() => import("./features/projects/ProjectsView.vue"));
 import { HermesProjectsService } from "./services/projects/projectsService";
-import KanbanView from "./features/kanban/KanbanView.vue";
+const KanbanView = defineAsyncComponent(() => import("./features/kanban/KanbanView.vue"));
 import { HermesKanbanService } from "./services/kanban/kanbanService";
-import MessagingChannelsView from "./features/integrations/MessagingChannelsView.vue";
+const MessagingChannelsView = defineAsyncComponent(() => import("./features/integrations/MessagingChannelsView.vue"));
 import { HermesMessagingService } from "./services/messaging/messagingService";
-import AccountConnectorsView from "./features/integrations/AccountConnectorsView.vue";
+const AccountConnectorsView = defineAsyncComponent(() => import("./features/integrations/AccountConnectorsView.vue"));
 import { AccountConnectorsService } from "./services/connectors/accountConnectorsService";
-import VaultView from "./features/vault/VaultView.vue";
+const VaultView = defineAsyncComponent(() => import("./features/vault/VaultView.vue"));
 import { HermesVaultService } from "./services/vault/vaultService";
 import { HermesAudioService } from "./services/audio/audioService";
-import HostedRoomsView from "./features/hostedRooms/HostedRoomsView.vue";
+const ConfigView = defineAsyncComponent(() => import("./features/config/ConfigView.vue"));
+import { HermesConfigService } from "./services/config/configService";
+const ConnectionsView = defineAsyncComponent(() => import("./features/connections/ConnectionsView.vue"));
+import type { SavedConnectionProfile } from "@hermes-web/shared/types";
+import {
+  loadSavedConnections,
+  persistSavedConnections,
+  removeSavedConnection,
+  upsertSavedConnection
+} from "./services/connections/connectionProfiles";
+const HostedRoomsView = defineAsyncComponent(() => import("./features/hostedRooms/HostedRoomsView.vue"));
 import { HermesHostedRoomsService } from "./services/hostedRooms/hostedRoomsService";
 import { parseWebLaunchIntent } from "./features/share/sharePayload";
 import { cleanupExpiredSharedInbox, readSharedInbox, writeSharedInbox, type SharedInboxRecord } from "./features/share/sharedInboxStore";
-import ProfileLockPanel from "./features/profiles/ProfileLockPanel.vue";
+const ProfileLockPanel = defineAsyncComponent(() => import("./features/profiles/ProfileLockPanel.vue"));
 import { isProfileLockDestinationAllowed, isProfileLockProfileAllowed, profileLockPolicyState, refreshProfileLockPolicy } from "./services/profiles/profileLockRuntime";
 import { PROFILE_LOCK_STORAGE_KEY } from "./services/profiles/profileLockStore";
+import { getShellMessage, getShellViewTitle, type ShellLocale } from "./i18n/shellLocale";
 
 const storedTheme = localStorage.getItem("hermes-theme");
 const storedMode = localStorage.getItem("hermes-mode");
 const storedDirection = localStorage.getItem("hermes-direction");
+const storedLocale = localStorage.getItem("hermes-locale");
 const theme = ref<ThemeName>(themeOptions.some((item) => item.id === storedTheme) ? storedTheme as ThemeName : "default");
 const mode = ref<ThemeMode>(storedMode === "light" || storedMode === "dark" ? storedMode : "system");
 const direction = ref<"ltr" | "rtl">(storedDirection === "rtl" ? "rtl" : "ltr");
+const locale = ref<ShellLocale>(storedLocale === "ar" ? "ar" : "en");
+function shellText(key: Parameters<typeof getShellMessage>[1]): string { return getShellMessage(locale.value, key); }
+const activeViewTitle = computed(() => getShellViewTitle(locale.value, activeView.value));
 const systemDark = ref(window.matchMedia("(prefers-color-scheme: dark)").matches);
 const resolvedMode = computed(() => resolveMode(mode.value, systemDark.value));
 const currentThemeLabel = computed(() => themeOptions.find((item) => item.id === theme.value)?.label ?? "Default / Slate");
 const media = window.matchMedia("(prefers-color-scheme: dark)");
+const browserNotificationsSupported = typeof Notification !== "undefined";
+const browserNotificationPermission = ref<GatewayNotificationPermission>(
+  browserNotificationsSupported ? Notification.permission : "unsupported"
+);
+const browserNotificationsEnabled = ref(false);
+function restoreBrowserNotificationPreference(): void {
+  if (!browserNotificationsSupported) return;
+  browserNotificationPermission.value = Notification.permission;
+  try {
+    browserNotificationsEnabled.value = Notification.permission === "granted" &&
+      localStorage.getItem("hermes-browser-notifications") === "true";
+  } catch {
+    browserNotificationsEnabled.value = false;
+  }
+}
+async function toggleBrowserNotifications(): Promise<void> {
+  if (!browserNotificationsSupported) return;
+  if (browserNotificationsEnabled.value) {
+    browserNotificationsEnabled.value = false;
+    try { localStorage.setItem("hermes-browser-notifications", "false"); } catch { /* preference remains session-local */ }
+    return;
+  }
+  try {
+    const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+    browserNotificationPermission.value = permission;
+    browserNotificationsEnabled.value = permission === "granted";
+    try { localStorage.setItem("hermes-browser-notifications", String(permission === "granted")); } catch { /* preference remains session-local */ }
+  } catch {
+    browserNotificationPermission.value = Notification.permission;
+    browserNotificationsEnabled.value = false;
+  }
+}
+function notifyForGatewayActivity(kind: "notification" | "server-request", eventType = ""): void {
+  if (!browserNotificationsSupported ||
+      !shouldDeliverGatewayNotification(browserNotificationsEnabled.value, document.hidden, browserNotificationPermission.value)) return;
+  const copy = gatewayNotificationCopy(kind, eventType);
+  try {
+    const notification = new Notification(copy.title, { body: copy.body, tag: copy.tag, silent: true });
+    notification.onclick = () => {
+      window.focus();
+      notification.close();
+    };
+  } catch {
+    // Browser/OS notification surfaces can reject delivery after permission was granted.
+  }
+}
 const updateSystemMode = (event: MediaQueryListEvent) => { systemDark.value = event.matches; };
 
+const savedConnections = ref<SavedConnectionProfile[]>(loadSavedConnections());
+const storedConnectionId = localStorage.getItem("hermes-active-connection")?.trim() || "";
+const initialConnection = profileLockPolicyState.value.enabled ? undefined : savedConnections.value.find(profile => profile.id === storedConnectionId);
+const activeConnectionId = ref(initialConnection?.id ?? "");
 const lockedEndpoint = profileLockPolicyState.value.enabled ? profileLockPolicyState.value.target?.connectionEndpoint : null;
-const serverUrl = ref(lockedEndpoint ?? DEFAULT_BASE_URL);
+const serverUrl = ref(lockedEndpoint ?? initialConnection?.baseUrl ?? DEFAULT_BASE_URL);
 const outboxScope = ref("");
 const activeProfileId = ref(localStorage.getItem("hermes-active-profile")?.trim() || "default");
 const switchingProfileId = ref<string | null>(null);
 const authInfo = ref<GatewayAuthInfo | null>(null);
 const selectedProvider = ref("");
 const token = ref("");
+const proxyManagedAuth = computed(() => typeof window !== "undefined" && window.__HERMES_WEB_CONFIG__?.proxyManagedAuth === true);
 const username = ref("");
 const password = ref("");
 const authMessage = ref("");
@@ -133,9 +200,13 @@ const messagingService = shallowRef<HermesMessagingService | null>(null);
 const accountConnectorsService = shallowRef<AccountConnectorsService | null>(null);
 const vaultService = shallowRef<HermesVaultService | null>(null);
 const audioService = shallowRef<HermesAudioService | null>(null);
+const configService = shallowRef<HermesConfigService | null>(null);
 const hostedRoomsService = shallowRef<HermesHostedRoomsService | null>(null);
 const pairingRefreshKey = ref(0);
-const activeView = ref<"overview" | "sessions" | "chat" | "localModels" | "memory" | "skills" | "models" | "cron" | "webhooks" | "profiles" | "bots" | "analytics" | "achievements" | "logs" | "pairing" | "keys" | "billing" | "providers" | "system" | "mcp" | "toolsets" | "plugins" | "files" | "kanban" | "messaging" | "accountConnectors" | "vault" | "projects" | "hostedRooms">("overview");
+const messagingRefreshKey = ref(0);
+const projectsRefreshKey = ref(0);
+const cronRefreshKey = ref(0);
+const activeView = ref<"overview" | "connections" | "config" | "sessions" | "chat" | "localModels" | "memory" | "skills" | "models" | "cron" | "webhooks" | "profiles" | "bots" | "analytics" | "achievements" | "logs" | "pairing" | "keys" | "billing" | "providers" | "system" | "mcp" | "toolsets" | "plugins" | "files" | "kanban" | "messaging" | "accountConnectors" | "vault" | "projects" | "hostedRooms">("overview");
 const launchIntent = parseWebLaunchIntent(new URL(window.location.href));
 const sharedDraft = ref<string | null>(launchIntent.sharedDraft);
 const sharedFiles = ref<File[]>([]);
@@ -246,6 +317,10 @@ watch([theme, resolvedMode], ([nextTheme, nextMode]) => {
 watch(direction, (value) => {
   document.documentElement.dir = value;
   localStorage.setItem("hermes-direction", value);
+}, { immediate: true });
+watch(locale, (value) => {
+  document.documentElement.lang = value;
+  localStorage.setItem("hermes-locale", value);
 }, { immediate: true });
 function clearReconnectTimer(): void {
   if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
@@ -365,13 +440,23 @@ watch(serverUrl, (nextEndpoint) => {
       return;
     }
   }
+  const normalizedEndpoint = normalizedConnectionUrl(nextEndpoint);
+  const matchingConnection = savedConnections.value.find(profile => profile.baseUrl === normalizedEndpoint);
+  activeConnectionId.value = matchingConnection?.id ?? "";
+  if (matchingConnection) localStorage.setItem("hermes-active-connection", matchingConnection.id);
+  else localStorage.removeItem("hermes-active-connection");
   stopGatewayReconnect();
   closeGatewaySocket();
   authInfo.value = null;
   gatewayCredential.value = null;
+  token.value = "";
+  username.value = "";
+  password.value = "";
+  selectedProvider.value = "";
   outboxScope.value = "";
   sessionService.value = null;
   audioService.value = null;
+  configService.value = null;
   cronService.value = null;
   webhookService.value = null;
   profileService.value = null;
@@ -414,6 +499,7 @@ async function probeServer(): Promise<void> {
   gatewayCredential.value = null;
   sessionService.value = null;
   audioService.value = null;
+  configService.value = null;
   cronService.value = null;
   webhookService.value = null;
   profileService.value = null;
@@ -447,11 +533,13 @@ async function probeServer(): Promise<void> {
     if (!info) throw new Error("The dashboard did not return a supported authentication status.");
     authInfo.value = info;
     selectedProvider.value = info.providers[0]?.name ?? "";
-    token.value = info.extractedToken ?? "";
+    token.value = proxyManagedAuth.value ? "proxy-managed" : info.extractedToken ?? "";
     authState.value = "ready";
     authMessage.value = info.authRequired
       ? "Dashboard authentication is required. Choose one of the methods advertised by the server."
-      : "Dashboard is reachable without an authentication gate. Enter the session token if it was not detected automatically.";
+      : proxyManagedAuth.value
+        ? "A protected server-side gateway credential is in use. No Hermes token is exposed to this browser."
+        : "Dashboard is reachable without an authentication gate. Enter the session token if it was not detected automatically.";
   } catch (error) {
     authState.value = "error";
     authError.value = error instanceof Error ? error.message : "Could not reach the Hermes dashboard.";
@@ -507,6 +595,9 @@ async function attachGateway(refreshTicket: boolean): Promise<void> {
   };
   socket.onEvent = (event) => {
     if (event.type === "pairing.changed") pairingRefreshKey.value += 1;
+    if (event.type === "platforms.changed") messagingRefreshKey.value += 1;
+    if (event.type === "projects.changed") projectsRefreshKey.value += 1;
+    if (event.type === "cron.changed") cronRefreshKey.value += 1;
     hostedRoomsService.value?.handleGatewayEvent(event);
   };
   socket.onFrame = (frame: IncomingGatewayFrame) => {
@@ -514,9 +605,11 @@ async function attachGateway(refreshTicket: boolean): Promise<void> {
       gatewayEventCount.value += 1;
       if (frame.method === "event" && typeof frame.params.type === "string") {
         lastGatewayEvent.value = frame.params.type;
+        notifyForGatewayActivity("notification", frame.params.type);
       }
     } else if (frame.kind === "server-request") {
       serverRequestCount.value += 1;
+      notifyForGatewayActivity("server-request");
     }
   };
 
@@ -558,12 +651,51 @@ function disconnectGateway(): void {
   gatewaySocket?.disconnect();
 }
 
+function normalizedConnectionUrl(value: string): string {
+  try { return ServerEndpoint.parseForBuild(value).baseUrl.toString(); }
+  catch { return ""; }
+}
+
+function saveConnectionProfile(profile: SavedConnectionProfile): void {
+  const wasActive = activeConnectionId.value === profile.id;
+  savedConnections.value = upsertSavedConnection(savedConnections.value, profile);
+  if (!persistSavedConnections(savedConnections.value)) {
+    authError.value = "Browser storage is unavailable; this connection was not saved permanently.";
+    return;
+  }
+  if (profile.baseUrl === normalizedConnectionUrl(serverUrl.value) || wasActive) {
+    activeConnectionId.value = profile.id;
+    localStorage.setItem("hermes-active-connection", profile.id);
+    if (wasActive && profile.baseUrl !== serverUrl.value) serverUrl.value = profile.baseUrl;
+  }
+}
+
+function deleteConnectionProfile(id: string): void {
+  savedConnections.value = removeSavedConnection(savedConnections.value, id);
+  persistSavedConnections(savedConnections.value);
+  if (activeConnectionId.value === id) {
+    activeConnectionId.value = "";
+    localStorage.removeItem("hermes-active-connection");
+  }
+}
+
+async function selectConnectionProfile(profile: SavedConnectionProfile): Promise<void> {
+  if (profileLockPolicyState.value.enabled) return;
+  activeView.value = "overview";
+  activeConnectionId.value = profile.id;
+  localStorage.setItem("hermes-active-connection", profile.id);
+  serverUrl.value = profile.baseUrl;
+  await nextTick();
+  if (authState.value !== "authenticated") void probeServer();
+}
+
 function createAuthenticatedServices(endpoint: ServerEndpoint, credential: AuthenticatedGatewayCredential): void {
   const authentication = credential.mode === "token"
     ? { mode: "token" as const, accessToken: credential.credential }
     : { mode: "cookie" as const };
   sessionService.value = new HermesSessionService({ endpoint, authentication, profile: activeProfileId.value });
   audioService.value = new HermesAudioService({ endpoint, authentication, profile: activeProfileId.value });
+  configService.value = new HermesConfigService({ endpoint, authentication, profile: activeProfileId.value });
   cronService.value = new HermesCronService({ endpoint, authentication, profile: activeProfileId.value });
   webhookService.value = new HermesWebhookService({ endpoint, authentication, profile: activeProfileId.value });
   profileService.value = new HermesProfileService({ endpoint, authentication });
@@ -673,6 +805,7 @@ async function validateCredentials(): Promise<void> {
   closeGatewaySocket();
   sessionService.value = null;
   audioService.value = null;
+  configService.value = null;
   cronService.value = null;
   webhookService.value = null;
   profileService.value = null;
@@ -732,6 +865,7 @@ async function validateCredentials(): Promise<void> {
   } catch (error) {
     sessionService.value = null;
     audioService.value = null;
+  configService.value = null;
     cronService.value = null;
     webhookService.value = null;
     profileService.value = null;
@@ -782,6 +916,7 @@ function handleProfileLockStorage(event: StorageEvent): void {
 
 onMounted(async () => {
   media.addEventListener("change", updateSystemMode);
+  restoreBrowserNotificationPreference();
   try {
     await cleanupExpiredSharedInbox();
   } catch {
@@ -803,6 +938,10 @@ onMounted(async () => {
       shareInboxError.value = true;
     }
   }
+  if (proxyManagedAuth.value) {
+    await probeServer();
+    if (authState.value === "ready") await validateCredentials();
+  }
 });
 onUnmounted(() => {
   stopGatewayReconnect();
@@ -816,63 +955,78 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="app-shell">
+  <div class="app-shell" :lang="locale" :dir="direction">
     <aside class="sidebar">
       <div class="brand"><span class="brand-mark">H</span><span>Hermes Web</span></div>
-      <nav class="side-nav" aria-label="Main navigation">
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'overview' }" type="button" @click="activeView = 'overview'">Overview</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'system' }" type="button" :disabled="!systemService" @click="activeView = 'system'">System</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'mcp' }" type="button" :disabled="!mcpService" @click="activeView = 'mcp'">MCP servers</button>
-         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'toolsets' }" type="button" :disabled="!toolsetsService" @click="activeView = 'toolsets'">Toolsets</button>
-         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'files' }" type="button" :disabled="!filesService" @click="activeView = 'files'">Files</button>
-         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'projects' }" type="button" :disabled="!projectsService || gatewayStatus !== 'ready'" @click="activeView = 'projects'">Projects</button>
-         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'kanban' }" type="button" :disabled="!kanbanService" @click="activeView = 'kanban'">Kanban</button>
-         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'messaging' }" type="button" :disabled="!messagingService" @click="activeView = 'messaging'">Messaging channels</button>
-         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'accountConnectors' }" type="button" :disabled="!accountConnectorsService || gatewayStatus !== 'ready'" @click="activeView = 'accountConnectors'">Account connectors</button>
-         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'vault' }" type="button" :disabled="!vaultService || gatewayStatus !== 'ready'" @click="activeView = 'vault'">Credential vault</button>
-         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'hostedRooms' }" type="button" :disabled="!hostedRoomsService || gatewayStatus !== 'ready'" @click="activeView = 'hostedRooms'">Hosted rooms</button>
-         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'plugins' }" type="button" :disabled="!pluginsService || gatewayStatus !== 'ready'" @click="activeView = 'plugins'">Plugins</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'sessions' }" type="button" :disabled="!sessionService" @click="activeView = 'sessions'">Sessions</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'chat' }" type="button" :disabled="!sessionService || !gatewaySocket || gatewayStatus !== 'ready'" @click="activeView = 'chat'">Chat</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'localModels' }" type="button" :disabled="!localModelsService" @click="activeView = 'localModels'">Local models</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'memory' }" type="button" :disabled="!memoryService" @click="activeView = 'memory'">Memory</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'skills' }" type="button" :disabled="!skillsService" @click="activeView = 'skills'">Skills</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'models' }" type="button" :disabled="!modelService" @click="activeView = 'models'">Models</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'cron' }" type="button" :disabled="!cronService" @click="activeView = 'cron'">Cron jobs</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'webhooks' }" type="button" :disabled="!webhookService" @click="activeView = 'webhooks'">Webhooks</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'profiles' }" type="button" :disabled="!profileService" @click="activeView = 'profiles'">Profiles</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'bots' }" type="button" :disabled="!profileService || !botRosterService || gatewayStatus !== 'ready'" @click="activeView = 'bots'">Bots</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'analytics' }" type="button" :disabled="!analyticsService" @click="activeView = 'analytics'">Analytics</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'achievements' }" type="button" :disabled="!achievementsService" @click="activeView = 'achievements'">Achievements</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'logs' }" type="button" :disabled="!logsService" @click="activeView = 'logs'">Logs</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'pairing' }" type="button" :disabled="!pairingService" @click="activeView = 'pairing'">Pairing</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'keys' }" type="button" :disabled="!keysService" @click="activeView = 'keys'">Environment keys</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'billing' }" type="button" :disabled="!billingService" @click="activeView = 'billing'">Billing &amp; plan</button>
-        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'providers' }" type="button" :disabled="!providersService" @click="activeView = 'providers'">Providers</button>
+      <nav class="side-nav" :aria-label="shellText('mainNavigation')">
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'overview' }" type="button" @click="activeView = 'overview'">{{ shellText("overview") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'connections' }" type="button" :disabled="profileLockPolicyState.enabled" @click="activeView = 'connections'">{{ shellText("connections") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'config' }" type="button" :disabled="!configService" @click="activeView = 'config'">{{ shellText("config") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'system' }" type="button" :disabled="!systemService" @click="activeView = 'system'">{{ shellText("system") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'mcp' }" type="button" :disabled="!mcpService" @click="activeView = 'mcp'">{{ shellText("mcp") }}</button>
+         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'toolsets' }" type="button" :disabled="!toolsetsService" @click="activeView = 'toolsets'">{{ shellText("toolsets") }}</button>
+         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'files' }" type="button" :disabled="!filesService" @click="activeView = 'files'">{{ shellText("files") }}</button>
+         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'projects' }" type="button" :disabled="!projectsService || gatewayStatus !== 'ready'" @click="activeView = 'projects'">{{ shellText("projects") }}</button>
+         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'kanban' }" type="button" :disabled="!kanbanService" @click="activeView = 'kanban'">{{ shellText("kanban") }}</button>
+         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'messaging' }" type="button" :disabled="!messagingService" @click="activeView = 'messaging'">{{ shellText("messaging") }}</button>
+         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'accountConnectors' }" type="button" :disabled="!accountConnectorsService || gatewayStatus !== 'ready'" @click="activeView = 'accountConnectors'">{{ shellText("accountConnectors") }}</button>
+         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'vault' }" type="button" :disabled="!vaultService || gatewayStatus !== 'ready'" @click="activeView = 'vault'">{{ shellText("vault") }}</button>
+         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'hostedRooms' }" type="button" :disabled="!hostedRoomsService || gatewayStatus !== 'ready'" @click="activeView = 'hostedRooms'">{{ shellText("hostedRooms") }}</button>
+         <button class="nav-item" :class="{ 'nav-item-active': activeView === 'plugins' }" type="button" :disabled="!pluginsService || gatewayStatus !== 'ready'" @click="activeView = 'plugins'">{{ shellText("plugins") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'sessions' }" type="button" :disabled="!sessionService" @click="activeView = 'sessions'">{{ shellText("sessions") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'chat' }" type="button" :disabled="!sessionService || !gatewaySocket || gatewayStatus !== 'ready'" @click="activeView = 'chat'">{{ shellText("chat") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'localModels' }" type="button" :disabled="!localModelsService" @click="activeView = 'localModels'">{{ shellText("localModels") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'memory' }" type="button" :disabled="!memoryService" @click="activeView = 'memory'">{{ shellText("memory") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'skills' }" type="button" :disabled="!skillsService" @click="activeView = 'skills'">{{ shellText("skills") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'models' }" type="button" :disabled="!modelService" @click="activeView = 'models'">{{ shellText("models") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'cron' }" type="button" :disabled="!cronService" @click="activeView = 'cron'">{{ shellText("cron") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'webhooks' }" type="button" :disabled="!webhookService" @click="activeView = 'webhooks'">{{ shellText("webhooks") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'profiles' }" type="button" :disabled="!profileService" @click="activeView = 'profiles'">{{ shellText("profiles") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'bots' }" type="button" :disabled="!profileService || !botRosterService || gatewayStatus !== 'ready'" @click="activeView = 'bots'">{{ shellText("bots") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'analytics' }" type="button" :disabled="!analyticsService" @click="activeView = 'analytics'">{{ shellText("analytics") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'achievements' }" type="button" :disabled="!achievementsService" @click="activeView = 'achievements'">{{ shellText("achievements") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'logs' }" type="button" :disabled="!logsService" @click="activeView = 'logs'">{{ shellText("logs") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'pairing' }" type="button" :disabled="!pairingService" @click="activeView = 'pairing'">{{ shellText("pairing") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'keys' }" type="button" :disabled="!keysService" @click="activeView = 'keys'">{{ shellText("keys") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'billing' }" type="button" :disabled="!billingService" @click="activeView = 'billing'">{{ shellText("billing") }}</button>
+        <button class="nav-item" :class="{ 'nav-item-active': activeView === 'providers' }" type="button" :disabled="!providersService" @click="activeView = 'providers'">{{ shellText("providers") }}</button>
       </nav>
-      <div class="sidebar-caption">Project</div>
-      <p class="muted sidebar-copy">Full web port of the Hermes Mobile client.</p>
-      <div class="sidebar-caption">Port status</div>
-      <p class="muted sidebar-copy">Source analysis and feature migration are in progress.</p>
+      <div class="sidebar-caption">{{ shellText("project") }}</div>
+      <p class="muted sidebar-copy">{{ shellText("projectDescription") }}</p>
+      <div class="sidebar-caption">{{ shellText("portStatus") }}</div>
+      <p class="muted sidebar-copy">{{ shellText("portDescription") }}</p>
     </aside>
 
     <main class="main-area">
       <header class="topbar">
-        <div class="topbar-title">{{ activeView === "overview" ? "Overview" : activeView === "sessions" ? "Session history" : activeView === "chat" ? "Chat" : activeView === "localModels" ? "Local models" : activeView === "memory" ? "Memory" : activeView === "skills" ? "Skills" : activeView === "models" ? "Models" : activeView === "cron" ? "Cron jobs" : activeView === "webhooks" ? "Webhooks" : activeView === "profiles" ? "Profiles" : activeView === "bots" ? "Bots" : activeView === "analytics" ? "Analytics" : activeView === "achievements" ? "Achievements" : activeView === "logs" ? "Logs" : activeView === "pairing" ? "Pairing" : activeView === "keys" ? "Environment keys" : activeView === "billing" ? "Billing & plan" : activeView === "system" ? "System" : activeView === "mcp" ? "MCP servers" : activeView === "toolsets" ? "Toolsets" : activeView === "plugins" ? "Plugins" : activeView === "files" ? "Files" : activeView === "kanban" ? "Kanban" : activeView === "messaging" ? "Messaging channels" : activeView === "accountConnectors" ? "Account connectors" : activeView === "vault" ? "Credential vault" : activeView === "projects" ? "Projects" : activeView === "hostedRooms" ? "Hosted rooms" : "Providers" }}</div>
+        <div class="topbar-title">{{ activeViewTitle }}</div>
         <div class="control-row">
           <span v-if="profileService" class="muted">Profile: {{ activeProfileId }}</span>
           <span class="muted"><span class="status-dot" :class="{ 'status-success': gatewayStatus === 'ready' }"></span>{{ connectionLabel }}</span>
+          <button v-if="browserNotificationsSupported" class="control" type="button" :disabled="browserNotificationPermission === 'denied' || browserNotificationPermission === 'unsupported'" :aria-pressed="browserNotificationsEnabled" @click="toggleBrowserNotifications">{{ browserNotificationPermission === "denied" ? "Notifications blocked" : browserNotificationsEnabled ? "Disable notifications" : "Enable notifications" }}</button>
         </div>
       </header>
 
-      <div class="content">
-        <McpServersView v-if="activeView === 'mcp' && mcpService" :service="mcpService" :gateway="gatewaySocket" :gateway-status="gatewayStatus" />
+      <div class="content"><ConnectionsView
+          v-if="activeView === 'connections'"
+          :profiles="savedConnections"
+          :active-url="serverUrl"
+          :locked="profileLockPolicyState.enabled"
+          :locale="locale"
+          @select="selectConnectionProfile"
+          @save="saveConnectionProfile"
+          @remove="deleteConnectionProfile"
+        />
+        
+        <ConfigView v-if="activeView === 'config' && configService" :service="configService" />
+         <section v-else-if="activeView === 'config' && !configService" class="panel"><h2>Connect to Hermes first</h2><p class="muted">Authenticate with a dashboard to inspect and edit the active configuration.</p></section>
+         <McpServersView v-if="activeView === 'mcp' && mcpService" :service="mcpService" :gateway="gatewaySocket" :gateway-status="gatewayStatus" />
          <ToolsetsView v-else-if="activeView === 'toolsets' && toolsetsService" :service="toolsetsService" />
          <PluginsView v-else-if="activeView === 'plugins' && pluginsService" :service="pluginsService" />
          <FilesView v-else-if="activeView === 'files' && filesService" :service="filesService" />
-         <ProjectsView v-else-if="activeView === 'projects' && projectsService" :service="projectsService" />
+         <ProjectsView v-else-if="activeView === 'projects' && projectsService" :service="projectsService" :refresh-key="projectsRefreshKey" />
          <KanbanView v-else-if="activeView === 'kanban' && kanbanService" :service="kanbanService" />
-         <MessagingChannelsView v-else-if="activeView === 'messaging' && messagingService" :service="messagingService" />
+         <MessagingChannelsView v-else-if="activeView === 'messaging' && messagingService" :service="messagingService" :refresh-key="messagingRefreshKey" />
          <AccountConnectorsView v-else-if="activeView === 'accountConnectors' && accountConnectorsService" :service="accountConnectorsService" />
          <VaultView v-else-if="activeView === 'vault' && vaultService" :service="vaultService" />
          <HostedRoomsView v-else-if="activeView === 'hostedRooms' && hostedRoomsService" :service="hostedRoomsService" :profile="activeProfileId" />
@@ -897,10 +1051,10 @@ onUnmounted(() => {
         <section v-else-if="activeView === 'skills' && !skillsService" class="panel"><h2>Connect to Hermes first</h2><p class="muted">Authenticate with a dashboard to manage installed skills.</p></section>
         <section v-else-if="activeView === 'memory' && !memoryService" class="panel"><h2>Connect to Hermes first</h2><p class="muted">Authenticate with a dashboard to manage memory providers.</p></section>
         <section v-else-if="activeView === 'localModels' && !localModelsService" class="panel"><h2>Connect to Hermes first</h2><p class="muted">Authenticate with a dashboard to inspect managed local models.</p></section>
-        <SessionHistoryView v-else-if="activeView === 'sessions' && sessionService" :service="sessionService" :gateway="gatewaySocket" />
-        <CronJobsView v-else-if="activeView === 'cron' && cronService" :service="cronService" />
+        <SessionHistoryView v-else-if="activeView === 'sessions' && sessionService" :service="sessionService" :gateway="gatewaySocket" :projects-service="projectsService" />
+        <CronJobsView v-else-if="activeView === 'cron' && cronService" :service="cronService" :refresh-key="cronRefreshKey" />
         <WebhooksView v-else-if="activeView === 'webhooks' && webhookService" :service="webhookService" :profile="activeProfileId" />
-        <ProfilesView v-else-if="activeView === 'profiles' && profileService" :service="profileService" :active-profile="activeProfileId" :switching-profile="switchingProfileId" @select-profile="switchActiveProfile" />
+        <ProfilesView v-else-if="activeView === 'profiles' && profileService" :service="profileService" :model-service="modelService" :skills-service="skillsService" :active-profile="activeProfileId" :locale="locale" :switching-profile="switchingProfileId" @select-profile="switchActiveProfile" />
         <BotsView v-else-if="activeView === 'bots' && profileService && botRosterService" :service="profileService" :gateway="botRosterService" :active-profile="activeProfileId" :switching-profile="switchingProfileId" @select-profile="switchActiveProfile" />
         <section v-else-if="activeView === 'bots' && (!profileService || !botRosterService)" class="panel"><h2>Connect to Hermes Gateway first</h2><p class="muted">Bot identity changes require an authenticated dashboard and Gateway WebSocket connection.</p></section>
         <AnalyticsView v-else-if="activeView === 'analytics' && analyticsService" :service="analyticsService" />
@@ -953,7 +1107,7 @@ onUnmounted(() => {
           <p v-if="shareInboxError" class="muted">The browser could not restore the shared files. Share them again or attach them directly in chat.</p>
           <button class="primary-button" type="button" :disabled="!sessionService || gatewayStatus !== 'ready'" @click="activeView = 'chat'">Open in chat</button>
         </section>
-        <ProfileLockPanel v-if="authState === 'authenticated' || profileLockPolicyState.enabled" :active-profile="activeProfileId" :server-url="serverUrl" />
+        <ProfileLockPanel v-if="authState === 'authenticated' || profileLockPolicyState.enabled" :active-profile="activeProfileId" :server-url="serverUrl" :locale="locale" />
         <section class="page-intro">
           <h1>Hermes Mobile, on the web.</h1>
           <div class="muted">A source-faithful web port. Features are enabled only after their real dashboard and gateway contracts are implemented.</div>
@@ -961,30 +1115,37 @@ onUnmounted(() => {
 
         <section class="grid-two">
           <article class="panel">
-            <h2>Appearance</h2>
-            <p class="muted">Presets and semantic colors are extracted from the upstream Android theme implementation.</p>
+            <h2>{{ shellText("appearance") }}</h2>
+            <p class="muted">{{ shellText("appearanceDescription") }}</p>
             <div class="control-row field-spaced">
-              <label for="theme-select">Theme</label>
+              <label for="theme-select">{{ shellText("theme") }}</label>
               <select id="theme-select" class="control" v-model="theme">
                 <option v-for="item in themeOptions" :key="item.id" :value="item.id">{{ item.label }}</option>
               </select>
             </div>
             <div class="control-row field-spaced">
-              <label for="mode-select">Color mode</label>
+              <label for="mode-select">{{ shellText("colorMode") }}</label>
               <select id="mode-select" class="control" v-model="mode">
-                <option value="system">System</option>
-                <option value="light">Light</option>
-                <option value="dark">Dark</option>
+                <option value="system">{{ shellText("systemMode") }}</option>
+                <option value="light">{{ shellText("light") }}</option>
+                <option value="dark">{{ shellText("dark") }}</option>
               </select>
             </div>
             <div class="control-row field-spaced">
-              <label for="direction-select">Direction</label>
+              <label for="direction-select">{{ shellText("direction") }}</label>
               <select id="direction-select" class="control" v-model="direction">
-                <option value="ltr">Left to right</option>
-                <option value="rtl">Right to left</option>
+                <option value="ltr">{{ shellText("leftToRight") }}</option>
+                <option value="rtl">{{ shellText("rightToLeft") }}</option>
               </select>
             </div>
-            <p class="muted" style="margin: 14px 0 0;">Active: {{ currentThemeLabel }} · {{ resolvedMode }}</p>
+            <div class="control-row field-spaced">
+              <label for="locale-select">{{ shellText("language") }}</label>
+              <select id="locale-select" class="control" v-model="locale">
+                <option value="en">English</option>
+                <option value="ar">العربية</option>
+              </select>
+            </div>
+            <p class="muted" style="margin: 14px 0 0;">{{ shellText("active") }}: {{ currentThemeLabel }} · {{ resolvedMode }}</p>
           </article>
 
           <article class="panel">
@@ -1003,7 +1164,7 @@ onUnmounted(() => {
               <div v-if="authInfo" class="auth-details">
                 <div class="auth-mode-line">
                   <span class="status-dot"></span>
-                  <strong>{{ authMode === "token" ? "Session token" : authMode === "password" ? "Password sign-in" : "Browser sign-in" }}</strong>
+                  <strong>{{ proxyManagedAuth && authMode === "token" ? "Server-managed gateway credential" : authMode === "token" ? "Session token" : authMode === "password" ? "Password sign-in" : "Browser sign-in" }}</strong>
                 </div>
 
                 <div v-if="authInfo.providers.length > 1" class="field">
@@ -1013,7 +1174,10 @@ onUnmounted(() => {
                   </select>
                 </div>
 
-                <div v-if="authMode === 'token'" class="field">
+                <p v-if="authMode === 'token' && proxyManagedAuth" class="muted">
+                  The gateway token remains on the Hermes host and is injected by the private tunnel. You do not need to paste a token.
+                </p>
+                <div v-else-if="authMode === 'token'" class="field">
                   <label class="field-label" for="session-token">Session token</label>
                   <input id="session-token" v-model="token" class="field-input" type="password" autocomplete="off" spellcheck="false" />
                 </div>

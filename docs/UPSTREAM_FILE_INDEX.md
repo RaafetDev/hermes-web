@@ -108,7 +108,7 @@ The recursive upstream Git tree contains **1540 files** (1773 total tree/blob en
 | `app/src/androidTest/java/com/m57/hermescontrol/ui/chat/components/SubagentInspectionSheetTest.kt` | kt | review repository-level build/configuration | NOT_ANALYZED |
 | `app/src/androidTest/java/com/m57/hermescontrol/ui/chat/components/TileNavigationGuardTest.kt` | kt | review repository-level build/configuration | NOT_ANALYZED |
 | `app/src/androidTest/java/com/m57/hermescontrol/ui/chat/components/VaultPromptCardsTest.kt` | kt | review repository-level build/configuration | NOT_ANALYZED |
-| `app/src/androidTest/java/com/m57/hermescontrol/ui/chat/components/VoiceNoteGestureTest.kt` | kt | review repository-level build/configuration | NOT_ANALYZED |
+| `app/src/androidTest/java/com/m57/hermescontrol/ui/chat/components/VoiceNoteGestureTest.kt` | kt | client/src/features/chat/voiceHoldGesture.test.ts | PARTIAL |
 | `app/src/androidTest/java/com/m57/hermescontrol/ui/chat/fullbleed/FullBleedChatAnchorTest.kt` | kt | review repository-level build/configuration | NOT_ANALYZED |
 | `app/src/androidTest/java/com/m57/hermescontrol/ui/chat/fullbleed/FullBleedChatListTest.kt` | kt | review repository-level build/configuration | NOT_ANALYZED |
 | `app/src/androidTest/java/com/m57/hermescontrol/ui/chat/fullbleed/FullBleedImageScrollTest.kt` | kt | review repository-level build/configuration | NOT_ANALYZED |
@@ -177,7 +177,7 @@ The recursive upstream Git tree contains **1540 files** (1773 total tree/blob en
 | `app/src/main/java/com/m57/hermescontrol/data/config/ServerStoreMigration.kt` | kt | shared/src/types/ + client/src/features/settings/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/data/config/ServerStoreState.kt` | kt | shared/src/types/ + client/src/features/settings/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/data/config/ServerUrlMigration.kt` | kt | shared/src/types/ + client/src/features/settings/ | NOT_ANALYZED |
-| `app/src/main/java/com/m57/hermescontrol/data/local/AgentDisplayName.kt` | kt | client/src/services/storage/ | NOT_ANALYZED |
+| `app/src/main/java/com/m57/hermescontrol/data/local/AgentDisplayName.kt` | kt | client/src/services/profiles/ (pending) | ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/data/local/AuthManager.kt` | kt | client/src/services/storage/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/data/local/ChatMessageDao.kt` | kt | client/src/services/storage/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/data/local/ChatMessageEntity.kt` | kt | client/src/services/storage/ | NOT_ANALYZED |
@@ -232,7 +232,7 @@ The recursive upstream Git tree contains **1540 files** (1773 total tree/blob en
 | `app/src/main/java/com/m57/hermescontrol/data/model/MemoryProvider.kt` | kt | shared/src/types/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/data/model/MemoryResponse.kt` | kt | shared/src/types/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/data/model/MessageReaction.kt` | kt | shared/src/types/ | PARTIAL |
-| `app/src/main/java/com/m57/hermescontrol/data/model/MessagingPlatform.kt` | kt | shared/src/types/ | NOT_ANALYZED |
+| `app/src/main/java/com/m57/hermescontrol/data/model/MessagingPlatform.kt` | kt | shared/src/types/ | PARTIAL |
 | `app/src/main/java/com/m57/hermescontrol/data/model/ModelAssignment.kt` | kt | shared/src/types/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/data/model/ModelInfoResponse.kt` | kt | shared/src/types/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/data/model/ModelOption.kt` | kt | shared/src/types/ | NOT_ANALYZED |
@@ -341,7 +341,7 @@ The recursive upstream Git tree contains **1540 files** (1773 total tree/blob en
 | `app/src/main/java/com/m57/hermescontrol/data/ws/ApprovalKind.kt` | kt | shared/src/gateway/ + client/src/services/gateway/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/data/ws/BillingRepository.kt` | kt | shared/src/gateway/ + client/src/services/gateway/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/data/ws/ChangeEventHub.kt` | kt | shared/src/gateway/ + client/src/services/gateway/ | NOT_ANALYZED |
-| `app/src/main/java/com/m57/hermescontrol/data/ws/ChangeEvents.kt` | kt | shared/src/gateway/ + client/src/services/gateway/ | NOT_ANALYZED |
+| `app/src/main/java/com/m57/hermescontrol/data/ws/ChangeEvents.kt` | kt | shared/src/gateway/ + client/src/services/gateway/ | ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/data/ws/ClientPresenceReporter.kt` | kt | shared/src/gateway/ + client/src/services/gateway/ | ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/data/ws/CommandModels.kt` | kt | shared/src/gateway/ + client/src/services/gateway/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/data/ws/ConnectionHealth.kt` | kt | shared/src/gateway/ + client/src/services/gateway/ | NOT_ANALYZED |
@@ -429,9 +429,9 @@ The recursive upstream Git tree contains **1540 files** (1773 total tree/blob en
 | `app/src/main/java/com/m57/hermescontrol/notification/StopKeepConnectedReceiver.kt` | kt | client/src/services/notifications/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/notification/TurnCorrelationTracker.kt` | kt | client/src/services/notifications/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/notification/TurnRowResolver.kt` | kt | client/src/services/notifications/ | NOT_ANALYZED |
-| `app/src/main/java/com/m57/hermescontrol/profilelock/ProfileLock.kt` | kt | client/src/services/security/ | NOT_ANALYZED |
-| `app/src/main/java/com/m57/hermescontrol/profilelock/ProfileLockStore.kt` | kt | client/src/services/security/ | NOT_ANALYZED |
-| `app/src/main/java/com/m57/hermescontrol/profilelock/ProfileLockUi.kt` | kt | client/src/services/security/ | NOT_ANALYZED |
+| `app/src/main/java/com/m57/hermescontrol/profilelock/ProfileLock.kt` | kt | client/src/services/security/ | ANALYZED |
+| `app/src/main/java/com/m57/hermescontrol/profilelock/ProfileLockStore.kt` | kt | client/src/services/security/ | ANALYZED |
+| `app/src/main/java/com/m57/hermescontrol/profilelock/ProfileLockUi.kt` | kt | client/src/services/security/ | ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/share/ShareInbox.kt` | kt | client/src/services/share/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/share/ShareStaging.kt` | kt | client/src/services/share/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/share/ShareTargetActivity.kt` | kt | client/src/services/share/ | NOT_ANALYZED |
@@ -504,11 +504,11 @@ The recursive upstream Git tree contains **1540 files** (1773 total tree/blob en
 | `app/src/main/java/com/m57/hermescontrol/ui/bots/group/components/HostedRoomContextDialog.kt` | kt | client/src/features/bots/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/channels/ChannelsPreview.kt` | kt | client/src/features/channels/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/channels/ChannelsScreen.kt` | kt | client/src/features/channels/ | NOT_ANALYZED |
-| `app/src/main/java/com/m57/hermescontrol/ui/channels/ChannelsViewModel.kt` | kt | client/src/features/channels/ | NOT_ANALYZED |
+| `app/src/main/java/com/m57/hermescontrol/ui/channels/ChannelsViewModel.kt` | kt | client/src/features/channels/ | ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/channels/MessagingLiveApply.kt` | kt | client/src/features/channels/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/channels/components/PlatformCard.kt` | kt | client/src/features/channels/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/channels/components/RelayChip.kt` | kt | client/src/features/channels/ | NOT_ANALYZED |
-| `app/src/main/java/com/m57/hermescontrol/ui/channels/components/TelegramOnboardingDialog.kt` | kt | client/src/features/channels/ | NOT_ANALYZED |
+| `app/src/main/java/com/m57/hermescontrol/ui/channels/components/TelegramOnboardingDialog.kt` | kt | client/src/features/channels/ | PARTIAL |
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/AttachmentBase64Encoder.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/BrowserReturnTracker.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/BusySendModeLabel.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
@@ -581,7 +581,7 @@ The recursive upstream Git tree contains **1540 files** (1773 total tree/blob en
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/ToolSchemaRegistry.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/UserBubble.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/UserImageAttachments.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
-| `app/src/main/java/com/m57/hermescontrol/ui/chat/VoiceNoteRecorder.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
+| `app/src/main/java/com/m57/hermescontrol/ui/chat/VoiceNoteRecorder.kt` | kt | client/src/features/chat/ | ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/artifacts/ArtifactExportHelper.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/artifacts/ArtifactModel.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/artifacts/ArtifactPreviewDialog.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
@@ -590,7 +590,7 @@ The recursive upstream Git tree contains **1540 files** (1773 total tree/blob en
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/components/AndroidSpeech.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/components/AttachmentTray.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/components/ChatAppUpdateSection.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
-| `app/src/main/java/com/m57/hermescontrol/ui/chat/components/ChatComposer.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
+| `app/src/main/java/com/m57/hermescontrol/ui/chat/components/ChatComposer.kt` | kt | client/src/features/chat/ | PARTIAL |
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/components/ChatComposerState.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/components/ChatConnectionBanner.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/components/ChatDialogs.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
@@ -655,7 +655,7 @@ The recursive upstream Git tree contains **1540 files** (1773 total tree/blob en
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/components/TaskProgressChip.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/components/TypingIndicator.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/components/VaultPromptCards.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
-| `app/src/main/java/com/m57/hermescontrol/ui/chat/components/VoiceNoteRecordingPanel.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
+| `app/src/main/java/com/m57/hermescontrol/ui/chat/components/VoiceNoteRecordingPanel.kt` | kt | client/src/features/chat/ | ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/fullbleed/AgentStatusIndicator.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/fullbleed/ChatSearchScrollEffect.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/chat/fullbleed/ChatStreamingFlowPreview.kt` | kt | client/src/features/chat/ | NOT_ANALYZED |
@@ -805,13 +805,13 @@ The recursive upstream Git tree contains **1540 files** (1773 total tree/blob en
 | `app/src/main/java/com/m57/hermescontrol/ui/plugins/PluginsViewModel.kt` | kt | client/src/features/plugins/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/plugins/components/CatalogPluginsView.kt` | kt | client/src/features/plugins/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/plugins/components/PluginDetailDialog.kt` | kt | client/src/features/plugins/ | NOT_ANALYZED |
-| `app/src/main/java/com/m57/hermescontrol/ui/profiles/AgentNameDialog.kt` | kt | client/src/features/profiles/ | NOT_ANALYZED |
-| `app/src/main/java/com/m57/hermescontrol/ui/profiles/ProfilesScreen.kt` | kt | client/src/features/profiles/ | NOT_ANALYZED |
-| `app/src/main/java/com/m57/hermescontrol/ui/profiles/ProfilesViewModel.kt` | kt | client/src/features/profiles/ | NOT_ANALYZED |
-| `app/src/main/java/com/m57/hermescontrol/ui/profiles/components/ProfileBuilderView.kt` | kt | client/src/features/profiles/ | NOT_ANALYZED |
-| `app/src/main/java/com/m57/hermescontrol/ui/profiles/components/SkillsStep.kt` | kt | client/src/features/profiles/ | NOT_ANALYZED |
+| `app/src/main/java/com/m57/hermescontrol/ui/profiles/AgentNameDialog.kt` | kt | client/src/features/profiles/ (pending) | ANALYZED |
+| `app/src/main/java/com/m57/hermescontrol/ui/profiles/ProfilesScreen.kt` | kt | client/src/features/profiles/ | PARTIAL |
+| `app/src/main/java/com/m57/hermescontrol/ui/profiles/ProfilesViewModel.kt` | kt | client/src/features/profiles/ | PARTIAL |
+| `app/src/main/java/com/m57/hermescontrol/ui/profiles/components/ProfileBuilderView.kt` | kt | client/src/features/profiles/ | ANALYZED |
+| `app/src/main/java/com/m57/hermescontrol/ui/profiles/components/SkillsStep.kt` | kt | client/src/features/profiles/ | ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/projects/ProjectsScreen.kt` | kt | client/src/features/projects/ | NOT_ANALYZED |
-| `app/src/main/java/com/m57/hermescontrol/ui/projects/ProjectsViewModel.kt` | kt | client/src/features/projects/ | NOT_ANALYZED |
+| `app/src/main/java/com/m57/hermescontrol/ui/projects/ProjectsViewModel.kt` | kt | client/src/features/projects/ | PARTIAL |
 | `app/src/main/java/com/m57/hermescontrol/ui/projects/RemoteFolderPickerDialog.kt` | kt | client/src/features/projects/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/providers/ProvidersScreen.kt` | kt | client/src/features/providers/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/providers/ProvidersViewModel.kt` | kt | client/src/features/providers/ | NOT_ANALYZED |
@@ -1047,7 +1047,7 @@ The recursive upstream Git tree contains **1540 files** (1773 total tree/blob en
 | `app/src/test/java/com/m57/hermescontrol/data/model/AnalyticsSummaryTest.kt` | kt | tests/upstream-contracts/ | NOT_ANALYZED |
 | `app/src/test/java/com/m57/hermescontrol/data/model/BillingUpgradeResponseTest.kt` | kt | tests/upstream-contracts/ | NOT_ANALYZED |
 | `app/src/test/java/com/m57/hermescontrol/data/model/ContextBreakdownResponseTest.kt` | kt | tests/upstream-contracts/ | NOT_ANALYZED |
-| `app/src/test/java/com/m57/hermescontrol/data/model/CreateProfileRequestTest.kt` | kt | tests/upstream-contracts/ | NOT_ANALYZED |
+| `app/src/test/java/com/m57/hermescontrol/data/model/CreateProfileRequestTest.kt` | kt | tests/upstream-contracts/ | ANALYZED |
 | `app/src/test/java/com/m57/hermescontrol/data/model/CronJobModelTest.kt` | kt | tests/upstream-contracts/ | NOT_ANALYZED |
 | `app/src/test/java/com/m57/hermescontrol/data/model/GatewayMultiplexSerializationTest.kt` | kt | tests/upstream-contracts/ | NOT_ANALYZED |
 | `app/src/test/java/com/m57/hermescontrol/data/model/GatewayPidTest.kt` | kt | tests/upstream-contracts/ | NOT_ANALYZED |
@@ -1230,9 +1230,9 @@ The recursive upstream Git tree contains **1540 files** (1773 total tree/blob en
 | `app/src/test/java/com/m57/hermescontrol/notification/ReplyNotificationActionsTest.kt` | kt | tests/upstream-contracts/ | NOT_ANALYZED |
 | `app/src/test/java/com/m57/hermescontrol/notification/ReplyNotificationTrackerTest.kt` | kt | tests/upstream-contracts/ | NOT_ANALYZED |
 | `app/src/test/java/com/m57/hermescontrol/notification/TurnCorrelationTrackerTest.kt` | kt | tests/upstream-contracts/ | NOT_ANALYZED |
-| `app/src/test/java/com/m57/hermescontrol/profilelock/FakeSharedPreferences.kt` | kt | tests/upstream-contracts/ | NOT_ANALYZED |
-| `app/src/test/java/com/m57/hermescontrol/profilelock/ProfileLockNavigationTest.kt` | kt | tests/upstream-contracts/ | NOT_ANALYZED |
-| `app/src/test/java/com/m57/hermescontrol/profilelock/ProfileLockTest.kt` | kt | tests/upstream-contracts/ | NOT_ANALYZED |
+| `app/src/test/java/com/m57/hermescontrol/profilelock/FakeSharedPreferences.kt` | kt | tests/upstream-contracts/ | ANALYZED |
+| `app/src/test/java/com/m57/hermescontrol/profilelock/ProfileLockNavigationTest.kt` | kt | tests/upstream-contracts/ | ANALYZED |
+| `app/src/test/java/com/m57/hermescontrol/profilelock/ProfileLockTest.kt` | kt | tests/upstream-contracts/ | ANALYZED |
 | `app/src/test/java/com/m57/hermescontrol/share/ShareStagingTest.kt` | kt | tests/upstream-contracts/ | NOT_ANALYZED |
 | `app/src/test/java/com/m57/hermescontrol/shortcuts/SessionShortcutCoordinatorTest.kt` | kt | tests/upstream-contracts/ | NOT_ANALYZED |
 | `app/src/test/java/com/m57/hermescontrol/shortcuts/ShortcutNavigationTest.kt` | kt | tests/upstream-contracts/ | NOT_ANALYZED |

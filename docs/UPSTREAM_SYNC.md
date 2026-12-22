@@ -55,21 +55,26 @@ Set `GITHUB_TOKEN` to increase the unauthenticated GitHub API rate limit. The sc
 The file-to-web mapping is a triage hint derived from paths. It does not claim semantic equivalence; changed source files must be inspected with their imports, callers, models, protocol contracts and tests before the baseline is advanced.
 
 
-## Current upstream check — 2026-12-16
+## Current upstream check — 2026-12-19
 
-The latest upstream `main` was checked at `856007f0288096382819d7afe370ec45daa8b3cc` (2026-12-15 22:56:05 UTC), message: `feat(voice): add Live Voice Mode across all four gateway engines (#2085)`.
+The latest upstream `main` was checked at `333ce0b937b6a111293aa3316cacccb6a8d46e4e` (2026-12-19 19:45:20 UTC), message: `refactor(navigation): fold Pairing into Channels and Local models into Models (#2104)`.
 
-Comparison against the pinned baseline `e08fedf5532fecc3ffda0dad072de21c646caefb` reports **68 commits ahead, 0 behind, and 300 changed paths**: 142 added, 158 modified, and 0 removed. 271 changed paths are under `app/src/main/`. The baseline is deliberately **not advanced** by this check; the web port still uses the pinned behavioral source until each changed feature contract has been reviewed and reconciled.
+Comparison against the pinned baseline `e08fedf5532fecc3ffda0dad072de21c646caefb` reports **83 commits ahead, 0 behind, and at least 300 changed paths**. GitHub's compare response reached its 300-file response cap, so the complete changed-path count is greater than or equal to 300; do not treat 300 as the exact total. The upstream release history in this range includes Hermes Mobile 5.2.0 and substantial feature, protocol, and navigation changes. The baseline remains pinned and is deliberately **not advanced** by this check.
 
 ### High-impact changes requiring web-port review
 
-- **Live Voice Mode (new feature):** `VoiceLiveModels.kt`, `VoiceLiveRepository.kt`, `VoiceLiveGrantCache.kt`, `VoiceLiveTransport.kt`, `GptLiveWebRtcTransport.kt`, `GeminiLiveTransport.kt`, `RealtimeSocketTransport.kt`, `ChatVoiceLiveDelegate.kt`, `VoiceLiveCallService.kt`, and the new live voice UI/audio components. Four engines are supported: GPT-Live, Grok-Live, Gemini-Live and ElevenLabs-Live. This is not included in the pinned Dec 7 baseline and is not yet implemented in the web port.
-- **Gateway and event lifecycle:** `HermesWsClient.kt`, `WsTransport.kt`, `WsMethods.kt`, `EventParser.kt`, and `ReplayTracker.kt` changed. Reconcile protocol changes before updating the web gateway implementation.
-- **Chat and navigation:** `ChatViewModel.kt`, `Navigation.kt`, `NavigationController.kt`, and chat component tests changed; the upstream added new call UI and navigation affordances.
-- **Profiles and lock:** `Profile.kt`, `ProfileSwitchCoordinator.kt`, `ProfilesConfigureParams.kt`, and `ProfileLock.kt` changed; profile scope and avatar asset handling require review.
-- **Models and themes:** `ModelOption.kt`, `ModelOptionsRepository.kt`, `Theme.kt`, and theme registry/preset sources changed.
-- **Build and contract governance:** `AGENTS.md`, `DESIGN.md`, `HermesApiService.kt`, the OpenRPC drift-report tooling and gateway contract sync workflow changed.
+- **Live Voice Mode:** Four engines (GPT-Live, Grok-Live, Gemini-Live and ElevenLabs-Live), broker status/session/release routes, single-use grants, WebRTC and vendor WebSocket transports, audio routing, transcripts and call lifecycle. The web repo has profile-scoped broker service and grant-cache code/tests, but the active-tab media transport and full call UI remain incomplete.
+- **Gateway protocol and reconnect:** folded `client.hello` reconnect handshake, expanded RPC method contracts, authority wire extras, canonical approval settlement, media attachment, `groups.list_all`, prompt history, session control and related replay changes. These require contract-by-contract review; do not update the vendored OpenRPC snapshot by guessing.
+- **Chat and voice input/output:** prompt suggestions, subagent streaming, live session controls, on-device TTS mode and auto-read, composer voice-input changes, and chat lifecycle changes.
+- **Inbox and automation:** new unified Inbox/Agents monitor replacing the separate Cron Inbox tab, plus new inbox/agent RPC and REST models.
+- **Pets and companion features:** pet preferences, creation/hatching, Petdex/gallery, live sync, roaming, in-chat companion, bot avatars and pet notification flows.
+- **Notifications:** official UnifiedPush connector, encrypted connector push preview/delivery and notification enrollment/cleanup.
+- **Profiles and hosted groups:** agent switcher moved into the drawer, profile avatar assets, hosted-room member editing and removal of the legacy local group-chat stack.
+- **Navigation consolidation:** Capabilities hub unifies Skills, Toolsets, Plugins and Connectors; Logs, Keys and Config move into System; Billing moves into Analytics; Pairing folds into Channels; Local models fold into Models.
+- **Models, themes and settings:** include-unconfigured model catalog, expanded provider usage, custom accent/background themes, launcher icons, TTS settings and theme behavior changes.
+- **System and updater:** active-work drain status and safe pre-commit cancellation, expanded Hermes Agent update contracts, and further system-operation changes.
+- **Repository governance:** updated `AGENTS.md`, `DESIGN.md`, `SECURITY.md`, gateway contract drift-report automation and CI contract synchronization.
 
-Compare URL: https://github.com/Hy4ri/hermes-mobile/compare/e08fedf5532fecc3ffda0dad072de21c646caefb...856007f0288096382819d7afe370ec45daa8b3cc
+Compare URL: https://github.com/Hy4ri/hermes-mobile/compare/e08fedf5532fecc3ffda0dad072de21c646caefb...333ce0b937b6a111293aa3316cacccb6a8d46e4e
 
-This is an API/tree-level impact review, not a claim that all 300 paths have been semantically inspected. The full list is available from the compare URL and the repository's `upstream:diff` script. Do not advance the baseline until the affected Android dependencies, DTOs, API routes, gateway methods and tests have been reviewed.
+This is an API/tree-level impact review and triage summary, not a claim that all changed paths have been semantically inspected. Review each affected source implementation, its callers/imports, DTOs, REST and gateway contracts, navigation, tests and platform differences before changing the pinned baseline or upgrading any parity status.

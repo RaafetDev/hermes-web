@@ -6,10 +6,56 @@
 
 - `docs/UPSTREAM_FILE_INDEX.md` enumerates all **1,540 blobs** in the pinned recursive source tree (1,773 total tree/blob entries).
 - The pinned tree contains **756 Kotlin source files** under the application source subtree.
-- Current per-file content-review states in the index: **12 ANALYZED**, **44 PARTIAL**, **1,484 NOT_ANALYZED**.
+- Current per-file content-review states in the index: **27 ANALYZED**, **51 PARTIAL**, **1,462 NOT_ANALYZED**.
 - These counts are intentionally conservative: path indexing is not semantic review, and no file is considered ported solely because a web destination is listed.
 
+## Android profile-lock security contract
+
+- `profilelock/ProfileLock.kt` owns the observable lock state, 4–8 digit PIN policy, salted PBKDF2-HMAC-SHA256 derivation (120,000 iterations, 256-bit output), constant-time comparison, five-attempt lockout with a 30-second cooldown, destination allowlist, active-profile and connection restrictions, global `config.set` RPC denial, and slash-command allowlist with persistent-scope flag denial.
+- `profilelock/ProfileLockStore.kt` stores only the salt and derived hash with the target and failure counters. It treats malformed, missing, or wrongly typed persisted state as an enabled unreadable policy (fail closed), commits synchronously before reporting success, and attempts to restore the previous in-memory preference map after a failed commit.
+- `profilelock/ProfileLockUi.kt` provides set/unlock dialogs, PIN masking and numeric input, status card and locked landing content. It switches to the target profile before enabling the lock, performs hashing off the UI thread, shows remaining attempts/cooldown, and refuses to dismiss dialogs during a pending operation.
+- `ProfileLockTest.kt`, `ProfileLockNavigationTest.kt`, and `FakeSharedPreferences.kt` cover PIN validation, salted-hash storage, target restrictions, protected navigation/deep links, RPC and slash-command policy, persistence/restart, fail-closed unreadable state, failed commits, and cooldown behavior.
+- Web counterparts: `client/src/services/profiles/profileLockPolicy.ts`, `profileLockStore.ts`, `profileLockRuntime.ts`, `ProfileLockPanel.vue`, `App.vue`, and `ChatView.vue`. The browser currently enforces the lock in shell navigation, dashboard endpoint/profile switching and slash-command submission. `HermesGatewaySocket.sendRpc` applies `allowsProfileLockRpc` at the shared RPC send boundary, blocking global `config.set` while preserving session-scoped writes; `gatewaySocket.test.ts` verifies both paths. `App.vue` also synchronizes lock state through the browser storage event and re-applies the locked profile/endpoint when another tab changes the policy. Remaining parity gaps are browser end-to-end security/reload tests and complete DataScope fencing across every REST and non-Gateway mutation path. The lock remains a device-local browser restriction, not server-side authorization.
+- Review state: all six listed Android profile-lock source/test files are now `ANALYZED`; the feature itself remains `PARTIAL` pending the shared-RPC enforcement and browser end-to-end tests.
+
+## Device-local agent display name contract
+
+- `data/local/AgentDisplayName.kt` stores a custom display label per connection ID and server profile, independently from the server-side profile name. Resolution is custom label, then server profile name, then `Hermes` for the default/empty profile. Names are trimmed and limited to 40 characters; saving a blank value removes the override. Renaming a server profile migrates the custom label to the new profile key; deleting a profile clears its custom label.
+- `ui/profiles/AgentNameDialog.kt` exposes the custom label editor from each profile's overflow menu. It initializes from the current connection/profile key, uses the resolved fallback as placeholder, and saves locally without making a server API request.
+- Web parity gap: `ProfilesView.vue` currently has no agent-name editor or connection/profile-scoped local store, and the chat shell does not yet resolve this display label. Do not confuse this label with profile rename or bot identity metadata. The feature remains unported.
+- Review state: `AgentDisplayName.kt` and `AgentNameDialog.kt` are `ANALYZED`; `ProfilesScreen.kt` is `PARTIAL` after reviewing the profile card/overflow-menu sections; `ProfilesViewModel.kt` remains `PARTIAL`.
+
 ## Reviewed responsibility inventory
+
+## Profile creation skill-selection contract
+
+- `ui/profiles/components/ProfileBuilderView.kt` and `SkillsStep.kt` have now been reviewed in full for the builder flow: five steps (identity, model, skills, MCP, review), name validation against `^[a-zA-Z0-9_-]+# Android source inventory
+
+**Pinned baseline:** `Hy4ri/hermes-mobile@e08fedf5532fecc3ffda0dad072de21c646caefb` (Hermes Mobile 4.5.1).
+
+## Complete file inventory
+
+- `docs/UPSTREAM_FILE_INDEX.md` enumerates all **1,540 blobs** in the pinned recursive source tree (1,773 total tree/blob entries).
+- The pinned tree contains **756 Kotlin source files** under the application source subtree.
+- Current per-file content-review states in the index: **25 ANALYZED**, **50 PARTIAL**, **1,465 NOT_ANALYZED**.
+- These counts are intentionally conservative: path indexing is not semantic review, and no file is considered ported solely because a web destination is listed.
+
+## Android profile-lock security contract
+
+- `profilelock/ProfileLock.kt` owns the observable lock state, 4–8 digit PIN policy, salted PBKDF2-HMAC-SHA256 derivation (120,000 iterations, 256-bit output), constant-time comparison, five-attempt lockout with a 30-second cooldown, destination allowlist, active-profile and connection restrictions, global `config.set` RPC denial, and slash-command allowlist with persistent-scope flag denial.
+- `profilelock/ProfileLockStore.kt` stores only the salt and derived hash with the target and failure counters. It treats malformed, missing, or wrongly typed persisted state as an enabled unreadable policy (fail closed), commits synchronously before reporting success, and attempts to restore the previous in-memory preference map after a failed commit.
+- `profilelock/ProfileLockUi.kt` provides set/unlock dialogs, PIN masking and numeric input, status card and locked landing content. It switches to the target profile before enabling the lock, performs hashing off the UI thread, shows remaining attempts/cooldown, and refuses to dismiss dialogs during a pending operation.
+- `ProfileLockTest.kt`, `ProfileLockNavigationTest.kt`, and `FakeSharedPreferences.kt` cover PIN validation, salted-hash storage, target restrictions, protected navigation/deep links, RPC and slash-command policy, persistence/restart, fail-closed unreadable state, failed commits, and cooldown behavior.
+- Web counterparts: `client/src/services/profiles/profileLockPolicy.ts`, `profileLockStore.ts`, `profileLockRuntime.ts`, `ProfileLockPanel.vue`, `App.vue`, and `ChatView.vue`. The browser currently enforces the lock in shell navigation, dashboard endpoint/profile switching and slash-command submission. `HermesGatewaySocket.sendRpc` applies `allowsProfileLockRpc` at the shared RPC send boundary, blocking global `config.set` while preserving session-scoped writes; `gatewaySocket.test.ts` verifies both paths. `App.vue` also synchronizes lock state through the browser storage event and re-applies the locked profile/endpoint when another tab changes the policy. Remaining parity gaps are browser end-to-end security/reload tests and complete DataScope fencing across every REST and non-Gateway mutation path. The lock remains a device-local browser restriction, not server-side authorization.
+- Review state: all six listed Android profile-lock source/test files are now `ANALYZED`; the feature itself remains `PARTIAL` pending the shared-RPC enforcement and browser end-to-end tests.
+
+## Reviewed responsibility inventory
+
+, optional provider/model, local skill selection by `Skill.name`, Hermes Hub search/add/remove by `HubSkill.name`, and an MCP form that accepts `stdio` or `sse` with comma-separated stdio arguments. The builder review shows the selected local skill count, but the final request does not include those selected names.
+- `app/src/main/java/com/m57/hermescontrol/ui/profiles/components/ProfileBuilderView.kt` collects local skill selections and displays the selected count in its review step. Its final `CreateProfileRequest` currently sets `no_skills = true` when default skills are disabled but does not pass the selected local names as `keep_skills`. The same builder's MCP dialog defaults to `sse`, supports only `sse` and `stdio`, and parses stdio arguments by comma. Its `SkillsStep` stores `HubSkill.name` when adding a Hub result, whereas the web builder prefers `HubSkill.identifier` with `name` fallback. The Android model contains both fields; the request serialization fixture uses slash-qualified hub skill strings, but the accepted identity has not been validated against a live Dashboard.
+- `data/model/Profile.kt` defines nullable `keep_skills` and `no_skills` request fields. `app/src/test/java/com/m57/hermescontrol/data/model/CreateProfileRequestTest.kt` verifies that `keep_skills` is serialized when supplied, omitted when null, and remains distinct from `no_skills`.
+- The web builder currently submits selected local names as `keep_skills`. This is a documented divergence between the Android builder call site and the Android request-model contract, not a verified Android behavior. The profile-builder feature remains `IMPLEMENTATION_IN_PROGRESS` until the intended semantics are reconciled.
+
 
 The following sections record reviewed source responsibilities, related web modules, protocol dependencies and current porting boundaries. The complete file index remains the authoritative exhaustive path list.
 
@@ -35,6 +81,84 @@ The following sections record reviewed source responsibilities, related web modu
 - Android streams large image Base64 data through Okio. The current browser image staging path builds a data URL in memory; large non-image files use browser-managed multipart FormData.
 - `ChatServerMessageMapper.kt`, `UserImageAttachments.kt`, `HostMediaExtractor.kt`, `HostMediaAttachments.kt`, `MediaTypes.kt`, `GatewayFileClient.kt` and their tests define REST user-image and assistant `MEDIA:` hydration, media classification, offsets, and authenticated download/stream URLs. Web counterparts are `client/src/services/sessions/messageAttachments.ts`, `sessionService.ts` and `client/src/features/chat/ChatView.vue`; parser, URL-routing and display regression tests cover the port. `ImageUploadPreparer.kt`, `ImageUploadPolicyTest.kt`, `ImageUploadPreparerTest.kt`, `AttachmentOriginalChoiceTest.kt`, `Attachment.kt` and `ChatAttachmentsDelegate.setSendOriginal` define per-image original selection and photo optimization. The web counterpart is `client/src/features/chat/imageUploadPreparation.ts`; tests cover the allowlist, APNG/malformed fallbacks, small/original preservation, 2048 px resizing, JPEG quality, PNG preservation and saved retry choice. Browser HEIC/HEIF codec support and live Dashboard uploads remain platform-dependent/unverified.
 
+
+## Live Voice broker groundwork from the newer upstream
+
+| Upstream file | Responsibility | Web target | Status |
+|---|---|---|---|
+| `data/model/VoiceLiveModels.kt`, voice-live methods in `HermesApiService.kt` | Broker status, session creation, release, Gemini model catalogue, engine contracts and single-use grants | `shared/src/types/*`, `client/src/services/audio/voiceLiveService.ts` | Profile-scoped broker REST contracts and response validation are implemented and tested |
+| `data/repository/VoiceLiveGrantCache.kt` | Prewarm only supported engines, bind grants to history, enforce per-engine TTL, consume once and clear on scope/config changes | `client/src/services/audio/voiceLiveGrantCache.ts` | One-use profile-pinned cache and TTL/history tests are implemented |
+| `voice/live/*`, `voice/audio/*`, `ui/chat/ChatVoiceLiveDelegate.kt`, `ui/chat/components/VoiceLiveSheet.kt` | WebRTC/vendor WebSocket transports, audio routing, call lifecycle, transcript/reply delegation and call controls | No web transport or active-tab call UI yet | NOT PORTED; browser media transport, call UI, active-tab ownership, interruption handling and cleanup remain required |
+
+## Prompt suggestions from the newer upstream
+
+| Upstream file | Responsibility | Web target | Status |
+|---|---|---|---|
+| `data/ws/WsEvent.kt`, `EventParser.kt` | Parse `prompt.suggestion` with non-empty text, `turn_id` and optional session identity | `client/src/services/gateway/eventParser.ts` | Parsed and covered by gateway event tests |
+| `ui/chat/ChatViewModel.kt` | Accept only when the event belongs to the current session, the main turn is idle, and `turn_id` matches the latest completed turn; clear on new turn, user draft/send or session change | `client/src/features/chat/promptSuggestion.ts`, `ChatView.vue` | Acceptance/visibility policy is unit-tested and wired to chat lifecycle |
+| `ui/chat/components/ChatComposer.kt` | Show a dismissible suggestion card only while connected/ready and composer is empty; tapping fills the draft and never auto-sends | `client/src/features/chat/ChatView.vue` | Tap-to-fill and dismiss controls added; browser interaction/E2E verification pending |
+
+## Session project grouping
+
+| Upstream file | Responsibility | Web target | Status |
+|---|---|---|---|
+| `ui/sessions/SessionProject.kt` | Resolve a session to the deepest active project folder, falling back to repo-root/cwd leaf; normalize Windows path comparison; group and filter rows with Home last | `client/src/features/sessions/sessionProject.ts`, `SessionHistoryView.vue` | Project resolution, path-aware filters, project grouping and collapsible headers are implemented |
+| `data/model/ProjectInfo.kt`, `ui/sessions/SessionsViewModel.kt`, projects gateway methods | Load named projects and maintain project filter/group state | `client/src/services/projects/projectsService.ts`, `App.vue`, `SessionHistoryView.vue` | Active profile project list is loaded from the existing Gateway projects service; component tests cover filter/group interactions and helper tests cover path/grouping rules |
+
+## Session history profile-scope fencing
+
+| Upstream file | Responsibility | Web target | Status |
+|---|---|---|---|
+| `ui/sessions/SessionsViewModel.kt` | Cancel/invalidate in-flight history, search and transcript reads when the active DataScope/profile changes; prevent stale responses from updating the new scope | `client/src/features/sessions/SessionHistoryView.vue` | Each async request captures the service instance and scope generation; profile changes clear old rows/transcripts and start a fresh history load |
+| Session history scope regression | Verify a slow old-profile response cannot replace the new profile's rows | `client/src/features/sessions/SessionHistoryView.test.ts` | Component regression test passes in GitHub Actions |
+
+## Cron live refresh
+
+| Upstream file | Responsibility | Web target | Status |
+|---|---|---|---|
+| `data/ws/ChangeEvents.kt` (`CRON = cron.changed`) and `data/ws/EventParser.kt` | Notify active clients when scheduled jobs change | `client/src/App.vue`, `client/src/features/cron/CronJobsView.vue` | App forwards the source-defined event to a refresh key; the Cron view coalesces refreshes while a request is in flight and ignores responses from a replaced profile service |
+| `CronJobsViewModel.kt`, `data/local/SwrCache.kt` | Refresh job list without overlapping requests, fence stale profile scope and cache list state for five minutes with a 50-entry LRU bound, scoped to the authenticated endpoint/profile service instance | `client/src/features/cron/CronJobsView.vue`, `client/src/services/cron/cronService.ts`, `client/src/services/cron/cronJobsCache.ts` | Component tests cover event-refresh coalescing, profile-switch response fencing and stale cache hydration; cache unit/service tests cover TTL, LRU, profile isolation and mutation invalidation |
+
+## Configuration editor
+
+| Upstream file | Responsibility | Web target | Status |
+|---|---|---|---|
+| `ui/config/ConfigScreen.kt` | Form/YAML modes, category tabs, search, field widgets, dirty indicators, reset and save actions | `client/src/features/config/ConfigView.vue` | IMPLEMENTATION_IN_PROGRESS; schema-driven form, filtered closed-world searchable-select combobox, YAML editor and component tests added; full UI/E2E parity pending |
+| `ui/config/ConfigViewModel.kt` | Parallel config/schema/default loading, scope-generation fencing, dot-path edits, nested changesets, save/reload, raw YAML operations | `client/src/services/config/configService.ts` and `ConfigView.vue` | Core API/mapping flow ported; component requests are fenced against service/profile changes and edits made during a save are retained; component tests now cover form edits surviving a YAML save; broader browser E2E verification remains pending |
+| `ui/config/ConfigFormData.kt` | Flatten nested objects, identify schema-uncovered values, stable value rendering and query matching | `client/src/services/config/configService.ts` | Flattening, uncovered-path classification and nested changeset mapping are unit-tested |
+| `data/model/Config.kt` | Config schema field metadata, category order, raw YAML response and update payload contracts | `shared/src/types/config.ts` | Types added from source contracts |
+| `data/remote/HermesApiService.kt` | GET config/schema/defaults/raw and PUT config/raw endpoints | `client/src/services/config/configService.ts` | Source-defined methods and profile scope are covered by service tests |
+
+The web form supports schema-declared boolean, select, searchable select, number, string, object and list fields. Paths not covered by the schema remain read-only, matching Android. The raw YAML editor uses the dedicated `/api/config/raw` contract; structured form saves use `PUT /api/config` with nested JSON changes. No local YAML parser or invented endpoint is introduced.
+
+## Saved dashboard connections
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `ui/connect/ConnectScreen.kt`, `ConnectViewModel.kt` | Endpoint entry, validation, auth probing and connect flow | `client/src/App.vue`, `client/src/features/connections/ConnectionsView.vue` | Endpoint selection and auth probe are present |
+| `ui/settings/components/ConnectionSection.kt` | List, add, edit, delete and switch named server profiles | `client/src/features/connections/ConnectionsView.vue` | CRUD/switch UI added; browser tests and live multi-server verification pending |
+| `data/config/ConnectionProfile.kt`, `ServerStore.kt`, `ServerStoreState.kt` | Stable profile identity, endpoint persistence and active selection | `shared/src/types/connections.ts`, `client/src/services/connections/connectionProfiles.ts`, `client/src/App.vue` | URL-only profile persistence and active endpoint restoration are tested; credentials are deliberately not persisted in browser storage |
+
+The browser adaptation stores only ID/name/normalized base URL. Switching endpoints clears in-memory credentials and requires authentication again. Android's encrypted per-profile credentials and custom headers are not represented as if they were ported.
+
+## Landing and onboarding
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `ui/landing/LandingScreen.kt`, `ui/common/AppLanguageMenu.kt` | First-run landing, app language, connection/login actions and locked state | `client/src/App.vue` Overview, `ConnectionsView.vue`, `ProfileLockPanel.vue` | PARTIAL: theme/mode/direction, endpoint/auth and profile-lock surfaces exist; language localization and exact landing composition remain pending |
+
+## Notifications and background connection
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `notification/NotificationDeliveryCoordinator.kt`, `BackgroundConnectionPolicy.kt`, `BackgroundConnectionController.kt`, `ChatNotificationService.kt` | Durable notification delivery, background WebSocket lease and Android foreground service | `client/src/App.vue` Gateway frame counters | PARTIAL: browser only counts notification/server-request frames; no persistent background socket or OS notification delivery |
+| `notification/ApprovalActionHandler.kt`, `CronBackgroundAlertMonitor.kt`, `KanbanBackgroundAlertMonitor.kt`, `DetachedReplyAlerts.kt` | Scoped approval actions, detached reply recovery, cron/Kanban notifications and delivery deduplication | No exact browser counterpart | NOT PORTED; closed-tab push requires an authenticated server delivery API |
+
+## Android AppLock platform boundary
+
+| Upstream file | Responsibility | Target web file | Status |
+|---|---|---|---|
+| `applock/AppLockController.kt`, `AppLockSession.kt`, `AppLockPolicy.kt`, `AppLockGate.kt`, `PrivateWindows.kt`, `PrivateWindowVisibility.kt` | Biometric/device credential gate, screen-off/lifecycle relock, `FLAG_SECURE` and native private-window hiding | Existing profile-lock surface only; no global AppLock counterpart | BLOCKED for exact parity: browser cannot guarantee Android screenshot protection, device-credential integration or OS-level lifecycle/window control |
 
 ## Local models
 

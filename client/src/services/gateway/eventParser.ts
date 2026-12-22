@@ -32,6 +32,7 @@ export interface ParsedGatewayEvent {
   findings?: string[];
   redacted?: boolean;
   storedSessionId?: string | null;
+  data?: GatewayRecord | null;
   runtimeSessionId?: string | null;
   title?: string | null;
   taskId?: string | null;
@@ -130,6 +131,10 @@ export function parseGatewayEvent(params: unknown): ParsedGatewayEvent | null {
       event.epoch = nonEmptyString(payload?.replay_epoch) ?? nonEmptyString(payload?.epoch);
       return event;
 
+    case "session.info":
+      event.data = isRecord(payload?.data) ? payload.data : payload;
+      return event;
+
     case "message.start":
       event.turnId = nonEmptyString(payload?.turn_id);
       return event;
@@ -159,6 +164,7 @@ export function parseGatewayEvent(params: unknown): ParsedGatewayEvent | null {
 
     case "message.complete":
       event.turnId = nonEmptyString(payload?.turn_id);
+      event.storedSessionId = nonEmptyString(payload?.stored_session_id);
       event.text = stringValue(payload?.text) ?? "";
       event.reasoning = stringValue(payload?.reasoning);
       event.completionId = nonEmptyString(payload?.completion_id);
@@ -208,6 +214,7 @@ export function parseGatewayEvent(params: unknown): ParsedGatewayEvent | null {
     }
 
     case "session.updated":
+    case "message.done":
       return event;
 
     case "clarify.request": {
@@ -267,7 +274,8 @@ export function parseGatewayEvent(params: unknown): ParsedGatewayEvent | null {
       return event;
 
     case "request.cancel":
-      event.requestId = nonEmptyString(payload?.id);
+    case "server.request.cancelled":
+      event.requestId = nonEmptyString(payload?.id) ?? nonEmptyString(payload?.request_id);
       event.requestMethod = nonEmptyString(payload?.method);
       event.reason = stringValue(payload?.reason);
       return event;
@@ -409,6 +417,11 @@ export function parseGatewayEvent(params: unknown): ParsedGatewayEvent | null {
       event.taskId = nonEmptyString(payload?.task_id);
       event.question = stringValue(payload?.question) ?? "";
       event.text = (stringValue(payload?.text) ?? "").trim();
+      return event;
+
+    case "prompt.suggestion":
+      event.text = (stringValue(payload?.text) ?? "").trim();
+      event.turnId = nonEmptyString(payload?.turn_id);
       return event;
 
     case "groups.changed":

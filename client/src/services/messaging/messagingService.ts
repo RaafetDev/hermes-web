@@ -1,7 +1,9 @@
 import { HermesHttpClient, type HermesHttpClientOptions, type RestAuthentication } from "../http/httpClient";
 import type {
   MessagingPlatformsResponse, MessagingPlatformUpdate, MessagingPlatformUpdateResponse,
-  MessagingPlatformTestResult, MessagingCatalogInstallResponse
+  MessagingPlatformTestResult, MessagingCatalogInstallResponse,
+  TelegramOnboardingStartRequest, TelegramOnboardingStartResponse,
+  TelegramOnboardingStatusResponse, TelegramOnboardingApplyRequest, TelegramOnboardingApplyResponse
 } from "@hermes-web/shared/types";
 
 export interface MessagingServiceOptions {
@@ -38,6 +40,27 @@ export class HermesMessagingService {
     return this.client.request(`api/messaging/catalog/${pathId(name)}/install`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: "{}"
     });
+  }
+  startTelegramOnboarding(botName = "Hermes Agent"): Promise<TelegramOnboardingStartResponse> {
+    const body: TelegramOnboardingStartRequest = { bot_name: botName };
+    return this.client.request("api/messaging/telegram/onboarding/start", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+    });
+  }
+  getTelegramOnboardingStatus(pairingId: string): Promise<TelegramOnboardingStatusResponse> {
+    return this.client.request(`api/messaging/telegram/onboarding/${pathId(pairingId)}`);
+  }
+  applyTelegramOnboarding(pairingId: string, allowedUserIds: string[]): Promise<TelegramOnboardingApplyResponse> {
+    const body: TelegramOnboardingApplyRequest = {
+      allowed_user_ids: [...new Set(allowedUserIds)],
+      profile: this.options.profile ?? null
+    };
+    return this.client.request(`api/messaging/telegram/onboarding/${pathId(pairingId)}/apply`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+    });
+  }
+  cancelTelegramOnboarding(pairingId: string): Promise<void> {
+    return this.client.request(`api/messaging/telegram/onboarding/${pathId(pairingId)}`, { method: "DELETE" });
   }
   restartGateway(): Promise<void> {
     return this.client.request("api/gateway/restart", { method: "POST" });

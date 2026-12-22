@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
-import type { MessagingEnvVarField, MessagingPlatform, MessagingPlatformUpdateResponse } from "@hermes-web/shared/types";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import type { MessagingEnvVarField, MessagingPlatform, MessagingPlatformUpdateResponse, TelegramOnboardingStartResponse } from "@hermes-web/shared/types";
 import { HermesMessagingService } from "../../services/messaging/messagingService";
 import { messagingAppliedLive, messagingOptimisticState, messagingRestartPending, messagingRestartReason, validateMessagingEnvField } from "./messagingModel";
 
-const props = defineProps<{ service: HermesMessagingService }>();
+const props = defineProps<{ service: HermesMessagingService; refreshKey?: number }>();
 const platforms = ref<MessagingPlatform[]>([]);
 const available = ref<NonNullable<Awaited<ReturnType<HermesMessagingService["getPlatforms"]>>["available"]>>([]);
 const envPath = ref("~/.hermes/.env");
@@ -21,6 +21,23 @@ const fieldErrors = ref<Record<string, Record<string, string>>>({});
 const restartPending = ref(new Set<string>());
 const testResults = ref<Record<string, { ok: boolean; state: string; message: string }>>({});
 const highlightedPlatform = ref("");
+type TelegramOnboardingPhase = "idle" | "starting" | "waiting" | "ready" | "applying";
+const telegramPhase = ref<TelegramOnboardingPhase>("idle");
+const telegramSetup = ref<TelegramOnboardingStartResponse | null>(null);
+const telegramBotUsername = ref("");
+const telegramError = ref("");
+const telegramAllowedIds = ref<string[]>([]);
+const telegramNewAllowedId = ref("");
+const telegramExpiresIn = ref("");
+let telegramPollTimer: number | null = null;
+let telegramCountdownTimer: number | null = null;
+let telegramGeneration = 0;
+const telegramDeepLink = computed(() => {
+  try {
+    const url = new URL(telegramSetup.value?.deep_link ?? "");
+    return url.protocol === "https:" && ["t.me", "telegram.me"].includes(url.hostname.toLowerCase()) ? url.href : null;
+  } catch { return null; }
+});
 const restartNeeded = computed(() => restartPending.value.size > 0);
 const filteredPlatforms = computed(() => platforms.value.filter(platform => {
   const matchesQuery = !query.value.trim() || platform.name.toLowerCase().includes(query.value.trim().toLowerCase()) || platform.id.toLowerCase().includes(query.value.trim().toLowerCase());
@@ -39,16 +56,40 @@ function stateLabel(state?: string): string {
 function appliedMessage(id: string, result: MessagingPlatformUpdateResponse, fallback: string): string {
   return messagingAppliedLive(result) ? `${id} updated live` : messagingRestartReason(result, fallback);
 }
+let loadingRequest = false;
+let pendingLoad = false;
+let alive = true;
+
 async function load(): Promise<void> {
-  loading.value = true; error.value = "";
+  if (loadingRequest) {
+    pendingLoad = true;
+    return;
+  }
+  loadingRequest = true;
+  loading.value = true;
   try {
-    const result = await props.service.getPlatforms();
-    platforms.value = result.platforms ?? [];
-    available.value = result.available ?? [];
-    envPath.value = result.env_path;
-    gatewayStartCommand.value = result.gateway_start_command;
-  } catch (cause) { error.value = cause instanceof Error ? cause.message : "Could not load messaging channels."; }
-  finally { loading.value = false; }
+    do {
+      pendingLoad = false;
+      error.value = "";
+      const service = props.service;
+      try {
+        const result = await service.getPlatforms();
+        if (alive && service === props.service) {
+          platforms.value = result.platforms ?? [];
+          available.value = result.available ?? [];
+          envPath.value = result.env_path;
+          gatewayStartCommand.value = result.gateway_start_command;
+        }
+      } catch (cause) {
+        if (alive && service === props.service) {
+          error.value = cause instanceof Error ? cause.message : "Could not load messaging channels.";
+        }
+      }
+    } while (pendingLoad && alive);
+  } finally {
+    loadingRequest = false;
+    if (alive) loading.value = false;
+  }
 }
 async function toggle(platform: MessagingPlatform, enabled: boolean): Promise<void> {
   if (platform.relay_exclusive || platform.disabled_by_relay || toggling.value) return;
@@ -140,6 +181,175 @@ async function restart(): Promise<void> {
   } catch (cause) { error.value = cause instanceof Error ? cause.message : "Gateway restart failed."; }
   finally { restarting.value = false; }
 }
+function clearTelegramTimers(): void {
+  if (telegramPollTimer !== null) window.clearTimeout(telegramPollTimer);
+  if (telegramCountdownTimer !== null) window.clearInterval(telegramCountdownTimer);
+  telegramPollTimer = null;
+  telegramCountdownTimer = null;
+}
+function resetTelegramOnboarding(): void {
+  telegramGeneration++;
+  clearTelegramTimers();
+  telegramPhase.value = "idle";
+  telegramSetup.value = null;
+  telegramBotUsername.value = "";
+  telegramAllowedIds.value = [];
+  telegramNewAllowedId.value = "";
+  telegramExpiresIn.value = "";
+}
+function telegramExpired(): boolean {
+  const expiresAt = Date.parse(telegramSetup.value?.expires_at ?? "");
+  return Number.isFinite(expiresAt) && Date.now() >= expiresAt;
+}
+function updateTelegramExpiry(): void {
+  const expiresAt = Date.parse(telegramSetup.value?.expires_at ?? "");
+  if (!Number.isFinite(expiresAt)) return;
+  const seconds = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
+  if (seconds === 0) {
+    telegramError.value = "Telegram pairing expired. Start a new setup to try again.";
+    resetTelegramOnboarding();
+    return;
+  }
+  telegramExpiresIn.value = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+function isCurrentTelegramFlow(service: HermesMessagingService, generation: number): boolean {
+  return alive && service === props.service && generation === telegramGeneration;
+}
+function scheduleTelegramPoll(service: HermesMessagingService, generation: number): void {
+  if (telegramPollTimer !== null) window.clearTimeout(telegramPollTimer);
+  telegramPollTimer = window.setTimeout(() => {
+    telegramPollTimer = null;
+    void pollTelegramOnboarding(service, generation);
+  }, 2000);
+}
+async function pollTelegramOnboarding(service: HermesMessagingService, generation: number): Promise<void> {
+  const setup = telegramSetup.value;
+  if (!setup || !isCurrentTelegramFlow(service, generation) || telegramPhase.value !== "waiting") return;
+  try {
+    const status = await service.getTelegramOnboardingStatus(setup.pairing_id);
+    if (!isCurrentTelegramFlow(service, generation)) return;
+    telegramError.value = "";
+    if (status.status === "ready") {
+      telegramPhase.value = "ready";
+      telegramBotUsername.value = status.bot_username ?? "";
+      const ownerId = status.owner_user_id?.trim() ?? "";
+      if (/^\d+$/.test(ownerId) && !telegramAllowedIds.value.includes(ownerId)) {
+        telegramAllowedIds.value = [...telegramAllowedIds.value, ownerId];
+      }
+      clearTelegramTimers();
+      updateTelegramExpiry();
+      return;
+    }
+    if (telegramExpired()) {
+      telegramError.value = "Telegram pairing expired. Start a new setup to try again.";
+      resetTelegramOnboarding();
+      return;
+    }
+    scheduleTelegramPoll(service, generation);
+  } catch (cause) {
+    if (!isCurrentTelegramFlow(service, generation)) return;
+    if (telegramExpired()) {
+      telegramError.value = "Telegram pairing expired. Start a new setup to try again.";
+      resetTelegramOnboarding();
+      return;
+    }
+    telegramError.value = "Still waiting for Telegram. Retrying… " + (cause instanceof Error ? cause.message : "");
+    scheduleTelegramPoll(service, generation);
+  }
+}
+async function startTelegramOnboarding(): Promise<void> {
+  if (telegramPhase.value === "starting" || telegramPhase.value === "waiting" || telegramPhase.value === "applying") return;
+  const service = props.service;
+  const generation = ++telegramGeneration;
+  clearTelegramTimers();
+  telegramPhase.value = "starting";
+  telegramError.value = "";
+  telegramSetup.value = null;
+  telegramBotUsername.value = "";
+  telegramAllowedIds.value = [];
+  telegramNewAllowedId.value = "";
+  telegramExpiresIn.value = "";
+  try {
+    const setup = await service.startTelegramOnboarding();
+    if (!setup.pairing_id?.trim()) throw new Error("The gateway returned an invalid Telegram pairing ID.");
+    if (!isCurrentTelegramFlow(service, generation)) {
+      void service.cancelTelegramOnboarding(setup.pairing_id).catch(() => undefined);
+      return;
+    }
+    telegramSetup.value = setup;
+    telegramPhase.value = "waiting";
+    updateTelegramExpiry();
+    if (telegramPhase.value !== "waiting") return;
+    telegramCountdownTimer = window.setInterval(updateTelegramExpiry, 1000);
+    scheduleTelegramPoll(service, generation);
+  } catch (cause) {
+    if (!isCurrentTelegramFlow(service, generation)) return;
+    telegramPhase.value = "idle";
+    telegramError.value = cause instanceof Error ? cause.message : "Could not start Telegram onboarding.";
+  }
+}
+function addTelegramAllowedId(): void {
+  const value = telegramNewAllowedId.value.trim();
+  if (!/^\d+$/.test(value)) {
+    telegramError.value = "Allowed Telegram user IDs must be numeric.";
+    return;
+  }
+  telegramError.value = "";
+  if (!telegramAllowedIds.value.includes(value)) telegramAllowedIds.value = [...telegramAllowedIds.value, value];
+  telegramNewAllowedId.value = "";
+}
+function removeTelegramAllowedId(value: string): void {
+  telegramAllowedIds.value = telegramAllowedIds.value.filter(id => id !== value);
+}
+async function cancelTelegramOnboarding(): Promise<void> {
+  const service = props.service;
+  const setup = telegramSetup.value;
+  resetTelegramOnboarding();
+  telegramError.value = "";
+  if (setup) {
+    try { await service.cancelTelegramOnboarding(setup.pairing_id); }
+    catch (cause) { telegramError.value = cause instanceof Error ? cause.message : "Could not cancel Telegram onboarding."; }
+  }
+}
+async function applyTelegramOnboarding(): Promise<void> {
+  const setup = telegramSetup.value;
+  if (!setup || telegramPhase.value !== "ready") return;
+  if (!telegramAllowedIds.value.length) {
+    telegramError.value = "Add at least one allowed Telegram user ID.";
+    return;
+  }
+  const service = props.service;
+  const generation = ++telegramGeneration;
+  const allowedIds = [...telegramAllowedIds.value];
+  clearTelegramTimers();
+  telegramPhase.value = "applying";
+  telegramError.value = "";
+  try {
+    const result = await service.applyTelegramOnboarding(setup.pairing_id, allowedIds);
+    if (!isCurrentTelegramFlow(service, generation)) return;
+    if (!result.ok) throw new Error("Telegram onboarding was not accepted by the gateway.");
+    resetTelegramOnboarding();
+    notice.value = "Telegram saved.";
+    if (result.needs_restart) {
+      try {
+        await service.restartGateway();
+        if (!alive || service !== props.service) return;
+        notice.value = "Telegram saved. Gateway restart requested.";
+        await new Promise(resolve => window.setTimeout(resolve, 4000));
+      } catch (cause) {
+        if (alive && service === props.service) {
+          telegramError.value = "Telegram was saved, but gateway restart failed: " + (cause instanceof Error ? cause.message : "Unknown error");
+        }
+        return;
+      }
+    }
+    if (alive && service === props.service) await load();
+  } catch (cause) {
+    if (!alive || service !== props.service) return;
+    telegramPhase.value = "ready";
+    telegramError.value = cause instanceof Error ? cause.message : "Could not save Telegram onboarding.";
+  }
+}
 function setDraft(platformId: string, key: string, value: string): void {
   drafts.value = { ...drafts.value, [platformId]: { ...(drafts.value[platformId] ?? {}), [key]: value } };
 }
@@ -151,8 +361,30 @@ function docsUrl(platform: MessagingPlatform): string | null {
   try { const url = new URL(platform.docs_url ?? ""); return url.protocol === "https:" ? url.href : null; }
   catch { return null; }
 }
-watch(() => props.service, () => { platforms.value = []; available.value = []; restartPending.value = new Set(); void load(); });
+watch(() => props.refreshKey, (value, previous) => {
+  if (value !== previous) void load();
+});
+watch(() => props.service, (service, previous) => {
+  const setup = telegramSetup.value;
+  resetTelegramOnboarding();
+  if (setup) void previous.cancelTelegramOnboarding(setup.pairing_id).catch(() => undefined);
+  platforms.value = [];
+  available.value = [];
+  restartPending.value = new Set();
+  testResults.value = {};
+  configPlatformId.value = "";
+  if (loadingRequest) pendingLoad = true;
+  else void load();
+});
 onMounted(() => void load());
+onUnmounted(() => {
+  const setup = telegramSetup.value;
+  const service = props.service;
+  alive = false;
+  pendingLoad = false;
+  resetTelegramOnboarding();
+  if (setup) void service.cancelTelegramOnboarding(setup.pairing_id).catch(() => undefined);
+});
 </script>
 
 <template>
@@ -207,6 +439,36 @@ onMounted(() => void load());
     </article>
     <p v-if="!filteredPlatforms.length && !loading" class="panel muted">No channels match this filter.</p>
   </div>
+  <section class="panel telegram-onboarding">
+    <header class="telegram-onboarding-heading">
+      <div><h3>Telegram onboarding</h3><p class="muted">Pair a Telegram bot and choose which user IDs may access it.</p></div>
+      <button class="control" type="button" :disabled="telegramPhase !== 'idle'" @click="startTelegramOnboarding">
+        {{ telegramPhase === "starting" ? "Starting…" : telegramPhase === "waiting" ? "Waiting for Telegram…" : telegramPhase === "ready" ? "Telegram connected" : telegramPhase === "applying" ? "Saving…" : "Set up Telegram" }}
+      </button>
+    </header>
+    <p v-if="telegramError" class="error" role="alert">{{ telegramError }}</p>
+    <div v-if="telegramPhase === 'starting'" class="muted">Creating a secure Telegram pairing session…</div>
+    <div v-else-if="telegramPhase === 'waiting' && telegramSetup" class="telegram-onboarding-state">
+      <p>Open the Telegram setup link and complete the pairing. This page checks for approval automatically.</p>
+      <a v-if="telegramDeepLink" class="primary-button" :href="telegramDeepLink" target="_blank" rel="noopener noreferrer">Open Telegram</a>
+      <code class="telegram-deep-link">{{ telegramSetup.deep_link }}</code>
+      <small v-if="telegramExpiresIn" class="muted">Pairing expires in {{ telegramExpiresIn }}</small>
+    </div>
+    <div v-else-if="telegramPhase === 'ready'" class="telegram-onboarding-state">
+      <p>Telegram connected{{ telegramBotUsername ? " as @" + telegramBotUsername : "" }}.</p>
+      <strong>Allowed Telegram user IDs</strong>
+      <ul class="telegram-allowed-list">
+        <li v-for="id in telegramAllowedIds" :key="id"><code>{{ id }}</code><button class="control" type="button" @click="removeTelegramAllowedId(id)">Remove</button></li>
+      </ul>
+      <form class="telegram-add-user" @submit.prevent="addTelegramAllowedId">
+        <input v-model="telegramNewAllowedId" class="field-input" inputmode="numeric" autocomplete="off" placeholder="Telegram numeric user ID" aria-label="Telegram numeric user ID" />
+        <button class="control" type="submit">Add user</button>
+      </form>
+      <button class="primary-button" type="button" :disabled="!telegramAllowedIds.length" @click="applyTelegramOnboarding">Save and restart gateway</button>
+    </div>
+    <div v-else-if="telegramPhase === 'applying'" class="muted">Saving allowed users and applying Telegram configuration…</div>
+    <button v-if="telegramPhase !== 'idle' && telegramPhase !== 'applying'" class="control telegram-cancel" type="button" @click="cancelTelegramOnboarding">Cancel setup</button>
+  </section>
   <section v-if="available.length" class="messaging-catalog">
     <h3>Available integrations</h3>
     <article v-for="item in available" :key="item.name" class="panel messaging-catalog-card">
@@ -219,5 +481,5 @@ onMounted(() => void load());
 </template>
 
 <style scoped>
-.messaging-view{display:grid;gap:16px;min-width:0}.messaging-heading,.messaging-actions,.messaging-filter,.messaging-card-head,.messaging-restart,.messaging-catalog-card,.messaging-catalog-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.messaging-heading,.messaging-card-head,.messaging-restart,.messaging-catalog-card{justify-content:space-between}.messaging-heading h2,.messaging-catalog h3{margin:0}.messaging-heading p{margin:5px 0 0}.messaging-restart p,.messaging-offline p,.messaging-admin p{margin:5px 0 0}.messaging-restart code,.messaging-offline code,.messaging-ingress code{display:block;overflow-wrap:anywhere;padding:8px;border-radius:8px;background:var(--md-sys-color-surface-container)}.messaging-filter>*{min-width:0;flex:1}.messaging-filter select{max-width:180px}.messaging-platforms,.messaging-catalog{display:grid;gap:12px}.messaging-card{display:grid;gap:12px}.messaging-card h3{margin:0}.messaging-card-head p{margin:4px 0 0}.messaging-state,.messaging-badge{border-radius:999px;padding:4px 10px;font-size:.78rem;background:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container)}.messaging-state[data-state="connected"]{background:var(--md-sys-color-tertiary-container);color:var(--md-sys-color-on-tertiary-container)}.messaging-state[data-state="fatal"],.messaging-state[data-state="startup_failed"]{background:var(--md-sys-color-error-container);color:var(--md-sys-color-on-error-container)}.messaging-relay,.messaging-test,.messaging-ingress{font-size:.88rem}.messaging-ingress{display:grid;gap:6px}.messaging-toggle,.messaging-advanced{display:flex;align-items:center;gap:7px}.messaging-docs{color:var(--md-sys-color-primary)}.messaging-config{display:grid;gap:12px;padding-top:12px;border-top:1px solid var(--md-sys-color-outline-variant)}.messaging-config h4{margin:0}.messaging-field{display:grid;gap:5px}.messaging-field span{font-weight:600}.messaging-field small{font-weight:400}.messaging-field input{width:100%}.messaging-highlight{outline:2px solid var(--md-sys-color-primary)}.messaging-catalog{padding-top:8px}.messaging-catalog-card{align-items:flex-start}.messaging-catalog-card p{margin:5px 0}.messaging-admin{margin-top:4px}.danger{color:var(--md-sys-color-error)}@media(max-width:640px){.messaging-filter{display:grid}.messaging-filter select{max-width:none}.messaging-card-head{align-items:flex-start}.messaging-catalog-card{display:grid}}
+.telegram-onboarding{display:grid;gap:10px}.telegram-onboarding-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.telegram-onboarding-heading h3{margin:0}.telegram-onboarding-heading p{margin:4px 0 0}.telegram-onboarding-state{display:grid;gap:8px}.telegram-onboarding-state p{margin:0}.telegram-deep-link{overflow-wrap:anywhere;padding:8px;border-radius:8px;background:var(--md-sys-color-surface-container)}.telegram-allowed-list{display:grid;gap:6px;margin:0;padding:0;list-style:none}.telegram-allowed-list li,.telegram-add-user{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.telegram-add-user .field-input{flex:1;min-width:180px}.telegram-cancel{justify-self:start}.messaging-view{display:grid;gap:16px;min-width:0}.messaging-heading,.messaging-actions,.messaging-filter,.messaging-card-head,.messaging-restart,.messaging-catalog-card,.messaging-catalog-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.messaging-heading,.messaging-card-head,.messaging-restart,.messaging-catalog-card{justify-content:space-between}.messaging-heading h2,.messaging-catalog h3{margin:0}.messaging-heading p{margin:5px 0 0}.messaging-restart p,.messaging-offline p,.messaging-admin p{margin:5px 0 0}.messaging-restart code,.messaging-offline code,.messaging-ingress code{display:block;overflow-wrap:anywhere;padding:8px;border-radius:8px;background:var(--md-sys-color-surface-container)}.messaging-filter>*{min-width:0;flex:1}.messaging-filter select{max-width:180px}.messaging-platforms,.messaging-catalog{display:grid;gap:12px}.messaging-card{display:grid;gap:12px}.messaging-card h3{margin:0}.messaging-card-head p{margin:4px 0 0}.messaging-state,.messaging-badge{border-radius:999px;padding:4px 10px;font-size:.78rem;background:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container)}.messaging-state[data-state="connected"]{background:var(--md-sys-color-tertiary-container);color:var(--md-sys-color-on-tertiary-container)}.messaging-state[data-state="fatal"],.messaging-state[data-state="startup_failed"]{background:var(--md-sys-color-error-container);color:var(--md-sys-color-on-error-container)}.messaging-relay,.messaging-test,.messaging-ingress{font-size:.88rem}.messaging-ingress{display:grid;gap:6px}.messaging-toggle,.messaging-advanced{display:flex;align-items:center;gap:7px}.messaging-docs{color:var(--md-sys-color-primary)}.messaging-config{display:grid;gap:12px;padding-top:12px;border-top:1px solid var(--md-sys-color-outline-variant)}.messaging-config h4{margin:0}.messaging-field{display:grid;gap:5px}.messaging-field span{font-weight:600}.messaging-field small{font-weight:400}.messaging-field input{width:100%}.messaging-highlight{outline:2px solid var(--md-sys-color-primary)}.messaging-catalog{padding-top:8px}.messaging-catalog-card{align-items:flex-start}.messaging-catalog-card p{margin:5px 0}.messaging-admin{margin-top:4px}.danger{color:var(--md-sys-color-error)}@media(max-width:640px){.messaging-filter{display:grid}.messaging-filter select{max-width:none}.messaging-card-head{align-items:flex-start}.messaging-catalog-card{display:grid}}
 </style>

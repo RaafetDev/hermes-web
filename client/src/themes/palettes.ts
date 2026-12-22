@@ -1,4 +1,4 @@
-/** Exact semantic palette slots extracted from Hermes Mobile 4.5.1 at d6ebc909c5fd7f76fe6224970bf4ac0415594e36. */
+/** Exact semantic palette slots extracted from Hermes Mobile 4.5.1 at e08fedf5532fecc3ffda0dad072de21c646caefb. */
 export const upstreamPalettes = {
   "default": {
     "dark": {

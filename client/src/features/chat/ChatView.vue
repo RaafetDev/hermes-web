@@ -18,6 +18,8 @@ import type { HermesSessionService, StagedChatAttachment } from "../../services/
 import type { HermesModelService } from "../../services/models/modelService";
 import type { HermesSystemService } from "../../services/system/systemService";
 import type { HermesAudioService } from "../../services/audio/audioService";
+import { appendMicLevel, normalizeMicLevel } from "./voiceMeter";
+import { VOICE_HOLD_ARM_MS, classifyVoiceHoldMove, voiceHoldCancelProgress } from "./voiceHoldGesture";
 import { appendSpeechDraft, getSpeechRecognitionConstructor, type SpeechRecognitionLike } from "./speechInput";
 import { ReplyPauseLifecycle } from "./replyPauseLifecycle";
 import { compressSessionContext, createSessionBranch, createSubmissionId, dispatchSlashCommand, interruptSession, redirectSession, steerSession, submitPrompt, submitSideQuestion, switchSessionModel, type PromptImageRef } from "./chatService";
@@ -43,6 +45,7 @@ import { isModelPinned, loadPinnedModels, PINNED_MODELS_STORAGE_KEY, savePinnedM
 import { filterModelProviders, formatProviderUsageStatus, modelCapabilityLabels, providerUsageStatus } from "./modelPickerPresentation";
 import { clearSharedComposerDraft, readSharedComposerDraft, writeSharedComposerDraft } from "./sharedDraftStore";
 import { DaybreakPreferenceController, isDaybreakListed } from "./daybreakPreference";
+import { shouldAcceptPromptSuggestion, shouldShowPromptSuggestion } from "./promptSuggestion";
 import {
   ChatSendStore,
   createBrowserChatSendStore,
@@ -109,6 +112,8 @@ function loadBusySendMode(): BusySendMode {
 }
 const busySendMode = ref<BusySendMode>(loadBusySendMode());
 let activeTurnEpoch = 0;
+let activeMainTurnId: string | null = null;
+let lastCompletedMainTurnId: string | null = null;
 // Mirrors Android ChatViewModel's modelGeneration / activeTurnModelGeneration fence.
 let modelGeneration = 0;
 let activeTurnModelGeneration = 0;
@@ -133,7 +138,29 @@ const sharedDraftStorage = (() => {
 })();
 const restoredSharedDraft = ref(readSharedComposerDraft(sharedDraftStorage));
 const draft = ref(restoredSharedDraft.value ?? "");
+const promptSuggestion = ref<string | null>(null);
+const visiblePromptSuggestion = computed(() => shouldShowPromptSuggestion({
+  text: promptSuggestion.value,
+  draft: draft.value,
+  isAgentTyping: serverRunning.value,
+  isRecordingVoice: voiceRecording.value,
+  isTranscribingVoiceNote: voiceTranscribing.value,
+  isDictating: dictating.value,
+  isConnected: props.gateway.status === "ready",
+  isSessionReady: !!runtimeSessionId.value && transcriptSyncReady.value
+}));
+function dismissPromptSuggestion(): void {
+  promptSuggestion.value = null;
+}
+function acceptPromptSuggestion(): void {
+  const suggestion = visiblePromptSuggestion.value ? promptSuggestion.value?.trim() : null;
+  if (!suggestion) return;
+  draft.value = suggestion;
+  dismissPromptSuggestion();
+  document.getElementById("chat-prompt")?.focus();
+}
 watch(draft, value => {
+  if (value.trim()) dismissPromptSuggestion();
   const pendingShare = restoredSharedDraft.value;
   if (!pendingShare) return;
   if (!value.includes(pendingShare)) {
@@ -141,6 +168,12 @@ watch(draft, value => {
     restoredSharedDraft.value = null;
   }
 });
+watch(runtimeSessionId, () => {
+  dismissPromptSuggestion();
+  activeMainTurnId = null;
+  lastCompletedMainTurnId = null;
+});
+
 watch(() => props.sharedDraft, value => {
   if (!value) return;
   const pendingShare = restoredSharedDraft.value;
@@ -249,6 +282,10 @@ const vaultPromptBusy = ref(false);
 const voiceRecording = ref(false);
 const voiceTranscribing = ref(false);
 const voiceElapsedSeconds = ref(0);
+const voiceLevels = ref<number[]>(Array(14).fill(0));
+const voiceHoldLocked = ref(false);
+const voiceHoldHint = ref("");
+const voiceHoldProgress = ref(1);
 const voiceError = ref("");
 const voiceNotice = ref("");
 const dictating = ref(false);
@@ -262,6 +299,17 @@ let voiceChunks: BlobPart[] = [];
 let voiceStartedAt = 0;
 let voiceMaxDurationTimer: ReturnType<typeof setTimeout> | null = null;
 let voiceElapsedTimer: ReturnType<typeof setInterval> | null = null;
+let voiceMeterTimer: ReturnType<typeof setInterval> | null = null;
+let voiceAudioContext: AudioContext | null = null;
+let voiceAnalyser: AnalyserNode | null = null;
+let voiceHoldPointerId: number | null = null;
+let voiceHoldStartX = 0;
+let voiceHoldStartY = 0;
+let voiceHoldArmTimer: ReturnType<typeof setTimeout> | null = null;
+let voiceHoldArmed = false;
+let voiceHoldStartPending = false;
+let voiceHoldReleasePending = false;
+let voiceHoldCancelPending = false;
 let discardVoiceRecording = false;
 let btwRequestGeneration = 0;
 let modelPickerRequestGeneration = 0;
@@ -2223,6 +2271,7 @@ async function handleComposerSubmit(mode: BusySendMode): Promise<void> {
     error.value = "This command is unavailable while the profile lock is active. Unlock the profile to continue.";
     return;
   }
+  dismissPromptSuggestion();
   const route = classifySlashCommand(original);
   if (route.kind === "not-command") {
     await submitDraft(mode);
@@ -2425,14 +2474,48 @@ function startDictation(): void {
   }
 }
 
+function stopVoiceLevelMeter(): void {
+  if (voiceMeterTimer) clearInterval(voiceMeterTimer);
+  voiceMeterTimer = null;
+  const context = voiceAudioContext;
+  voiceAudioContext = null;
+  voiceAnalyser = null;
+  if (context && context.state !== "closed") void context.close().catch(() => undefined);
+  voiceLevels.value = Array(14).fill(0);
+}
+
+function startVoiceLevelMeter(stream: MediaStream): void {
+  if (typeof AudioContext === "undefined") return;
+  try {
+    const context = new AudioContext();
+    const analyser = context.createAnalyser();
+    analyser.fftSize = 256;
+    context.createMediaStreamSource(stream).connect(analyser);
+    const samples = new Uint8Array(analyser.fftSize);
+    voiceAudioContext = context;
+    voiceAnalyser = analyser;
+    void context.resume().catch(() => undefined);
+    voiceMeterTimer = setInterval(() => {
+      if (!voiceAnalyser) return;
+      voiceAnalyser.getByteTimeDomainData(samples);
+      voiceLevels.value = appendMicLevel(voiceLevels.value, normalizeMicLevel(samples), 14);
+    }, 60);
+  } catch {
+    stopVoiceLevelMeter();
+  }
+}
+
 function stopVoiceTimers(): void {
   if (voiceMaxDurationTimer) clearTimeout(voiceMaxDurationTimer);
   if (voiceElapsedTimer) clearInterval(voiceElapsedTimer);
   voiceMaxDurationTimer = null;
   voiceElapsedTimer = null;
+  if (voiceMeterTimer) clearInterval(voiceMeterTimer);
+  voiceMeterTimer = null;
 }
 
 function releaseVoiceStream(): void {
+  stopVoiceLevelMeter();
   voiceStream?.getTracks().forEach(track => track.stop());
   voiceStream = null;
 }
@@ -2462,9 +2545,128 @@ function stopVoiceRecording(discard = false): void {
       voiceRecorder = null;
       voiceRecording.value = false;
       voiceChunks = [];
+      resetVoiceHoldState();
       releaseVoiceStream();
     }
   }
+}
+
+function resetVoiceHoldState(): void {
+  if (voiceHoldArmTimer) clearTimeout(voiceHoldArmTimer);
+  voiceHoldArmTimer = null;
+  voiceHoldPointerId = null;
+  voiceHoldArmed = false;
+  voiceHoldStartPending = false;
+  voiceHoldReleasePending = false;
+  voiceHoldCancelPending = false;
+  voiceHoldLocked.value = false;
+  voiceHoldHint.value = "";
+  voiceHoldProgress.value = 1;
+}
+function beginVoiceHold(event: PointerEvent): void {
+  if (event.pointerType === "mouse" && event.button !== 0) return;
+  if (!props.audioService || sending.value || voiceRecording.value || voiceTranscribing.value || dictating.value) return;
+  event.preventDefault();
+  voiceHoldPointerId = event.pointerId;
+  voiceHoldStartX = event.clientX;
+  voiceHoldStartY = event.clientY;
+  voiceHoldArmed = false;
+  voiceHoldStartPending = false;
+  voiceHoldReleasePending = false;
+  voiceHoldCancelPending = false;
+  voiceHoldLocked.value = false;
+  voiceHoldProgress.value = 1;
+  voiceHoldHint.value = "Hold to record…";
+  try { (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId); } catch { /* capture may be unavailable */ }
+  voiceHoldArmTimer = setTimeout(() => {
+    voiceHoldArmTimer = null;
+    if (voiceHoldPointerId !== event.pointerId || voiceHoldCancelPending) return;
+    voiceHoldArmed = true;
+    voiceHoldStartPending = true;
+    voiceHoldHint.value = "Release to transcribe · slide up to lock";
+    void startVoiceRecording().finally(() => {
+      voiceHoldStartPending = false;
+      if (voiceHoldCancelPending) {
+        if (voiceRecording.value) stopVoiceRecording(true);
+        else resetVoiceHoldState();
+      } else if (voiceHoldReleasePending && !voiceHoldLocked.value) {
+        if (voiceRecording.value) stopVoiceRecording();
+        else resetVoiceHoldState();
+      }
+    });
+  }, VOICE_HOLD_ARM_MS);
+}
+function moveVoiceHold(event: PointerEvent): void {
+  if (voiceHoldPointerId !== event.pointerId || voiceHoldLocked.value || voiceHoldCancelPending) return;
+  const deltaX = event.clientX - voiceHoldStartX;
+  const deltaY = event.clientY - voiceHoldStartY;
+  const action = classifyVoiceHoldMove(deltaX, deltaY);
+  if (!voiceHoldArmed) {
+    if (action === "cancel") resetVoiceHoldState();
+    return;
+  }
+  if (action === "lock") {
+    voiceHoldLocked.value = true;
+    voiceHoldProgress.value = 1;
+    voiceHoldHint.value = "Recording locked · stop or cancel when ready";
+    return;
+  }
+  if (action === "cancel") {
+    voiceHoldCancelPending = true;
+    voiceHoldProgress.value = 0;
+    voiceHoldHint.value = "Cancelling recording…";
+    if (voiceRecording.value) stopVoiceRecording(true);
+    else if (!voiceHoldStartPending) resetVoiceHoldState();
+    return;
+  }
+  voiceHoldProgress.value = voiceHoldCancelProgress(deltaX);
+}
+function endVoiceHold(event: PointerEvent): void {
+  if (voiceHoldPointerId !== event.pointerId) return;
+  try {
+    const target = event.currentTarget as HTMLElement;
+    if (target.hasPointerCapture(event.pointerId)) target.releasePointerCapture(event.pointerId);
+  } catch { /* capture may already have been released */ }
+  voiceHoldPointerId = null;
+  if (!voiceHoldArmed) {
+    resetVoiceHoldState();
+    void startDictation();
+    return;
+  }
+  if (voiceHoldCancelPending) {
+    if (voiceHoldStartPending) voiceHoldReleasePending = true;
+    else if (voiceRecording.value) stopVoiceRecording(true);
+    else resetVoiceHoldState();
+    return;
+  }
+  if (voiceHoldLocked.value) return;
+  if (voiceHoldStartPending) {
+    voiceHoldReleasePending = true;
+    return;
+  }
+  if (voiceRecording.value) stopVoiceRecording();
+  else resetVoiceHoldState();
+}
+function cancelVoiceHold(event: PointerEvent): void {
+  if (voiceHoldPointerId !== event.pointerId) return;
+  voiceHoldPointerId = null;
+  if (voiceHoldArmTimer) clearTimeout(voiceHoldArmTimer);
+  voiceHoldArmTimer = null;
+  if (!voiceHoldArmed) {
+    resetVoiceHoldState();
+    return;
+  }
+  voiceHoldCancelPending = true;
+  if (voiceHoldStartPending) voiceHoldReleasePending = true;
+  else if (voiceRecording.value) stopVoiceRecording(true);
+  else resetVoiceHoldState();
+}
+function handleVoiceButtonClick(event: MouseEvent): void {
+  // Pointer clicks are handled by the hold gesture. Keep click support for
+  // keyboard and assistive-technology activation.
+  if (event.detail !== 0) return;
+  if (voiceRecording.value) stopVoiceRecording();
+  else void startVoiceRecording();
 }
 
 async function startVoiceRecording(): Promise<void> {
@@ -2486,6 +2688,7 @@ async function startVoiceRecording(): Promise<void> {
     discardVoiceRecording = false;
     voiceStartedAt = Date.now();
     voiceElapsedSeconds.value = 0;
+    voiceLevels.value = Array(14).fill(0);
     voiceRecorder.ondataavailable = event => {
       if (event.data.size > 0) voiceChunks.push(event.data);
     };
@@ -2501,6 +2704,7 @@ async function startVoiceRecording(): Promise<void> {
       voiceRecorder = null;
       voiceChunks = [];
       voiceRecording.value = false;
+      resetVoiceHoldState();
       releaseVoiceStream();
       stopVoiceTimers();
       if (discard) return;
@@ -2543,6 +2747,7 @@ async function startVoiceRecording(): Promise<void> {
       }
     };
     voiceRecorder.start(250);
+    startVoiceLevelMeter(voiceStream);
     voiceRecording.value = true;
     voiceElapsedTimer = setInterval(() => {
       voiceElapsedSeconds.value = Math.floor((Date.now() - voiceStartedAt) / 1000);
@@ -3201,6 +3406,9 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       activeResumeRequestGeneration = null;
       transcriptRequestGeneration += 1;
       activeTurnEpoch += 1;
+      activeMainTurnId = null;
+      lastCompletedMainTurnId = null;
+      dismissPromptSuggestion();
       turnStartEpoch += 1;
       acceptedTurnStartTarget = null;
       acceptedTurnPending.value = false;
@@ -3416,10 +3624,26 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       break;
     }
 
+    case "prompt.suggestion": {
+      if (shouldAcceptPromptSuggestion({
+        currentSessionId: runtimeSessionId.value || null,
+        eventSessionId: event.sessionId,
+        eventTurnId: event.turnId ?? null,
+        lastCompletedTurnId: lastCompletedMainTurnId,
+        mainTurnBusy: serverRunning.value,
+        text: event.text ?? null
+      })) {
+        promptSuggestion.value = event.text?.trim() ?? null;
+      }
+      break;
+    }
+
     case "message.start": {
       const admission = streamGate.evaluate(event);
       if (admission.kind !== "accept") return;
       activeTurnEpoch += 1;
+      activeMainTurnId = event.turnId ?? null;
+      dismissPromptSuggestion();
       turnStartEpoch += 1;
       activeTurnModelGeneration = modelGeneration;
       if (replyPaused.value) {
@@ -3449,6 +3673,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
 
     case "message.delta":
     case "message.token": {
+      dismissPromptSuggestion();
       const admission = streamGate.evaluate(event);
       if (admission.kind === "gap") {
         streamingController.flushPendingTransition();
@@ -3463,6 +3688,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
     }
 
     case "message.interim": {
+      dismissPromptSuggestion();
       const admission = streamGate.evaluate(event);
       if (admission.kind !== "accept") return;
       const fallback = event.text ?? "";
@@ -3482,6 +3708,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
     }
 
     case "thinking.delta":
+      dismissPromptSuggestion();
       if (!event.token) {
         thinkingBuffer.clear();
         thinkingText.value = "";
@@ -3491,6 +3718,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
       break;
 
     case "reasoning.delta":
+      dismissPromptSuggestion();
       reasoningBuffer.append(event.token ?? "", false);
       break;
 
@@ -3511,6 +3739,7 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
     }
 
     case "tool.start":
+      dismissPromptSuggestion();
       // Match Android: flush text/reasoning before reduction, then clear all
       // throttled channels even when the preceding segment contained no text.
       if (streamingText.value || reasoningText.value) sealCurrentSegment();
@@ -3530,6 +3759,8 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
     }
 
     case "message.complete": {
+      lastCompletedMainTurnId = event.turnId ?? activeMainTurnId;
+      activeMainTurnId = null;
       if (event.paused) replyPauseLifecycle.pause();
       else if (replyPaused.value) {
         replyPauseLifecycle.complete();
@@ -3646,6 +3877,8 @@ function handleGatewayEvent(event: ParsedGatewayEvent): void {
     }
 
     case "message.done":
+      if (activeMainTurnId !== null) lastCompletedMainTurnId = activeMainTurnId;
+      activeMainTurnId = null;
       if (replyFailure.value) {
         streamingController.resetStreaming();
         streamingText.value = "";
@@ -4280,8 +4513,21 @@ onUnmounted(() => {
 
     <p v-if="voiceError || dictationError" class="chat-error" role="alert">{{ voiceError || dictationError }}</p>
     <p v-if="voiceNotice" class="chat-notice" role="status">{{ voiceNotice }}<span v-if="voiceRecording"> · {{ Math.floor(voiceElapsedSeconds / 60) }}:{{ String(voiceElapsedSeconds % 60).padStart(2, "0") }}</span></p>
+    <div v-if="voiceRecording" class="voice-recording-panel" role="status" aria-label="Voice note recording">
+      <span class="voice-recording-dot" aria-hidden="true"></span>
+      <span class="voice-hold-hint" :style="{ opacity: voiceHoldProgress }">{{ voiceHoldHint || "Recording…" }}</span>
+      <strong>{{ Math.floor(voiceElapsedSeconds / 60) }}:{{ String(voiceElapsedSeconds % 60).padStart(2, "0") }}</strong>
+      <div class="voice-level-meter" role="img" aria-label="Live microphone level">
+        <span v-for="(level, index) in voiceLevels" :key="index" :style="{ height: (4 + level * 18) + 'px' }"></span>
+      </div>
+    </div>
     <form class="panel chat-composer" @submit.prevent="send">
       <label for="chat-prompt">Message</label>
+      <div v-if="visiblePromptSuggestion" class="chat-prompt-suggestion" role="status">
+        <span class="chat-prompt-suggestion-icon" aria-hidden="true">✦</span>
+        <button class="chat-prompt-suggestion-accept" type="button" dir="auto" @click="acceptPromptSuggestion">{{ promptSuggestion }}</button>
+        <button class="control chat-prompt-suggestion-dismiss" type="button" aria-label="Dismiss prompt suggestion" @click="dismissPromptSuggestion">Dismiss</button>
+      </div>
       <textarea
         id="chat-prompt"
         v-model="draft"
@@ -4324,8 +4570,8 @@ onUnmounted(() => {
         </button>
         <button v-if="dictating" class="primary-button" type="button" @click="stopDictation(false)">Stop dictation</button>
         <button v-if="dictating" class="control" type="button" @click="stopDictation(true)">Cancel dictation</button>
-        <button class="control" type="button" :disabled="sending || voiceRecording || voiceTranscribing || dictating || !audioService || gateway.status !== 'ready' || !runtimeSessionId" @click="startVoiceRecording">
-          {{ voiceTranscribing ? "Transcribing…" : "Record voice note" }}
+        <button class="control chat-voice-record-button" type="button" :disabled="sending || voiceTranscribing || dictating || !audioService || gateway.status !== 'ready' || !runtimeSessionId" @pointerdown="beginVoiceHold" @pointermove="moveVoiceHold" @pointerup="endVoiceHold" @pointercancel="cancelVoiceHold" @lostpointercapture="cancelVoiceHold" @click="handleVoiceButtonClick">
+          {{ voiceTranscribing ? "Transcribing…" : voiceRecording ? (voiceHoldLocked ? "Recording locked" : "Recording…") : "Hold to record · tap to dictate" }}
         </button>
         <button v-if="voiceRecording" class="control" type="button" @click="stopVoiceRecording(true)">Cancel recording</button>
         <button v-if="voiceRecording" class="primary-button" type="button" @click="stopVoiceRecording()">Stop & transcribe</button>
@@ -4357,6 +4603,11 @@ onUnmounted(() => {
 
 <style scoped>
 .chat-page { display: grid; gap: 16px; min-width: 0; }
+.chat-prompt-suggestion { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 10px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: 12px; background: color-mix(in srgb, var(--md-sys-color-surface-variant) 48%, transparent); }
+.chat-prompt-suggestion-icon { flex: 0 0 auto; color: var(--md-sys-color-primary); }
+.chat-prompt-suggestion-accept { flex: 1 1 auto; min-width: 0; padding: 5px 0; border: 0; background: transparent; color: var(--md-sys-color-on-surface-variant); text-align: start; overflow-wrap: anywhere; cursor: pointer; }
+.chat-prompt-suggestion-accept:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: 3px; border-radius: 4px; }
+.chat-prompt-suggestion-dismiss { flex: 0 0 auto; }
 .chat-modal-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 18px; background: rgb(0 0 0 / 48%); }
 .chat-model-dialog { width: min(560px, 100%); max-height: min(82vh, 760px); overflow: auto; display: grid; gap: 12px; box-shadow: 0 18px 54px rgb(0 0 0 / 24%); }
 .chat-model-dialog h2, .chat-model-dialog p { margin: 0; }
@@ -4467,7 +4718,7 @@ onUnmounted(() => {
 .chat-message details summary { cursor: pointer; }
 .chat-thinking { color: var(--md-sys-color-on-surface-variant); font-style: italic; }
 .chat-message-streaming { border: 1px dashed var(--md-sys-color-primary); }
-.chat-composer { display: grid; gap: 10px; }
+.chat-voice-record-button { touch-action:none; user-select:none; -webkit-user-select:none; }.voice-recording-panel { display:flex; align-items:center; gap:10px; min-height:34px; padding:6px 10px; border-radius:12px; background:var(--md-sys-color-surface-container); }.voice-hold-hint { flex:1; min-width:0; font-size:12px; color:var(--md-sys-color-on-surface-variant); }.voice-recording-dot { width:10px; height:10px; flex:0 0 10px; border-radius:50%; background:var(--md-sys-color-error); animation:voice-record-pulse 1.2s ease-in-out infinite alternate; }.voice-level-meter { display:flex; align-items:center; gap:2px; height:22px; min-width:0; overflow:hidden; }.voice-level-meter span { width:3px; min-height:4px; border-radius:2px; background:var(--md-sys-color-primary); }@keyframes voice-record-pulse { from{opacity:1}to{opacity:.35} }.chat-composer { display: grid; gap: 10px; }
 .chat-composer label { font-size: 12px; font-weight: 600; }
 .chat-composer textarea { width: 100%; resize: vertical; }
 .chat-composer-footer { justify-content: space-between; }
