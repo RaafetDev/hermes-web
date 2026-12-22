@@ -103,4 +103,69 @@ describe("ProfileBuilderView", () => {
     expect(modelService.getModelOptions).toHaveBeenCalledTimes(1);
     expect(skillsService.getSkills).toHaveBeenCalledTimes(1);
   });
+
+  it("submits the selected installed skills through the keep_skills contract", async () => {
+    const request = vi.fn().mockResolvedValue(undefined);
+    const service = { createProfile: request } as unknown as HermesProfileService;
+    const modelService = {
+      getModelOptions: vi.fn().mockResolvedValue({ providers: [] })
+    } as unknown as HermesModelService;
+    const skillsService = {
+      getSkills: vi.fn().mockResolvedValue([
+        { name: "memory", description: "Persistent memory" },
+        { name: "web-search", description: "Search the web" }
+      ]),
+      searchHub: vi.fn().mockResolvedValue({ results: [] })
+    } as unknown as HermesSkillsService;
+    const host = document.createElement("div");
+    document.body.append(host);
+    const Root = defineComponent({
+      setup: () => () => h(ProfileBuilderView, { service, modelService, skillsService })
+    });
+    const app = createApp(Root);
+    app.mount(host);
+    mounts.push({ unmount: () => app.unmount(), host });
+    await vi.waitFor(() => expect(host.querySelector<HTMLInputElement>('input[placeholder="my-agent-profile"]')).not.toBeNull());
+
+    setInput(host, "my-agent-profile", "curated-agent");
+    await settle();
+    const next = () => [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent?.trim() === "Next")!;
+    await vi.waitFor(() => expect(next().disabled).toBe(false));
+    next().click();
+    await waitForText(host, "Model configuration");
+    next().click();
+    await waitForText(host, "Skills");
+
+    const defaultSkillsToggle = host.querySelector<HTMLInputElement>('input[type="checkbox"]');
+    if (!defaultSkillsToggle) throw new Error("Missing default-skills toggle");
+    defaultSkillsToggle.click();
+    await settle();
+
+    const memoryToggle = [...host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
+      .find(input => input.parentElement?.textContent?.includes("memory"));
+    if (!memoryToggle) throw new Error("Missing installed memory skill checkbox");
+    memoryToggle.click();
+    await settle();
+
+    next().click();
+    await waitForText(host, "MCP servers");
+    next().click();
+    await waitForText(host, "Review");
+    [...host.querySelectorAll<HTMLButtonElement>("button")]
+      .find(button => button.textContent?.trim() === "Create profile")!
+      .click();
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+
+    const body = request.mock.calls[0]![0] as CreateProfileRequest;
+    expect(body).toEqual({
+      name: "curated-agent",
+      description: null,
+      provider: null,
+      model: null,
+      mcp_servers: null,
+      keep_skills: ["memory"],
+      hub_skills: null,
+      no_skills: true
+    });
+  });
 });
