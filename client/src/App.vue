@@ -1012,6 +1012,7 @@ onUnmounted(() => {
           :profiles="savedConnections"
           :active-url="serverUrl"
           :locked="profileLockPolicyState.enabled"
+          :locale="locale"
           @select="selectConnectionProfile"
           @save="saveConnectionProfile"
           @remove="deleteConnectionProfile"
