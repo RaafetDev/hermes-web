@@ -6,8 +6,17 @@
 
 - `docs/UPSTREAM_FILE_INDEX.md` enumerates all **1,540 blobs** in the pinned recursive source tree (1,773 total tree/blob entries).
 - The pinned tree contains **756 Kotlin source files** under the application source subtree.
-- Current per-file content-review states in the index: **17 ANALYZED**, **52 PARTIAL**, **1,471 NOT_ANALYZED**.
+- Current per-file content-review states in the index: **23 ANALYZED**, **52 PARTIAL**, **1,465 NOT_ANALYZED**.
 - These counts are intentionally conservative: path indexing is not semantic review, and no file is considered ported solely because a web destination is listed.
+
+## Android profile-lock security contract
+
+- `profilelock/ProfileLock.kt` owns the observable lock state, 4–8 digit PIN policy, salted PBKDF2-HMAC-SHA256 derivation (120,000 iterations, 256-bit output), constant-time comparison, five-attempt lockout with a 30-second cooldown, destination allowlist, active-profile and connection restrictions, global `config.set` RPC denial, and slash-command allowlist with persistent-scope flag denial.
+- `profilelock/ProfileLockStore.kt` stores only the salt and derived hash with the target and failure counters. It treats malformed, missing, or wrongly typed persisted state as an enabled unreadable policy (fail closed), commits synchronously before reporting success, and attempts to restore the previous in-memory preference map after a failed commit.
+- `profilelock/ProfileLockUi.kt` provides set/unlock dialogs, PIN masking and numeric input, status card and locked landing content. It switches to the target profile before enabling the lock, performs hashing off the UI thread, shows remaining attempts/cooldown, and refuses to dismiss dialogs during a pending operation.
+- `ProfileLockTest.kt`, `ProfileLockNavigationTest.kt`, and `FakeSharedPreferences.kt` cover PIN validation, salted-hash storage, target restrictions, protected navigation/deep links, RPC and slash-command policy, persistence/restart, fail-closed unreadable state, failed commits, and cooldown behavior.
+- Web counterparts: `client/src/services/profiles/profileLockPolicy.ts`, `profileLockStore.ts`, `profileLockRuntime.ts`, `ProfileLockPanel.vue`, `App.vue`, and `ChatView.vue`. The browser currently enforces the lock in shell navigation, dashboard endpoint/profile switching and slash-command submission, and its policy primitives model the Android RPC rule. **Remaining parity gap:** the `allowsProfileLockRpc` primitive is not yet wired into the shared Gateway RPC send boundary, so global `config.set` calls originating outside the guarded UI paths are not yet demonstrated to be blocked. The lock remains a device-local browser restriction, not server-side authorization.
+- Review state: all six listed Android profile-lock source/test files are now `ANALYZED`; the feature itself remains `PARTIAL` pending the shared-RPC enforcement and browser end-to-end tests.
 
 ## Reviewed responsibility inventory
 
