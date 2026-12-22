@@ -101,4 +101,33 @@ describe("MessagingChannelsView gateway refresh", () => {
     expect(oldService.getPlatforms).toHaveBeenCalledTimes(1);
     expect(newService.getPlatforms).toHaveBeenCalledTimes(1);
   });
+  it("discards a previous profile response and loads through the new service", async () => {
+    let resolveOld!: (value: typeof emptyResult) => void;
+    const oldRequest = new Promise<typeof emptyResult>(resolve => { resolveOld = resolve; });
+    const oldService = {
+      getPlatforms: vi.fn().mockReturnValue(oldRequest)
+    } as unknown as HermesMessagingService;
+    const newService = {
+      getPlatforms: vi.fn().mockResolvedValue(emptyResult)
+    } as unknown as HermesMessagingService;
+    const activeService = shallowRef<HermesMessagingService>(oldService);
+    const host = document.createElement("div");
+    document.body.append(host);
+    const Root = defineComponent({
+      setup: () => () => h(MessagingChannelsView, { service: activeService.value, refreshKey: 0 })
+    });
+    const app = createApp(Root);
+    app.mount(host);
+    mounts.push({ unmount: () => app.unmount(), host });
+    await settle();
+
+    activeService.value = newService;
+    await nextTick();
+    resolveOld(emptyResult);
+    await settle();
+
+    expect(oldService.getPlatforms).toHaveBeenCalledTimes(1);
+    expect(newService.getPlatforms).toHaveBeenCalledTimes(1);
+  });
+
 });
