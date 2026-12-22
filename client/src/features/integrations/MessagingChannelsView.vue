@@ -228,6 +228,7 @@ async function pollTelegramOnboarding(service: HermesMessagingService, generatio
   try {
     const status = await service.getTelegramOnboardingStatus(setup.pairing_id);
     if (!isCurrentTelegramFlow(service, generation)) return;
+    telegramError.value = "";
     if (status.status === "ready") {
       telegramPhase.value = "ready";
       telegramBotUsername.value = status.bot_username ?? "";
@@ -270,7 +271,11 @@ async function startTelegramOnboarding(): Promise<void> {
   telegramExpiresIn.value = "";
   try {
     const setup = await service.startTelegramOnboarding();
-    if (!isCurrentTelegramFlow(service, generation)) return;
+    if (!setup.pairing_id?.trim()) throw new Error("The gateway returned an invalid Telegram pairing ID.");
+    if (!isCurrentTelegramFlow(service, generation)) {
+      void service.cancelTelegramOnboarding(setup.pairing_id).catch(() => undefined);
+      return;
+    }
     telegramSetup.value = setup;
     telegramPhase.value = "waiting";
     updateTelegramExpiry();
@@ -437,8 +442,8 @@ onUnmounted(() => {
   <section class="panel telegram-onboarding">
     <header class="telegram-onboarding-heading">
       <div><h3>Telegram onboarding</h3><p class="muted">Pair a Telegram bot and choose which user IDs may access it.</p></div>
-      <button class="control" type="button" :disabled="telegramPhase === 'starting' || telegramPhase === 'waiting' || telegramPhase === 'applying'" @click="startTelegramOnboarding">
-        {{ telegramPhase === "starting" ? "Starting…" : telegramPhase === "waiting" ? "Waiting for Telegram…" : telegramPhase === "applying" ? "Saving…" : "Set up Telegram" }}
+      <button class="control" type="button" :disabled="telegramPhase !== 'idle'" @click="startTelegramOnboarding">
+        {{ telegramPhase === "starting" ? "Starting…" : telegramPhase === "waiting" ? "Waiting for Telegram…" : telegramPhase === "ready" ? "Telegram connected" : telegramPhase === "applying" ? "Saving…" : "Set up Telegram" }}
       </button>
     </header>
     <p v-if="telegramError" class="error" role="alert">{{ telegramError }}</p>
