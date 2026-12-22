@@ -14,6 +14,7 @@ import {
 import { DEFAULT_BASE_URL, ServerEndpoint } from "./services/network/serverEndpoint";
 import { HermesGatewaySocket, type GatewayConnectionStatus } from "./services/gateway/gatewaySocket";
 import { GatewayReconnectPolicy } from "./services/gateway/reconnectPolicy";
+import { gatewayNotificationCopy, shouldDeliverGatewayNotification, type GatewayNotificationPermission } from "./services/notifications/browserNotifications";
 import { HermesApiError } from "./services/http/httpClient";
 import type { IncomingGatewayFrame } from "./services/gateway/jsonRpc";
 import { HermesSessionService } from "./services/sessions/sessionService";
@@ -99,6 +100,52 @@ const systemDark = ref(window.matchMedia("(prefers-color-scheme: dark)").matches
 const resolvedMode = computed(() => resolveMode(mode.value, systemDark.value));
 const currentThemeLabel = computed(() => themeOptions.find((item) => item.id === theme.value)?.label ?? "Default / Slate");
 const media = window.matchMedia("(prefers-color-scheme: dark)");
+const browserNotificationsSupported = typeof Notification !== "undefined";
+const browserNotificationPermission = ref<GatewayNotificationPermission>(
+  browserNotificationsSupported ? Notification.permission : "unsupported"
+);
+const browserNotificationsEnabled = ref(false);
+function restoreBrowserNotificationPreference(): void {
+  if (!browserNotificationsSupported) return;
+  browserNotificationPermission.value = Notification.permission;
+  try {
+    browserNotificationsEnabled.value = Notification.permission === "granted" &&
+      localStorage.getItem("hermes-browser-notifications") === "true";
+  } catch {
+    browserNotificationsEnabled.value = false;
+  }
+}
+async function toggleBrowserNotifications(): Promise<void> {
+  if (!browserNotificationsSupported) return;
+  if (browserNotificationsEnabled.value) {
+    browserNotificationsEnabled.value = false;
+    try { localStorage.setItem("hermes-browser-notifications", "false"); } catch { /* preference remains session-local */ }
+    return;
+  }
+  try {
+    const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+    browserNotificationPermission.value = permission;
+    browserNotificationsEnabled.value = permission === "granted";
+    try { localStorage.setItem("hermes-browser-notifications", String(permission === "granted")); } catch { /* preference remains session-local */ }
+  } catch {
+    browserNotificationPermission.value = Notification.permission;
+    browserNotificationsEnabled.value = false;
+  }
+}
+function notifyForGatewayActivity(kind: "notification" | "server-request", eventType = ""): void {
+  if (!browserNotificationsSupported ||
+      !shouldDeliverGatewayNotification(browserNotificationsEnabled.value, document.hidden, browserNotificationPermission.value)) return;
+  const copy = gatewayNotificationCopy(kind, eventType);
+  try {
+    const notification = new Notification(copy.title, { body: copy.body, tag: copy.tag, silent: true });
+    notification.onclick = () => {
+      window.focus();
+      notification.close();
+    };
+  } catch {
+    // Browser/OS notification surfaces can reject delivery after permission was granted.
+  }
+}
 const updateSystemMode = (event: MediaQueryListEvent) => { systemDark.value = event.matches; };
 
 const savedConnections = ref<SavedConnectionProfile[]>(loadSavedConnections());
@@ -549,9 +596,11 @@ async function attachGateway(refreshTicket: boolean): Promise<void> {
       gatewayEventCount.value += 1;
       if (frame.method === "event" && typeof frame.params.type === "string") {
         lastGatewayEvent.value = frame.params.type;
+        notifyForGatewayActivity("notification", frame.params.type);
       }
     } else if (frame.kind === "server-request") {
       serverRequestCount.value += 1;
+      notifyForGatewayActivity("server-request");
     }
   };
 
@@ -858,6 +907,7 @@ function handleProfileLockStorage(event: StorageEvent): void {
 
 onMounted(async () => {
   media.addEventListener("change", updateSystemMode);
+  restoreBrowserNotificationPreference();
   try {
     await cleanupExpiredSharedInbox();
   } catch {
@@ -944,6 +994,7 @@ onUnmounted(() => {
         <div class="control-row">
           <span v-if="profileService" class="muted">Profile: {{ activeProfileId }}</span>
           <span class="muted"><span class="status-dot" :class="{ 'status-success': gatewayStatus === 'ready' }"></span>{{ connectionLabel }}</span>
+          <button v-if="browserNotificationsSupported" class="control" type="button" :disabled="browserNotificationPermission === 'denied' || browserNotificationPermission === 'unsupported'" :aria-pressed="browserNotificationsEnabled" @click="toggleBrowserNotifications">{{ browserNotificationPermission === "denied" ? "Notifications blocked" : browserNotificationsEnabled ? "Disable notifications" : "Enable notifications" }}</button>
         </div>
       </header>
 
