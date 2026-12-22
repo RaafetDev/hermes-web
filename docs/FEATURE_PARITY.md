@@ -65,3 +65,7 @@ For each row, add exact upstream source paths, concrete web implementation paths
 ### Profile builder localization
 
 The five-step profile creation workflow now follows the selected shell locale (English or Arabic), including step labels, identity/model/skills/MCP/review content, action labels, validation copy, and loading/error fallbacks. The profile builder receives the locale through `ProfilesView` from the application shell. The Arabic UI workflow is covered by `ProfileBuilderView.test.ts`; this is a localization improvement only and does not change the upstream profile creation payload or resolve the separately documented Android `keep_skills` discrepancy.
+
+### Profile management localization
+
+The Profiles screen now follows the selected English/Arabic shell locale across its heading, search, loading and empty states, profile badges and metadata, profile actions, and clone/rename/description/model/soul/setup/delete dialogs. User-facing fallback messages and operation notices are localized as well. The profile-management localization has a dedicated Arabic rendering test in `ProfilesView.test.ts`; server-provided error messages remain unchanged so diagnostic details are preserved.
