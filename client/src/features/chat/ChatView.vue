@@ -18,6 +18,7 @@ import type { HermesSessionService, StagedChatAttachment } from "../../services/
 import type { HermesModelService } from "../../services/models/modelService";
 import type { HermesSystemService } from "../../services/system/systemService";
 import type { HermesAudioService } from "../../services/audio/audioService";
+import { appendMicLevel, normalizeMicLevel } from "./voiceMeter";
 import { appendSpeechDraft, getSpeechRecognitionConstructor, type SpeechRecognitionLike } from "./speechInput";
 import { ReplyPauseLifecycle } from "./replyPauseLifecycle";
 import { compressSessionContext, createSessionBranch, createSubmissionId, dispatchSlashCommand, interruptSession, redirectSession, steerSession, submitPrompt, submitSideQuestion, switchSessionModel, type PromptImageRef } from "./chatService";
@@ -280,6 +281,7 @@ const vaultPromptBusy = ref(false);
 const voiceRecording = ref(false);
 const voiceTranscribing = ref(false);
 const voiceElapsedSeconds = ref(0);
+const voiceLevels = ref<number[]>(Array(14).fill(0));
 const voiceError = ref("");
 const voiceNotice = ref("");
 const dictating = ref(false);
@@ -293,6 +295,9 @@ let voiceChunks: BlobPart[] = [];
 let voiceStartedAt = 0;
 let voiceMaxDurationTimer: ReturnType<typeof setTimeout> | null = null;
 let voiceElapsedTimer: ReturnType<typeof setInterval> | null = null;
+let voiceMeterTimer: ReturnType<typeof setInterval> | null = null;
+let voiceAudioContext: AudioContext | null = null;
+let voiceAnalyser: AnalyserNode | null = null;
 let discardVoiceRecording = false;
 let btwRequestGeneration = 0;
 let modelPickerRequestGeneration = 0;
@@ -2457,14 +2462,48 @@ function startDictation(): void {
   }
 }
 
+function stopVoiceLevelMeter(): void {
+  if (voiceMeterTimer) clearInterval(voiceMeterTimer);
+  voiceMeterTimer = null;
+  const context = voiceAudioContext;
+  voiceAudioContext = null;
+  voiceAnalyser = null;
+  if (context && context.state !== "closed") void context.close().catch(() => undefined);
+  voiceLevels.value = Array(14).fill(0);
+}
+
+function startVoiceLevelMeter(stream: MediaStream): void {
+  if (typeof AudioContext === "undefined") return;
+  try {
+    const context = new AudioContext();
+    const analyser = context.createAnalyser();
+    analyser.fftSize = 256;
+    context.createMediaStreamSource(stream).connect(analyser);
+    const samples = new Uint8Array(analyser.fftSize);
+    voiceAudioContext = context;
+    voiceAnalyser = analyser;
+    void context.resume().catch(() => undefined);
+    voiceMeterTimer = setInterval(() => {
+      if (!voiceAnalyser) return;
+      voiceAnalyser.getByteTimeDomainData(samples);
+      voiceLevels.value = appendMicLevel(voiceLevels.value, normalizeMicLevel(samples), 14);
+    }, 60);
+  } catch {
+    stopVoiceLevelMeter();
+  }
+}
+
 function stopVoiceTimers(): void {
   if (voiceMaxDurationTimer) clearTimeout(voiceMaxDurationTimer);
   if (voiceElapsedTimer) clearInterval(voiceElapsedTimer);
   voiceMaxDurationTimer = null;
   voiceElapsedTimer = null;
+  if (voiceMeterTimer) clearInterval(voiceMeterTimer);
+  voiceMeterTimer = null;
 }
 
 function releaseVoiceStream(): void {
+  stopVoiceLevelMeter();
   voiceStream?.getTracks().forEach(track => track.stop());
   voiceStream = null;
 }
@@ -2518,6 +2557,7 @@ async function startVoiceRecording(): Promise<void> {
     discardVoiceRecording = false;
     voiceStartedAt = Date.now();
     voiceElapsedSeconds.value = 0;
+    voiceLevels.value = Array(14).fill(0);
     voiceRecorder.ondataavailable = event => {
       if (event.data.size > 0) voiceChunks.push(event.data);
     };
@@ -2575,6 +2615,7 @@ async function startVoiceRecording(): Promise<void> {
       }
     };
     voiceRecorder.start(250);
+    startVoiceLevelMeter(voiceStream);
     voiceRecording.value = true;
     voiceElapsedTimer = setInterval(() => {
       voiceElapsedSeconds.value = Math.floor((Date.now() - voiceStartedAt) / 1000);
@@ -4340,6 +4381,13 @@ onUnmounted(() => {
 
     <p v-if="voiceError || dictationError" class="chat-error" role="alert">{{ voiceError || dictationError }}</p>
     <p v-if="voiceNotice" class="chat-notice" role="status">{{ voiceNotice }}<span v-if="voiceRecording"> · {{ Math.floor(voiceElapsedSeconds / 60) }}:{{ String(voiceElapsedSeconds % 60).padStart(2, "0") }}</span></p>
+    <div v-if="voiceRecording" class="voice-recording-panel" role="status" aria-label="Voice note recording">
+      <span class="voice-recording-dot" aria-hidden="true"></span>
+      <strong>{{ Math.floor(voiceElapsedSeconds / 60) }}:{{ String(voiceElapsedSeconds % 60).padStart(2, "0") }}</strong>
+      <div class="voice-level-meter" role="img" aria-label="Live microphone level">
+        <span v-for="(level, index) in voiceLevels" :key="index" :style="{ height: (4 + level * 18) + 'px' }"></span>
+      </div>
+    </div>
     <form class="panel chat-composer" @submit.prevent="send">
       <label for="chat-prompt">Message</label>
       <div v-if="visiblePromptSuggestion" class="chat-prompt-suggestion" role="status">
@@ -4537,7 +4585,7 @@ onUnmounted(() => {
 .chat-message details summary { cursor: pointer; }
 .chat-thinking { color: var(--md-sys-color-on-surface-variant); font-style: italic; }
 .chat-message-streaming { border: 1px dashed var(--md-sys-color-primary); }
-.chat-composer { display: grid; gap: 10px; }
+.voice-recording-panel { display:flex; align-items:center; gap:10px; min-height:34px; padding:6px 10px; border-radius:12px; background:var(--md-sys-color-surface-container); }.voice-recording-dot { width:10px; height:10px; flex:0 0 10px; border-radius:50%; background:var(--md-sys-color-error); animation:voice-record-pulse 1.2s ease-in-out infinite alternate; }.voice-level-meter { display:flex; align-items:center; gap:2px; height:22px; min-width:0; overflow:hidden; }.voice-level-meter span { width:3px; min-height:4px; border-radius:2px; background:var(--md-sys-color-primary); }@keyframes voice-record-pulse { from{opacity:1}to{opacity:.35} }.chat-composer { display: grid; gap: 10px; }
 .chat-composer label { font-size: 12px; font-weight: 600; }
 .chat-composer textarea { width: 100%; resize: vertical; }
 .chat-composer-footer { justify-content: space-between; }
