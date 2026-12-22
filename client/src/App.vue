@@ -1054,7 +1054,7 @@ onUnmounted(() => {
         <SessionHistoryView v-else-if="activeView === 'sessions' && sessionService" :service="sessionService" :gateway="gatewaySocket" :projects-service="projectsService" />
         <CronJobsView v-else-if="activeView === 'cron' && cronService" :service="cronService" :refresh-key="cronRefreshKey" />
         <WebhooksView v-else-if="activeView === 'webhooks' && webhookService" :service="webhookService" :profile="activeProfileId" />
-        <ProfilesView v-else-if="activeView === 'profiles' && profileService" :service="profileService" :model-service="modelService" :skills-service="skillsService" :active-profile="activeProfileId" :switching-profile="switchingProfileId" @select-profile="switchActiveProfile" />
+        <ProfilesView v-else-if="activeView === 'profiles' && profileService" :service="profileService" :model-service="modelService" :skills-service="skillsService" :active-profile="activeProfileId" :locale="locale" :switching-profile="switchingProfileId" @select-profile="switchActiveProfile" />
         <BotsView v-else-if="activeView === 'bots' && profileService && botRosterService" :service="profileService" :gateway="botRosterService" :active-profile="activeProfileId" :switching-profile="switchingProfileId" @select-profile="switchActiveProfile" />
         <section v-else-if="activeView === 'bots' && (!profileService || !botRosterService)" class="panel"><h2>Connect to Hermes Gateway first</h2><p class="muted">Bot identity changes require an authenticated dashboard and Gateway WebSocket connection.</p></section>
         <AnalyticsView v-else-if="activeView === 'analytics' && analyticsService" :service="analyticsService" />
