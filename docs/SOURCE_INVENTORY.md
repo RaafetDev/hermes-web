@@ -6,10 +6,17 @@
 
 - `docs/UPSTREAM_FILE_INDEX.md` enumerates all **1,540 blobs** in the pinned recursive source tree (1,773 total tree/blob entries).
 - The pinned tree contains **756 Kotlin source files** under the application source subtree.
-- Current per-file content-review states in the index: **16 ANALYZED**, **52 PARTIAL**, **1,472 NOT_ANALYZED**.
+- Current per-file content-review states in the index: **17 ANALYZED**, **52 PARTIAL**, **1,471 NOT_ANALYZED**.
 - These counts are intentionally conservative: path indexing is not semantic review, and no file is considered ported solely because a web destination is listed.
 
 ## Reviewed responsibility inventory
+
+## Profile creation skill-selection contract
+
+- `ui/profiles/components/ProfileBuilderView.kt` collects local skill selections and displays the selected count in its review step. Its final `CreateProfileRequest` currently sets `no_skills = true` when default skills are disabled but does not pass the selected local names as `keep_skills`.
+- `data/model/Profile.kt` defines nullable `keep_skills` and `no_skills` request fields. `app/src/test/java/com/m57/hermescontrol/data/model/CreateProfileRequestTest.kt` verifies that `keep_skills` is serialized when supplied, omitted when null, and remains distinct from `no_skills`.
+- The web builder currently submits selected local names as `keep_skills`. This is a documented divergence between the Android builder call site and the Android request-model contract, not a verified Android behavior. The profile-builder feature remains `IMPLEMENTATION_IN_PROGRESS` until the intended semantics are reconciled.
+
 
 The following sections record reviewed source responsibilities, related web modules, protocol dependencies and current porting boundaries. The complete file index remains the authoritative exhaustive path list.
 
