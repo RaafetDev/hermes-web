@@ -1107,7 +1107,7 @@ onUnmounted(() => {
           <p v-if="shareInboxError" class="muted">The browser could not restore the shared files. Share them again or attach them directly in chat.</p>
           <button class="primary-button" type="button" :disabled="!sessionService || gatewayStatus !== 'ready'" @click="activeView = 'chat'">Open in chat</button>
         </section>
-        <ProfileLockPanel v-if="authState === 'authenticated' || profileLockPolicyState.enabled" :active-profile="activeProfileId" :server-url="serverUrl" />
+        <ProfileLockPanel v-if="authState === 'authenticated' || profileLockPolicyState.enabled" :active-profile="activeProfileId" :server-url="serverUrl" :locale="locale" />
         <section class="page-intro">
           <h1>Hermes Mobile, on the web.</h1>
           <div class="muted">A source-faithful web port. Features are enabled only after their real dashboard and gateway contracts are implemented.</div>
