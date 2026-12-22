@@ -341,7 +341,7 @@ The recursive upstream Git tree contains **1540 files** (1773 total tree/blob en
 | `app/src/main/java/com/m57/hermescontrol/data/ws/ApprovalKind.kt` | kt | shared/src/gateway/ + client/src/services/gateway/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/data/ws/BillingRepository.kt` | kt | shared/src/gateway/ + client/src/services/gateway/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/data/ws/ChangeEventHub.kt` | kt | shared/src/gateway/ + client/src/services/gateway/ | NOT_ANALYZED |
-| `app/src/main/java/com/m57/hermescontrol/data/ws/ChangeEvents.kt` | kt | shared/src/gateway/ + client/src/services/gateway/ | NOT_ANALYZED |
+| `app/src/main/java/com/m57/hermescontrol/data/ws/ChangeEvents.kt` | kt | shared/src/gateway/ + client/src/services/gateway/ | ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/data/ws/ClientPresenceReporter.kt` | kt | shared/src/gateway/ + client/src/services/gateway/ | ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/data/ws/CommandModels.kt` | kt | shared/src/gateway/ + client/src/services/gateway/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/data/ws/ConnectionHealth.kt` | kt | shared/src/gateway/ + client/src/services/gateway/ | NOT_ANALYZED |
@@ -504,7 +504,7 @@ The recursive upstream Git tree contains **1540 files** (1773 total tree/blob en
 | `app/src/main/java/com/m57/hermescontrol/ui/bots/group/components/HostedRoomContextDialog.kt` | kt | client/src/features/bots/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/channels/ChannelsPreview.kt` | kt | client/src/features/channels/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/channels/ChannelsScreen.kt` | kt | client/src/features/channels/ | NOT_ANALYZED |
-| `app/src/main/java/com/m57/hermescontrol/ui/channels/ChannelsViewModel.kt` | kt | client/src/features/channels/ | NOT_ANALYZED |
+| `app/src/main/java/com/m57/hermescontrol/ui/channels/ChannelsViewModel.kt` | kt | client/src/features/channels/ | ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/channels/MessagingLiveApply.kt` | kt | client/src/features/channels/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/channels/components/PlatformCard.kt` | kt | client/src/features/channels/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/ui/channels/components/RelayChip.kt` | kt | client/src/features/channels/ | NOT_ANALYZED |
