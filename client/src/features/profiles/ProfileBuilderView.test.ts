@@ -71,9 +71,16 @@ describe("ProfileBuilderView", () => {
 
     next().click();
     await waitForText(host, "MCP servers");
+    const transport = host.querySelector<HTMLSelectElement>(".profile-builder-mcp-form select");
+    if (!transport) throw new Error("Missing MCP transport selector");
+    expect(transport.value).toBe("sse");
+    expect([...transport.options].map(option => option.value)).toEqual(["stdio", "sse"]);
+    transport.value = "stdio";
+    transport.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
     setInput(host, "my-server", "local-tools");
     setInput(host, "npx", "npx");
-    setInput(host, "-y package-name", "-y @example/mcp");
+    setInput(host, "-y, package-name", "-y, @example/mcp");
     await settle();
     [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent?.trim() === "Add MCP server")!.click();
     await settle();
@@ -167,5 +174,63 @@ describe("ProfileBuilderView", () => {
       hub_skills: null,
       no_skills: true
     });
+  });
+
+  it("uses SSE by default and submits the SSE URL without stdio fields", async () => {
+    const request = vi.fn().mockResolvedValue(undefined);
+    const service = { createProfile: request } as unknown as HermesProfileService;
+    const modelService = {
+      getModelOptions: vi.fn().mockResolvedValue({ providers: [] })
+    } as unknown as HermesModelService;
+    const skillsService = {
+      getSkills: vi.fn().mockResolvedValue([]),
+      searchHub: vi.fn().mockResolvedValue({ results: [] })
+    } as unknown as HermesSkillsService;
+    const host = document.createElement("div");
+    document.body.append(host);
+    const Root = defineComponent({
+      setup: () => () => h(ProfileBuilderView, { service, modelService, skillsService })
+    });
+    const app = createApp(Root);
+    app.mount(host);
+    mounts.push({ unmount: () => app.unmount(), host });
+    await vi.waitFor(() => expect(host.querySelector<HTMLInputElement>('input[placeholder="my-agent-profile"]')).not.toBeNull());
+
+    setInput(host, "my-agent-profile", "remote-agent");
+    await settle();
+    const next = () => [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent?.trim() === "Next")!;
+    await vi.waitFor(() => expect(next().disabled).toBe(false));
+    next().click();
+    await waitForText(host, "Model configuration");
+    next().click();
+    await waitForText(host, "Skills");
+    next().click();
+    await waitForText(host, "MCP servers");
+
+    const transport = host.querySelector<HTMLSelectElement>(".profile-builder-mcp-form select");
+    expect(transport?.value).toBe("sse");
+    expect([...transport!.options].map(option => option.value)).toEqual(["stdio", "sse"]);
+    setInput(host, "my-server", "remote-tools");
+    setInput(host, "https://example.com/mcp", "https://example.com/sse");
+    [...host.querySelectorAll<HTMLButtonElement>("button")]
+      .find(button => button.textContent?.trim() === "Add MCP server")!
+      .click();
+    await settle();
+
+    next().click();
+    await waitForText(host, "Review");
+    [...host.querySelectorAll<HTMLButtonElement>("button")]
+      .find(button => button.textContent?.trim() === "Create profile")!
+      .click();
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+
+    const body = request.mock.calls[0]![0] as CreateProfileRequest;
+    expect(body.mcp_servers).toEqual([{
+      name: "remote-tools",
+      transport: "sse",
+      url: "https://example.com/sse",
+      command: null,
+      args: null
+    }]);
   });
 });
