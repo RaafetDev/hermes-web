@@ -15,17 +15,25 @@ The notification subsystem is not a single toast feature. The reviewed source in
 
 ## Current web behavior
 
-`client/src/App.vue` receives Gateway notification frames and increments foreground event counters, retaining the last event type. It does not post operating-system notifications or persist notification deliveries.
+`client/src/App.vue` currently provides:
+
+- Foreground Gateway event counters and the last observed event type.
+- An explicit opt-in control that requests browser Notification API permission from a user gesture and persists the enabled preference locally.
+- Notifications only while the page is hidden, the feature is enabled, and browser permission is granted.
+- Generic privacy-safe notification text; message contents and prompt text are not copied into OS notifications.
+- A click action that focuses the dashboard window.
+
+The delivery policy and notification-copy behavior are covered by `browserNotifications.test.ts`. Unsupported browsers and denied permission do not attempt delivery. Browser/OS delivery failures are caught without disrupting Gateway event handling.
 
 ## Platform boundary
 
-A browser tab can receive Gateway events while it is running, but browsers do not guarantee a long-lived WebSocket after the tab is closed. A service worker is not a substitute for Android's persistent foreground service and cannot keep a permanent WebSocket alive. Reliable closed-tab delivery requires a server-side push subscription/delivery API, which is not part of the current Hermes Gateway contract.
+These notifications are best-effort while the dashboard page remains open and its Gateway connection is alive. Browsers do not guarantee a long-lived WebSocket after the tab is closed. A service worker is not a substitute for Android's persistent foreground service and cannot keep a permanent WebSocket alive. Reliable closed-tab delivery requires a server-side push subscription/delivery API, which is not part of the current Hermes Gateway contract.
 
 ## Remaining work
 
-- Optional browser Notification API permission and foreground/hidden-tab notifications.
 - Actionable approval notifications with the same stale-request and active-scope protections as Android.
-- Durable deduplication and recovery for replies, cron and Kanban events.
+- Durable deduplication and recovery for replies, cron and Kanban events across reconnects and profile changes.
+- Android-style persistent background connection/service behavior, which is not available to a normal web page.
 - A separately designed authenticated push backend if closed-tab notifications are required.
 
 The feature is therefore PARTIAL. It must not be advertised as background-connected or 24/7 notification delivery.
