@@ -190,38 +190,38 @@ async function createProfile(): Promise<void> {
   <section class="profile-builder" role="dialog" aria-modal="true" aria-labelledby="profile-builder-title">
     <header class="profile-builder-heading">
       <div>
-        <p class="profile-builder-kicker">Step {{ step }} of 5</p>
-        <h2 id="profile-builder-title">Create a Hermes profile</h2>
+        <p class="profile-builder-kicker">{{ t("stepOf").replace("{step}", String(step)) }}</p>
+        <h2 id="profile-builder-title">{{ t("title") }}</h2>
         <p class="muted">{{ currentStepLabel }}</p>
       </div>
-      <button class="control" type="button" :disabled="busy" @click="emit('cancel')">Close</button>
+      <button class="control" type="button" :disabled="busy" @click="emit('cancel')">{{ t("close") }}</button>
     </header>
     <div class="profile-builder-progress" aria-label="Profile setup progress">
       <span v-for="index in 5" :key="index" :class="{ active: index <= step }"></span>
     </div>
 
-    <div v-if="loadingData" class="profile-builder-loading" role="status">Loading model and skill options…</div>
+    <div v-if="loadingData" class="profile-builder-loading" role="status">{{ t("loading") }}</div>
     <template v-else>
       <p v-if="error" class="profiles-error" role="alert">{{ error }}</p>
 
       <div v-if="step === 1" class="profile-builder-step">
-        <h3>Identity</h3>
-        <label class="field"><span class="field-label">Profile name</span><input v-model="name" class="field-input" autocomplete="off" placeholder="my-agent-profile" /></label>
+        <h3>{{ t("identity") }}</h3>
+        <label class="field"><span class="field-label">{{ t("profileName") }}</span><input v-model="name" class="field-input" autocomplete="off" placeholder="my-agent-profile" /></label>
         <small v-if="nameError" class="profiles-error">{{ nameError }}</small>
-        <label class="field"><span class="field-label">Description</span><textarea v-model="description" class="field-input profile-textarea" placeholder="What should this profile be used for?"></textarea></label>
+        <label class="field"><span class="field-label">{{ t("description") }}</span><textarea v-model="description" class="field-input profile-textarea"  :placeholder="t('descriptionPlaceholder')"></textarea></label>
       </div>
 
       <div v-else-if="step === 2" class="profile-builder-step">
-        <h3>Model configuration</h3>
-        <label class="field"><span class="field-label">Provider</span>
+        <h3>{{ t("modelConfiguration") }}</h3>
+        <label class="field"><span class="field-label">{{ t("provider") }}</span>
           <select v-model="selectedProvider" class="field-input" @change="selectedModel = ''">
-            <option value="">Use default provider</option>
-            <option v-for="item in modelProviders" :key="item.slug" :value="item.slug">{{ item.name }}{{ item.authenticated === false ? " (not authenticated)" : "" }}</option>
+            <option value="">{{ t("defaultProvider") }}</option>
+            <option v-for="item in modelProviders" :key="item.slug" :value="item.slug">{{ item.name }}{{ item.authenticated === false ? t("notAuthenticated") : "" }}</option>
           </select>
         </label>
-        <label class="field"><span class="field-label">Model</span>
+        <label class="field"><span class="field-label">{{ t("model") }}</span>
           <select v-model="selectedModel" class="field-input" :disabled="!selectedProvider">
-            <option value="">Use provider default</option>
+            <option value="">{{ t("defaultModel") }}</option>
             <option v-for="modelName in modelOptions" :key="modelName" :value="modelName">{{ modelName }}</option>
           </select>
         </label>
@@ -229,72 +229,72 @@ async function createProfile(): Promise<void> {
       </div>
 
       <div v-else-if="step === 3" class="profile-builder-step">
-        <h3>Skills</h3>
-        <label class="profile-builder-toggle"><input v-model="useDefaultSkills" type="checkbox" /> Keep default skills and add skills from Hermes Hub</label>
+        <h3>{{ t("skills") }}</h3>
+        <label class="profile-builder-toggle"><input v-model="useDefaultSkills" type="checkbox" /> {{ t("keepDefaultSkills") }}</label>
         <template v-if="useDefaultSkills">
           <form class="profile-builder-inline" @submit.prevent="searchHubSkills">
-            <input v-model="hubSearchQuery" class="field-input" placeholder="Search Hermes Hub skills…" aria-label="Search Hermes Hub skills" />
-            <button class="control" type="submit" :disabled="searchingHub || !hubSearchQuery.trim()">{{ searchingHub ? "Searching…" : "Search" }}</button>
+            <input v-model="hubSearchQuery" class="field-input"  :placeholder="t('searchHubPlaceholder')" aria-label="Search Hermes Hub skills" />
+            <button class="control" type="submit" :disabled="searchingHub || !hubSearchQuery.trim()">{{ searchingHub ? t("searching") : t("search") }}</button>
           </form>
           <ul class="profile-builder-list">
             <li v-for="skill in hubSearchResults" :key="skill.identifier || skill.name">
-              <div><strong>{{ skill.name }}</strong><small class="muted">{{ skill.description || skill.source || "Hermes Hub skill" }}</small></div>
+              <div><strong>{{ skill.name }}</strong><small class="muted">{{ skill.description || skill.source || t("hubSkillFallback") }}</small></div>
               <button class="control" type="button" :disabled="addedHubSkills.includes(skill.identifier || skill.name)" @click="addHubSkill(skill)">
-                {{ addedHubSkills.includes(skill.identifier || skill.name) ? "Added" : "Add" }}
+                {{ addedHubSkills.includes(skill.identifier || skill.name) ? t("added") : t("add") }}
               </button>
             </li>
           </ul>
           <div v-if="addedHubSkills.length" class="profile-builder-chips">
-            <span v-for="identifier in addedHubSkills" :key="identifier">{{ identifier }} <button type="button" :aria-label="'Remove ' + identifier" @click="removeHubSkill(identifier)">×</button></span>
+            <span v-for="identifier in addedHubSkills" :key="identifier">{{ identifier }} <button type="button" :aria-label="t('remove') + ' ' + identifier" @click="removeHubSkill(identifier)">×</button></span>
           </div>
         </template>
         <template v-else>
-          <p class="muted">Choose installed skills to keep in this profile.</p>
+          <p class="muted">{{ t("installedSkillsPrompt") }}</p>
           <ul class="profile-builder-list">
             <li v-for="skill in availableSkills" :key="skill.name">
-              <label><input type="checkbox" :checked="selectedSkills.includes(skill.name)" @change="toggleSkill(skill.name)" /> <span><strong>{{ skill.name }}</strong><small class="muted">{{ skill.description || skill.category || "Installed skill" }}</small></span></label>
+              <label><input type="checkbox" :checked="selectedSkills.includes(skill.name)" @change="toggleSkill(skill.name)" /> <span><strong>{{ skill.name }}</strong><small class="muted">{{ skill.description || skill.category || t("installedSkillFallback") }}</small></span></label>
             </li>
           </ul>
         </template>
       </div>
 
       <div v-else-if="step === 4" class="profile-builder-step">
-        <h3>MCP servers</h3>
-        <p class="muted">Optionally attach MCP servers to this profile.</p>
+        <h3>{{ t("mcpServers") }}</h3>
+        <p class="muted">{{ t("attachMcp") }}</p>
         <div class="profile-builder-mcp-form">
-          <label class="field"><span class="field-label">Name</span><input v-model="mcpName" class="field-input" placeholder="my-server" /></label>
-          <label class="field"><span class="field-label">Transport</span><select v-model="mcpTransport" class="field-input"><option value="stdio">stdio</option><option value="sse">SSE</option></select></label>
+          <label class="field"><span class="field-label">{{ t("name") }}</span><input v-model="mcpName" class="field-input" placeholder="my-server" /></label>
+          <label class="field"><span class="field-label">{{ t("transport") }}</span><select v-model="mcpTransport" class="field-input"><option value="stdio">stdio</option><option value="sse">SSE</option></select></label>
           <template v-if="mcpTransport === 'stdio'">
-            <label class="field"><span class="field-label">Command</span><input v-model="mcpCommand" class="field-input" placeholder="npx" /></label>
-            <label class="field"><span class="field-label">Arguments (comma separated)</span><input v-model="mcpArgs" class="field-input" placeholder="-y, package-name" /></label>
+            <label class="field"><span class="field-label">{{ t("command") }}</span><input v-model="mcpCommand" class="field-input" placeholder="npx" /></label>
+            <label class="field"><span class="field-label">{{ t("arguments") }}</span><input v-model="mcpArgs" class="field-input" placeholder="-y, package-name" /></label>
           </template>
-          <label v-else class="field"><span class="field-label">URL</span><input v-model="mcpUrl" class="field-input" type="url" placeholder="https://example.com/mcp" /></label>
-          <button class="control" type="button" @click="addMcpServer">Add MCP server</button>
+          <label v-else class="field"><span class="field-label">{{ t("url") }}</span><input v-model="mcpUrl" class="field-input" type="url" placeholder="https://example.com/mcp" /></label>
+          <button class="control" type="button" @click="addMcpServer">{{ t("addMcpServer") }}</button>
         </div>
         <ul class="profile-builder-list">
           <li v-for="server in mcpServers" :key="server.name">
             <div><strong>{{ server.name }}</strong><small class="muted">{{ server.transport }} · {{ server.url || server.command }}</small></div>
-            <button class="control" type="button" @click="removeMcpServer(server.name)">Remove</button>
+            <button class="control" type="button" @click="removeMcpServer(server.name)">{{ t("remove") }}</button>
           </li>
         </ul>
       </div>
 
       <div v-else class="profile-builder-step">
-        <h3>Review</h3>
+        <h3>{{ t("review") }}</h3>
         <dl class="profile-builder-review">
-          <dt>Name</dt><dd>{{ name }}</dd>
-          <dt>Description</dt><dd>{{ description || "None" }}</dd>
-          <dt>Model</dt><dd>{{ selectedProvider || "Default provider" }} / {{ selectedModel || "Default model" }}</dd>
-          <dt>Skills</dt><dd>{{ useDefaultSkills ? "Default skills" : selectedSkills.length + " selected installed skills" }} · {{ addedHubSkills.length }} Hub additions</dd>
+          <dt>{{ t("name") }}</dt><dd>{{ name }}</dd>
+          <dt>{{ t("description") }}</dt><dd>{{ description || t("none") }}</dd>
+          <dt>Model</dt><dd>{{ selectedProvider || t("defaultProviderReview") }} / {{ selectedModel || t("defaultModelReview") }}</dd>
+          <dt>Skills</dt><dd>{{ useDefaultSkills ? t("defaultSkills") : countText("selectedInstalledSkills", selectedSkills.length) }} · {{ countText("hubAdditions", addedHubSkills.length) }}</dd>
           <dt>MCP servers</dt><dd>{{ mcpServers.length }}</dd>
         </dl>
       </div>
     </template>
 
     <footer class="profile-builder-footer">
-      <button class="control" type="button" :disabled="busy || loadingData" @click="step === 1 ? emit('cancel') : previousStep()">{{ step === 1 ? "Cancel" : "Back" }}</button>
-      <button v-if="step < 5" class="primary-button" type="button" :disabled="busy || loadingData || (step === 1 && (!name.trim() || !!nameError))" @click="nextStep">Next</button>
-      <button v-else class="primary-button" type="button" :disabled="busy || loadingData" @click="createProfile">{{ busy ? "Creating…" : "Create profile" }}</button>
+      <button class="control" type="button" :disabled="busy || loadingData" @click="step === 1 ? emit('cancel') : previousStep()">{{ step === 1 ? t("cancel") : t("back") }}</button>
+      <button v-if="step < 5" class="primary-button" type="button" :disabled="busy || loadingData || (step === 1 && (!name.trim() || !!nameError))" @click="nextStep">{{ t("next") }}</button>
+      <button v-else class="primary-button" type="button" :disabled="busy || loadingData" @click="createProfile">{{ busy ? t("creating") : t("createProfile") }}</button>
     </footer>
   </section>
 </template>
