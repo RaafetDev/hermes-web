@@ -5,7 +5,6 @@ import {
   profileEffectiveTitle,
   profileIsHidden,
   validateProfileName,
-  type CreateProfileRequest,
   type ProfileInfo
 } from "@hermes-web/shared/types";
 import { HermesProfileService } from "../../services/profiles/profileService";
@@ -30,7 +29,7 @@ const notice = ref("");
 const search = ref("");
 const showHidden = ref(localStorage.getItem("hermes-show-hidden") === "true");
 const hiddenProfiles = ref<Set<string>>(new Set(readHiddenProfiles()));
-const dialog = ref<"create" | "clone" | "rename" | "description" | "model" | "soul" | "delete" | "setup" | null>(null);
+const dialog = ref<"clone" | "rename" | "description" | "model" | "soul" | "delete" | "setup" | null>(null);
 const target = ref<ProfileInfo | null>(null);
 const busy = ref(false);
 const builderOpen = ref(false);
@@ -136,19 +135,6 @@ function toggleShowHidden(): void {
 function selectProfile(name: string): void {
   if (name === props.activeProfile || props.switchingProfile) return;
   emit("selectProfile", name);
-}
-
-async function saveCreate(): Promise<void> {
-  const name = nameValue.value.trim();
-  if (!name) { dialogError.value = "Profile name is required"; return; }
-  if (validateProfileName(name)) { dialogError.value = validateProfileName(name) ?? ""; return; }
-  const body: CreateProfileRequest = {
-    name,
-    description: descriptionValue.value.trim() || null,
-    provider: providerValue.value.trim() || null,
-    model: modelValue.value.trim() || null
-  };
-  await perform(async () => props.service.createProfile(body), `Profile "${name}" created`);
 }
 
 async function saveClone(): Promise<void> {
@@ -372,20 +358,6 @@ function startClone(profile: ProfileInfo): void {
 
     <div v-if="dialog" class="profile-scrim" role="presentation" @click.self="closeDialog" @keydown.esc="closeDialog" tabindex="-1">
       <section class="profile-dialog" role="dialog" aria-modal="true" :aria-label="dialog">
-        <template v-if="dialog === 'create'">
-          <h2>Create profile</h2>
-          <form class="profile-form" @submit.prevent="saveCreate">
-            <label class="field"><span class="field-label">Name</span><input v-model="nameValue" class="field-input" type="text" placeholder="my-agent-profile" required /></label>
-            <small v-if="profileNameError" class="profiles-error">{{ profileNameError }}</small>
-            <label class="field"><span class="field-label">Description</span><textarea v-model="descriptionValue" class="field-input profile-textarea"></textarea></label>
-            <label class="field"><span class="field-label">Provider slug</span><input v-model="providerValue" class="field-input" type="text" /></label>
-            <label class="field"><span class="field-label">Model</span><input v-model="modelValue" class="field-input" type="text" /></label>
-            <p class="muted">The Android five-step builder (skills, Hub skills and MCP server configuration) is not yet ported; this form sends the supported basic create fields.</p>
-            <p v-if="dialogError" class="profiles-error" role="alert">{{ dialogError }}</p>
-            <footer class="profile-dialog-actions"><button class="control" type="button" :disabled="busy" @click="closeDialog">Cancel</button><button class="primary-button" type="submit" :disabled="busy || !!profileNameError">{{ busy ? "Creating…" : "Create" }}</button></footer>
-          </form>
-        </template>
-
         <template v-else-if="dialog === 'clone'">
           <h2>Clone profile</h2>
           <p class="muted">Clone from “{{ target?.name }}”.</p>
