@@ -45,4 +45,33 @@ describe("ProjectsView gateway refresh", () => {
     expect(service.list).toHaveBeenCalledTimes(2);
     expect(service.discoveredRepos).toHaveBeenCalledTimes(2);
   });
+  it("coalesces project change events while the current load is pending", async () => {
+    let resolveFirst!: (projects: never[]) => void;
+    const first = new Promise<never[]>(resolve => { resolveFirst = resolve; });
+    const service = {
+      list: vi.fn().mockReturnValueOnce(first).mockResolvedValueOnce([]),
+      discoveredRepos: vi.fn().mockResolvedValue([])
+    } as unknown as HermesProjectsService;
+    const refreshKey = ref(0);
+    const host = document.createElement("div");
+    document.body.append(host);
+    const Root = defineComponent({
+      setup: () => () => h(ProjectsView, { service, refreshKey: refreshKey.value })
+    });
+    const app = createApp(Root);
+    app.mount(host);
+    mounts.push({ unmount: () => app.unmount(), host });
+    await settle();
+    expect(service.list).toHaveBeenCalledTimes(1);
+
+    refreshKey.value += 1;
+    await nextTick();
+    expect(service.list).toHaveBeenCalledTimes(1);
+
+    resolveFirst([]);
+    await settle();
+    expect(service.list).toHaveBeenCalledTimes(2);
+    expect(service.discoveredRepos).toHaveBeenCalledTimes(2);
+  });
+
 });
