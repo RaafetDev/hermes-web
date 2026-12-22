@@ -61,3 +61,7 @@ For each row, add exact upstream source paths, concrete web implementation paths
 - `IMPLEMENTED`: all scoped behavior has a real implementation, not just visible controls.
 - `TESTED`: relevant automated tests pass.
 - `VERIFIED`: protocol and behavior are checked against the upstream contract or a real compatible Hermes dashboard, with manual evidence recorded.
+
+### Profile builder localization
+
+The five-step profile creation workflow now follows the selected shell locale (English or Arabic), including step labels, identity/model/skills/MCP/review content, action labels, validation copy, and loading/error fallbacks. The profile builder receives the locale through `ProfilesView` from the application shell. The Arabic UI workflow is covered by `ProfileBuilderView.test.ts`; this is a localization improvement only and does not change the upstream profile creation payload or resolve the separately documented Android `keep_skills` discrepancy.
