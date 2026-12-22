@@ -9,7 +9,7 @@ const props = defineProps<{
   profiles: readonly SavedConnectionProfile[];
   activeUrl: string;
   locked?: boolean;
-  locale: ShellLocale;
+  locale?: ShellLocale;
 }>();
 const emit = defineEmits<{
   select: [profile: SavedConnectionProfile];
@@ -28,7 +28,7 @@ const activeNormalized = computed(() => {
   catch { return ""; }
 });
 const sortedProfiles = computed(() => [...props.profiles].sort((a, b) => a.name.localeCompare(b.name)));
-function t(key: Parameters<typeof getShellMessage>[1]): string { return getShellMessage(props.locale, key); }
+function t(key: Parameters<typeof getShellMessage>[1]): string { return getShellMessage(props.locale ?? "en", key); }
 
 function createId(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
