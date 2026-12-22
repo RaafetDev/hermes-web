@@ -10,6 +10,7 @@ import {
 import { HermesProfileService } from "../../services/profiles/profileService";
 import type { HermesModelService } from "../../services/models/modelService";
 import type { HermesSkillsService } from "../../services/skills/skillsService";
+import type { ShellLocale } from "../../i18n/shellLocale";
 
 const ProfileBuilderView = defineAsyncComponent(() => import("./ProfileBuilderView.vue"));
 
@@ -19,7 +20,8 @@ const props = withDefaults(defineProps<{
   switchingProfile?: string | null;
   modelService?: HermesModelService | null;
   skillsService?: HermesSkillsService | null;
-}>(), { switchingProfile: null, modelService: null, skillsService: null });
+  locale?: ShellLocale;
+}>(), { switchingProfile: null, modelService: null, skillsService: null, locale: "en" });
 const emit = defineEmits<{ selectProfile: [name: string] }>();
 
 const profiles = ref<ProfileInfo[]>([]);
@@ -353,7 +355,7 @@ function startClone(profile: ProfileInfo): void {
     </div>
 
     <div v-if="builderOpen" class="profile-builder-scrim">
-      <ProfileBuilderView :service="service" :model-service="modelService" :skills-service="skillsService" @cancel="builderOpen = false" @created="handleBuilderCreated" />
+      <ProfileBuilderView :service="service" :model-service="modelService" :skills-service="skillsService" :locale="locale" @cancel="builderOpen = false" @created="handleBuilderCreated" />
     </div>
 
     <div v-if="dialog" class="profile-scrim" role="presentation" @click.self="closeDialog" @keydown.esc="closeDialog" tabindex="-1">
