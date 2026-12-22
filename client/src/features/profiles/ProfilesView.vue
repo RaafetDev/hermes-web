@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, defineAsyncComponent, onMounted, ref } from "vue";
 import {
   profileEffectiveDescription,
   profileEffectiveTitle,
@@ -9,12 +9,18 @@ import {
   type ProfileInfo
 } from "@hermes-web/shared/types";
 import { HermesProfileService } from "../../services/profiles/profileService";
+import type { HermesModelService } from "../../services/models/modelService";
+import type { HermesSkillsService } from "../../services/skills/skillsService";
+
+const ProfileBuilderView = defineAsyncComponent(() => import("./ProfileBuilderView.vue"));
 
 const props = withDefaults(defineProps<{
   service: HermesProfileService;
   activeProfile: string;
   switchingProfile?: string | null;
-}>(), { switchingProfile: null });
+  modelService?: HermesModelService | null;
+  skillsService?: HermesSkillsService | null;
+}>(), { switchingProfile: null, modelService: null, skillsService: null });
 const emit = defineEmits<{ selectProfile: [name: string] }>();
 
 const profiles = ref<ProfileInfo[]>([]);
@@ -27,6 +33,7 @@ const hiddenProfiles = ref<Set<string>>(new Set(readHiddenProfiles()));
 const dialog = ref<"create" | "clone" | "rename" | "description" | "model" | "soul" | "delete" | "setup" | null>(null);
 const target = ref<ProfileInfo | null>(null);
 const busy = ref(false);
+const builderOpen = ref(false);
 const dialogError = ref("");
 const nameValue = ref("");
 const descriptionValue = ref("");
@@ -78,6 +85,18 @@ async function load(): Promise<void> {
 }
 
 onMounted(() => void load());
+
+function openBuilder(): void {
+  dialog.value = null;
+  target.value = null;
+  dialogError.value = "";
+  builderOpen.value = true;
+}
+async function handleBuilderCreated(name: string): Promise<void> {
+  builderOpen.value = false;
+  notice.value = "Profile \"" + name + "\" created";
+  await load();
+}
 
 function openDialog(kind: NonNullable<typeof dialog.value>, profile: ProfileInfo | null = null): void {
   target.value = profile;
@@ -283,7 +302,7 @@ function startClone(profile: ProfileInfo): void {
       <div class="profiles-heading-actions">
         <button class="control" type="button" :disabled="loading" @click="load">Refresh</button>
         <button class="control" type="button" @click="toggleShowHidden">{{ showHidden ? "Hide hidden" : "Show hidden" }}</button>
-        <button class="primary-button" type="button" @click="openDialog('create')">Create profile</button>
+        <button class="primary-button" type="button" @click="openBuilder">Create profile</button>
       </div>
     </header>
 
@@ -345,6 +364,10 @@ function startClone(profile: ProfileInfo): void {
           </details>
         </div>
       </article>
+    </div>
+
+    <div v-if="builderOpen" class="profile-builder-scrim">
+      <ProfileBuilderView :service="service" :model-service="modelService" :skills-service="skillsService" @cancel="builderOpen = false" @created="handleBuilderCreated" />
     </div>
 
     <div v-if="dialog" class="profile-scrim" role="presentation" @click.self="closeDialog" @keydown.esc="closeDialog" tabindex="-1">
@@ -436,7 +459,7 @@ function startClone(profile: ProfileInfo): void {
 </template>
 
 <style scoped>
-.profiles-page { display: grid; gap: 16px; }
+.profile-builder-scrim { position:fixed; inset:0; z-index:1000; display:grid; place-items:center; padding:18px; overflow:auto; background:rgba(0,0,0,.58); backdrop-filter:blur(5px); }.profiles-page { display: grid; gap: 16px; }
 .profiles-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .profiles-heading h1 { margin: 0 0 6px; }
 .profiles-heading p { margin: 0; }
