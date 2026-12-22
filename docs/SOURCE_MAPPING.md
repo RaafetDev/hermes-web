@@ -467,3 +467,7 @@ These modules now provide basic dashboard authentication and a one-shot WebSocke
 ### Profile builder localization
 
 `client/src/features/profiles/ProfileBuilderView.vue` uses `profileBuilderLocale.ts` for English/Arabic presentation strings. `ProfilesView.vue` forwards the application locale to the builder, and `App.vue` supplies the currently selected locale. `ProfileBuilderView.test.ts` covers the Arabic five-step navigation and MCP server controls. The localized labels do not imply that the wider Profiles screen or every profile-management dialog has been translated.
+
+### Profile management localization
+
+`ProfilesView.vue` uses `profilesLocale.ts` for English/Arabic screen copy and passes the selected locale through to `ProfileBuilderView.vue`. `ProfilesView.test.ts` verifies the Arabic header, actions, and empty state. `profilesLocale.ts` is presentation-only; profile operations continue to use the existing Hermes profile service contracts.
