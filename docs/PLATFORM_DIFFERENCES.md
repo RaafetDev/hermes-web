@@ -68,6 +68,14 @@ The following describes the inspected web branch, not an aspirational target:
 
 Live Voice Mode was introduced after the pinned baseline in upstream commit `856007f0288096382819d7afe370ec45daa8b3cc` (2026-12-15). The Android implementation includes microphone capture, foreground call service, lock-screen call controls, audio routing, four vendor transports, transcript/caption state and delegation back into Hermes chat. Browser media capture and WebRTC/WebSocket APIs can cover parts of the transport, but a browser cannot guarantee Android-style background microphone operation, lock-screen controls, audio focus routing or foreground-service lifetime. The feature is not yet ported in this web repository; see the upstream impact section in `UPSTREAM_SYNC.md`.
 
+## Arabic and English localization
+
+- The shell now exposes an explicit English/Arabic locale selector and persists the choice under `hermes-locale`.
+- The locale catalog currently translates primary navigation, active-view titles, the sidebar project/port-status copy, and the Overview appearance controls. The document language is updated with the selected locale.
+- Text direction remains a separate user preference (`hermes-direction`); choosing Arabic does not silently force RTL, and choosing English does not silently force LTR. This preserves the existing explicit direction control.
+- Feature screens and most workflow copy are not yet localized. This is a localization foundation and a partial shell translation, not a complete Arabic translation of Hermes Web.
+- The locale catalog has unit tests for key coverage, translated labels and title fallback. Browser-level locale persistence and full RTL visual regression remain outstanding.
+
 ## Verification boundary
 
 The current unit and CI suites verify selected policy helpers, protocol contracts, build output and service logic. They do **not** prove reliable background delivery after the tab is closed, live interoperability with a real Hermes Dashboard/Gateway, equivalent microphone codecs or recording quality across devices, full Android touch/haptic/accessibility/navigation parity, share-target behavior across all supported browsers, or complete offline application behavior.
