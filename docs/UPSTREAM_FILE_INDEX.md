@@ -429,9 +429,9 @@ The recursive upstream Git tree contains **1540 files** (1773 total tree/blob en
 | `app/src/main/java/com/m57/hermescontrol/notification/StopKeepConnectedReceiver.kt` | kt | client/src/services/notifications/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/notification/TurnCorrelationTracker.kt` | kt | client/src/services/notifications/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/notification/TurnRowResolver.kt` | kt | client/src/services/notifications/ | NOT_ANALYZED |
-| `app/src/main/java/com/m57/hermescontrol/profilelock/ProfileLock.kt` | kt | client/src/services/security/ | NOT_ANALYZED |
-| `app/src/main/java/com/m57/hermescontrol/profilelock/ProfileLockStore.kt` | kt | client/src/services/security/ | NOT_ANALYZED |
-| `app/src/main/java/com/m57/hermescontrol/profilelock/ProfileLockUi.kt` | kt | client/src/services/security/ | NOT_ANALYZED |
+| `app/src/main/java/com/m57/hermescontrol/profilelock/ProfileLock.kt` | kt | client/src/services/security/ | ANALYZED |
+| `app/src/main/java/com/m57/hermescontrol/profilelock/ProfileLockStore.kt` | kt | client/src/services/security/ | ANALYZED |
+| `app/src/main/java/com/m57/hermescontrol/profilelock/ProfileLockUi.kt` | kt | client/src/services/security/ | ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/share/ShareInbox.kt` | kt | client/src/services/share/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/share/ShareStaging.kt` | kt | client/src/services/share/ | NOT_ANALYZED |
 | `app/src/main/java/com/m57/hermescontrol/share/ShareTargetActivity.kt` | kt | client/src/services/share/ | NOT_ANALYZED |
@@ -1230,9 +1230,9 @@ The recursive upstream Git tree contains **1540 files** (1773 total tree/blob en
 | `app/src/test/java/com/m57/hermescontrol/notification/ReplyNotificationActionsTest.kt` | kt | tests/upstream-contracts/ | NOT_ANALYZED |
 | `app/src/test/java/com/m57/hermescontrol/notification/ReplyNotificationTrackerTest.kt` | kt | tests/upstream-contracts/ | NOT_ANALYZED |
 | `app/src/test/java/com/m57/hermescontrol/notification/TurnCorrelationTrackerTest.kt` | kt | tests/upstream-contracts/ | NOT_ANALYZED |
-| `app/src/test/java/com/m57/hermescontrol/profilelock/FakeSharedPreferences.kt` | kt | tests/upstream-contracts/ | NOT_ANALYZED |
-| `app/src/test/java/com/m57/hermescontrol/profilelock/ProfileLockNavigationTest.kt` | kt | tests/upstream-contracts/ | NOT_ANALYZED |
-| `app/src/test/java/com/m57/hermescontrol/profilelock/ProfileLockTest.kt` | kt | tests/upstream-contracts/ | NOT_ANALYZED |
+| `app/src/test/java/com/m57/hermescontrol/profilelock/FakeSharedPreferences.kt` | kt | tests/upstream-contracts/ | ANALYZED |
+| `app/src/test/java/com/m57/hermescontrol/profilelock/ProfileLockNavigationTest.kt` | kt | tests/upstream-contracts/ | ANALYZED |
+| `app/src/test/java/com/m57/hermescontrol/profilelock/ProfileLockTest.kt` | kt | tests/upstream-contracts/ | ANALYZED |
 | `app/src/test/java/com/m57/hermescontrol/share/ShareStagingTest.kt` | kt | tests/upstream-contracts/ | NOT_ANALYZED |
 | `app/src/test/java/com/m57/hermescontrol/shortcuts/SessionShortcutCoordinatorTest.kt` | kt | tests/upstream-contracts/ | NOT_ANALYZED |
 | `app/src/test/java/com/m57/hermescontrol/shortcuts/ShortcutNavigationTest.kt` | kt | tests/upstream-contracts/ | NOT_ANALYZED |
