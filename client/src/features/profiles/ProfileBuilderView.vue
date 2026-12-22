@@ -113,23 +113,21 @@ function toggleSkill(skillName: string): void {
 function addMcpServer(): void {
   const serverName = mcpName.value.trim();
   if (!serverName) { error.value = "MCP server name is required."; return; }
-  if (mcpServers.value.some(server => server.name.toLowerCase() === serverName.toLowerCase())) {
-    error.value = "An MCP server with this name already exists.";
-    return;
-  }
   const config: McpServerConfigInput = {
     name: serverName,
     transport: mcpTransport.value,
     url: mcpTransport.value === "stdio" ? null : mcpUrl.value.trim() || null,
     command: mcpTransport.value === "stdio" ? mcpCommand.value.trim() || null : null,
-    args: mcpTransport.value === "stdio" && mcpArgs.value.trim()\n      ? mcpArgs.value.split(",").map(argument => argument.trim()).filter(Boolean)\n      : null
+    args: mcpTransport.value === "stdio" && mcpArgs.value.trim()
+      ? mcpArgs.value.split(",").map(argument => argument.trim()).filter(Boolean)
+      : null
   };
   if (mcpTransport.value === "stdio" && !config.command) {
     error.value = "A command is required for stdio MCP servers.";
     return;
   }
   if (mcpTransport.value !== "stdio" && !config.url) {
-    error.value = "A URL is required for HTTP and SSE MCP servers.";
+    error.value = "A URL is required for SSE MCP servers.";
     return;
   }
   mcpServers.value = [...mcpServers.value, config];
