@@ -74,7 +74,7 @@ Live Voice Mode was introduced after the pinned baseline in upstream commit `856
 - The locale catalog currently translates primary navigation, active-view titles, the sidebar project/port-status copy, the Overview appearance controls, and the saved Connections workflow. The document language is updated with the selected locale.
 - Text direction remains a separate user preference (`hermes-direction`); choosing Arabic does not silently force RTL, and choosing English does not silently force LTR. This preserves the existing explicit direction control.
 - Feature screens and most workflow copy are not yet localized. This is a localization foundation and a partial shell translation, not a complete Arabic translation of Hermes Web.
-- The locale catalog has unit tests for key coverage, translated labels and title fallback. Browser-level locale persistence and full RTL visual regression remain outstanding.
+- The locale catalog has unit tests for key coverage, translated labels and title fallback. `ConnectionsView.test.ts` additionally checks the Arabic saved-connection form and its primary actions. Browser-level locale persistence and full RTL visual regression remain outstanding.
 
 ## Verification boundary
 
