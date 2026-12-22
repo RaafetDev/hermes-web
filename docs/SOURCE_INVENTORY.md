@@ -6,7 +6,7 @@
 
 - `docs/UPSTREAM_FILE_INDEX.md` enumerates all **1,540 blobs** in the pinned recursive source tree (1,773 total tree/blob entries).
 - The pinned tree contains **756 Kotlin source files** under the application source subtree.
-- Current per-file content-review states in the index: **25 ANALYZED**, **50 PARTIAL**, **1,465 NOT_ANALYZED**.
+- Current per-file content-review states in the index: **27 ANALYZED**, **51 PARTIAL**, **1,462 NOT_ANALYZED**.
 - These counts are intentionally conservative: path indexing is not semantic review, and no file is considered ported solely because a web destination is listed.
 
 ## Android profile-lock security contract
@@ -17,6 +17,13 @@
 - `ProfileLockTest.kt`, `ProfileLockNavigationTest.kt`, and `FakeSharedPreferences.kt` cover PIN validation, salted-hash storage, target restrictions, protected navigation/deep links, RPC and slash-command policy, persistence/restart, fail-closed unreadable state, failed commits, and cooldown behavior.
 - Web counterparts: `client/src/services/profiles/profileLockPolicy.ts`, `profileLockStore.ts`, `profileLockRuntime.ts`, `ProfileLockPanel.vue`, `App.vue`, and `ChatView.vue`. The browser currently enforces the lock in shell navigation, dashboard endpoint/profile switching and slash-command submission. `HermesGatewaySocket.sendRpc` applies `allowsProfileLockRpc` at the shared RPC send boundary, blocking global `config.set` while preserving session-scoped writes; `gatewaySocket.test.ts` verifies both paths. `App.vue` also synchronizes lock state through the browser storage event and re-applies the locked profile/endpoint when another tab changes the policy. Remaining parity gaps are browser end-to-end security/reload tests and complete DataScope fencing across every REST and non-Gateway mutation path. The lock remains a device-local browser restriction, not server-side authorization.
 - Review state: all six listed Android profile-lock source/test files are now `ANALYZED`; the feature itself remains `PARTIAL` pending the shared-RPC enforcement and browser end-to-end tests.
+
+## Device-local agent display name contract
+
+- `data/local/AgentDisplayName.kt` stores a custom display label per connection ID and server profile, independently from the server-side profile name. Resolution is custom label, then server profile name, then `Hermes` for the default/empty profile. Names are trimmed and limited to 40 characters; saving a blank value removes the override. Renaming a server profile migrates the custom label to the new profile key; deleting a profile clears its custom label.
+- `ui/profiles/AgentNameDialog.kt` exposes the custom label editor from each profile's overflow menu. It initializes from the current connection/profile key, uses the resolved fallback as placeholder, and saves locally without making a server API request.
+- Web parity gap: `ProfilesView.vue` currently has no agent-name editor or connection/profile-scoped local store, and the chat shell does not yet resolve this display label. Do not confuse this label with profile rename or bot identity metadata. The feature remains unported.
+- Review state: `AgentDisplayName.kt` and `AgentNameDialog.kt` are `ANALYZED`; `ProfilesScreen.kt` is `PARTIAL` after reviewing the profile card/overflow-menu sections; `ProfilesViewModel.kt` remains `PARTIAL`.
 
 ## Reviewed responsibility inventory
 
