@@ -1047,7 +1047,7 @@ The recursive upstream Git tree contains **1540 files** (1773 total tree/blob en
 | `app/src/test/java/com/m57/hermescontrol/data/model/AnalyticsSummaryTest.kt` | kt | tests/upstream-contracts/ | NOT_ANALYZED |
 | `app/src/test/java/com/m57/hermescontrol/data/model/BillingUpgradeResponseTest.kt` | kt | tests/upstream-contracts/ | NOT_ANALYZED |
 | `app/src/test/java/com/m57/hermescontrol/data/model/ContextBreakdownResponseTest.kt` | kt | tests/upstream-contracts/ | NOT_ANALYZED |
-| `app/src/test/java/com/m57/hermescontrol/data/model/CreateProfileRequestTest.kt` | kt | tests/upstream-contracts/ | NOT_ANALYZED |
+| `app/src/test/java/com/m57/hermescontrol/data/model/CreateProfileRequestTest.kt` | kt | tests/upstream-contracts/ | ANALYZED |
 | `app/src/test/java/com/m57/hermescontrol/data/model/CronJobModelTest.kt` | kt | tests/upstream-contracts/ | NOT_ANALYZED |
 | `app/src/test/java/com/m57/hermescontrol/data/model/GatewayMultiplexSerializationTest.kt` | kt | tests/upstream-contracts/ | NOT_ANALYZED |
 | `app/src/test/java/com/m57/hermescontrol/data/model/GatewayPidTest.kt` | kt | tests/upstream-contracts/ | NOT_ANALYZED |
