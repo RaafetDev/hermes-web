@@ -2,7 +2,7 @@
 import {computed,onMounted,ref,watch} from "vue";
 import type {DiscoveredRepo,ProjectInfo} from "@hermes-web/shared/types";
 import {HermesProjectsService} from "../../services/projects/projectsService";
-const props=defineProps<{service:HermesProjectsService}>();
+const props=defineProps<{service:HermesProjectsService;refreshKey?:number}>();
 let loadGeneration = 0;
 let scopeGeneration = 0;
 const projects=ref<ProjectInfo[]>([]),suggestions=ref<DiscoveredRepo[]>([]),loading=ref(false),error=ref(""),notice=ref(""),query=ref(""),filter=ref("active"),busy=ref("");
@@ -24,6 +24,7 @@ async function primaryFolder(p:ProjectInfo,path:string){await mutate(p,()=>props
 async function archive(p:ProjectInfo){const next=!isArchived(p);await mutate(p,()=>props.service.setArchived(p.id,next),next?"Project archived":"Project restored");}
 async function remove(){const p=deleteProject.value;if(!p)return;deleteProject.value=null;await mutate(p,()=>props.service.delete(p.id),"Project deleted");}
 watch(()=>props.service,()=>{scopeGeneration++;loadGeneration++;projects.value=[];suggestions.value=[];editor.value=null;folderProject.value=null;deleteProject.value=null;void load();});
+watch(()=>props.refreshKey,(value,previous)=>{if(value!==previous)void load();});
 onMounted(()=>void load());
 </script>
 <template>
