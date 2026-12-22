@@ -152,6 +152,7 @@ const configService = shallowRef<HermesConfigService | null>(null);
 const hostedRoomsService = shallowRef<HermesHostedRoomsService | null>(null);
 const pairingRefreshKey = ref(0);
 const messagingRefreshKey = ref(0);
+const projectsRefreshKey = ref(0);
 const cronRefreshKey = ref(0);
 const activeView = ref<"overview" | "connections" | "config" | "sessions" | "chat" | "localModels" | "memory" | "skills" | "models" | "cron" | "webhooks" | "profiles" | "bots" | "analytics" | "achievements" | "logs" | "pairing" | "keys" | "billing" | "providers" | "system" | "mcp" | "toolsets" | "plugins" | "files" | "kanban" | "messaging" | "accountConnectors" | "vault" | "projects" | "hostedRooms">("overview");
 const launchIntent = parseWebLaunchIntent(new URL(window.location.href));
@@ -539,6 +540,7 @@ async function attachGateway(refreshTicket: boolean): Promise<void> {
   socket.onEvent = (event) => {
     if (event.type === "pairing.changed") pairingRefreshKey.value += 1;
     if (event.type === "platforms.changed") messagingRefreshKey.value += 1;
+    if (event.type === "projects.changed") projectsRefreshKey.value += 1;
     if (event.type === "cron.changed") cronRefreshKey.value += 1;
     hostedRoomsService.value?.handleGatewayEvent(event);
   };
@@ -961,7 +963,7 @@ onUnmounted(() => {
          <ToolsetsView v-else-if="activeView === 'toolsets' && toolsetsService" :service="toolsetsService" />
          <PluginsView v-else-if="activeView === 'plugins' && pluginsService" :service="pluginsService" />
          <FilesView v-else-if="activeView === 'files' && filesService" :service="filesService" />
-         <ProjectsView v-else-if="activeView === 'projects' && projectsService" :service="projectsService" />
+         <ProjectsView v-else-if="activeView === 'projects' && projectsService" :service="projectsService" :refresh-key="projectsRefreshKey" />
          <KanbanView v-else-if="activeView === 'kanban' && kanbanService" :service="kanbanService" />
          <MessagingChannelsView v-else-if="activeView === 'messaging' && messagingService" :service="messagingService" :refresh-key="messagingRefreshKey" />
          <AccountConnectorsView v-else-if="activeView === 'accountConnectors' && accountConnectorsService" :service="accountConnectorsService" />
