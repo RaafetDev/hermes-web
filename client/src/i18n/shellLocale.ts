@@ -1,6 +1,7 @@
 export type ShellLocale = "en" | "ar";
 
 const english = {
+  mainNavigation: "Main navigation",
   overview: "Overview",
   connections: "Connections",
   config: "Configuration",
@@ -52,6 +53,7 @@ const english = {
 } as const;
 
 const arabic: Record<keyof typeof english, string> = {
+  mainNavigation: "التنقل الرئيسي",
   overview: "نظرة عامة",
   connections: "الاتصالات",
   config: "الإعدادات",
