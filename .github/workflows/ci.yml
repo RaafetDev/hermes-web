@@ -27,14 +27,23 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+      - name: Regenerate lockfile with the patched test DOM dependency
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - run: npm ci
+      - name: Upload regenerated lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: hermes-web-package-lock
+          path: package-lock.json
+          if-no-files-found: error
+          retention-days: 1
       - name: Report dependency audit findings
         run: |
           npm audit --json > npm-audit.json || true
           node --input-type=commonjs -e '
           const audit = require("./npm-audit.json");
           for (const [name, item] of Object.entries(audit.vulnerabilities || {})) {
-            console.log(`\\n${name}: ${item.severity}`);
+            console.log(`\n${name}: ${item.severity}`);
             console.log(`  Direct: ${item.isDirect}; Range: ${item.range}`);
             console.log(`  Nodes: ${(item.nodes || []).join(", ") || "n/a"}`);
             console.log(`  Fix available: ${JSON.stringify(item.fixAvailable)}`);
@@ -48,10 +57,10 @@ jobs:
               }
             }
           }
-          console.log("\\nSummary:", JSON.stringify(audit.metadata?.vulnerabilities || {}));
+          console.log("\nSummary:", JSON.stringify(audit.metadata?.vulnerabilities || {}));
           '
-      - name: Enforce no high or critical production dependency vulnerabilities
-        run: npm audit --omit=dev --audit-level=high
+      - name: Enforce no high or critical dependency vulnerabilities
+        run: npm audit --audit-level=high
       - run: npm run typecheck
       - run: npm run build
       - name: Build production Docker image
