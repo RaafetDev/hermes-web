@@ -149,7 +149,7 @@ watch(() => props.locked, locked => {
       <p>{{ t("deleteSavedConnectionPrompt") }}</p>
       <div class="connection-actions">
         <button class="danger-button" type="button" @click="confirmRemove">{{ t("deleteConnection") }}</button>
-        <button class="control" type="button" @click="deleteTarget = null">Cancel</button>
+        <button class="control" type="button" @click="deleteTarget = null">{{ t("cancel") }}</button>
       </div>
     </div>
   </section>
