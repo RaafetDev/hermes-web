@@ -23,8 +23,10 @@ async function waitForText(host: HTMLElement, text: string): Promise<void> {
 function setInput(host: HTMLElement, placeholder: string, value: string): void {
   const input = [...host.querySelectorAll<HTMLInputElement>("input")].find(item => item.placeholder === placeholder);
   if (!input) throw new Error("Missing input: " + placeholder);
-  input.value = value;
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+  if (setter) setter.call(input, value); else input.value = value;
   input.dispatchEvent(new Event("input", { bubbles: true }));
+  input.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
 afterEach(() => {
@@ -36,7 +38,7 @@ afterEach(() => {
 
 describe("ProfileBuilderView", () => {
   it("creates a profile from the five-step identity, model, skills and MCP flow", async () => {
-    const request = vi.fn().mockResolvedValue({ name: "studio_agent" } as ProfileInfo);
+    const request = vi.fn().mockResolvedValue({ name: "studio-agent" } as ProfileInfo);
     const service = { createProfile: request } as unknown as HermesProfileService;
     const modelService = {
       getModelOptions: vi.fn().mockResolvedValue({ providers: [] })
@@ -83,7 +85,7 @@ describe("ProfileBuilderView", () => {
 
     const body = request.mock.calls[0]![0] as CreateProfileRequest;
     expect(body).toEqual({
-      name: "studio_agent",
+      name: "studio-agent",
       description: null,
       provider: null,
       model: null,
