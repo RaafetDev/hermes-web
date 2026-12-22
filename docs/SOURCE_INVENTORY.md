@@ -6,7 +6,7 @@
 
 - `docs/UPSTREAM_FILE_INDEX.md` enumerates all **1,540 blobs** in the pinned recursive source tree (1,773 total tree/blob entries).
 - The pinned tree contains **756 Kotlin source files** under the application source subtree.
-- Current per-file content-review states in the index: **23 ANALYZED**, **52 PARTIAL**, **1,465 NOT_ANALYZED**.
+- Current per-file content-review states in the index: **25 ANALYZED**, **50 PARTIAL**, **1,465 NOT_ANALYZED**.
 - These counts are intentionally conservative: path indexing is not semantic review, and no file is considered ported solely because a web destination is listed.
 
 ## Android profile-lock security contract
@@ -22,6 +22,29 @@
 
 ## Profile creation skill-selection contract
 
+- `ui/profiles/components/ProfileBuilderView.kt` and `SkillsStep.kt` have now been reviewed in full for the builder flow: five steps (identity, model, skills, MCP, review), name validation against `^[a-zA-Z0-9_-]+# Android source inventory
+
+**Pinned baseline:** `Hy4ri/hermes-mobile@e08fedf5532fecc3ffda0dad072de21c646caefb` (Hermes Mobile 4.5.1).
+
+## Complete file inventory
+
+- `docs/UPSTREAM_FILE_INDEX.md` enumerates all **1,540 blobs** in the pinned recursive source tree (1,773 total tree/blob entries).
+- The pinned tree contains **756 Kotlin source files** under the application source subtree.
+- Current per-file content-review states in the index: **25 ANALYZED**, **50 PARTIAL**, **1,465 NOT_ANALYZED**.
+- These counts are intentionally conservative: path indexing is not semantic review, and no file is considered ported solely because a web destination is listed.
+
+## Android profile-lock security contract
+
+- `profilelock/ProfileLock.kt` owns the observable lock state, 4–8 digit PIN policy, salted PBKDF2-HMAC-SHA256 derivation (120,000 iterations, 256-bit output), constant-time comparison, five-attempt lockout with a 30-second cooldown, destination allowlist, active-profile and connection restrictions, global `config.set` RPC denial, and slash-command allowlist with persistent-scope flag denial.
+- `profilelock/ProfileLockStore.kt` stores only the salt and derived hash with the target and failure counters. It treats malformed, missing, or wrongly typed persisted state as an enabled unreadable policy (fail closed), commits synchronously before reporting success, and attempts to restore the previous in-memory preference map after a failed commit.
+- `profilelock/ProfileLockUi.kt` provides set/unlock dialogs, PIN masking and numeric input, status card and locked landing content. It switches to the target profile before enabling the lock, performs hashing off the UI thread, shows remaining attempts/cooldown, and refuses to dismiss dialogs during a pending operation.
+- `ProfileLockTest.kt`, `ProfileLockNavigationTest.kt`, and `FakeSharedPreferences.kt` cover PIN validation, salted-hash storage, target restrictions, protected navigation/deep links, RPC and slash-command policy, persistence/restart, fail-closed unreadable state, failed commits, and cooldown behavior.
+- Web counterparts: `client/src/services/profiles/profileLockPolicy.ts`, `profileLockStore.ts`, `profileLockRuntime.ts`, `ProfileLockPanel.vue`, `App.vue`, and `ChatView.vue`. The browser currently enforces the lock in shell navigation, dashboard endpoint/profile switching and slash-command submission. `HermesGatewaySocket.sendRpc` applies `allowsProfileLockRpc` at the shared RPC send boundary, blocking global `config.set` while preserving session-scoped writes; `gatewaySocket.test.ts` verifies both paths. `App.vue` also synchronizes lock state through the browser storage event and re-applies the locked profile/endpoint when another tab changes the policy. Remaining parity gaps are browser end-to-end security/reload tests and complete DataScope fencing across every REST and non-Gateway mutation path. The lock remains a device-local browser restriction, not server-side authorization.
+- Review state: all six listed Android profile-lock source/test files are now `ANALYZED`; the feature itself remains `PARTIAL` pending the shared-RPC enforcement and browser end-to-end tests.
+
+## Reviewed responsibility inventory
+
+, optional provider/model, local skill selection by `Skill.name`, Hermes Hub search/add/remove by `HubSkill.name`, and an MCP form that accepts `stdio` or `sse` with comma-separated stdio arguments. The builder review shows the selected local skill count, but the final request does not include those selected names.
 - `app/src/main/java/com/m57/hermescontrol/ui/profiles/components/ProfileBuilderView.kt` collects local skill selections and displays the selected count in its review step. Its final `CreateProfileRequest` currently sets `no_skills = true` when default skills are disabled but does not pass the selected local names as `keep_skills`. The same builder's MCP dialog defaults to `sse`, supports only `sse` and `stdio`, and parses stdio arguments by comma. Its `SkillsStep` stores `HubSkill.name` when adding a Hub result, whereas the web builder prefers `HubSkill.identifier` with `name` fallback. The Android model contains both fields; the request serialization fixture uses slash-qualified hub skill strings, but the accepted identity has not been validated against a live Dashboard.
 - `data/model/Profile.kt` defines nullable `keep_skills` and `no_skills` request fields. `app/src/test/java/com/m57/hermescontrol/data/model/CreateProfileRequestTest.kt` verifies that `keep_skills` is serialized when supplied, omitted when null, and remains distinct from `no_skills`.
 - The web builder currently submits selected local names as `keep_skills`. This is a documented divergence between the Android builder call site and the Android request-model contract, not a verified Android behavior. The profile-builder feature remains `IMPLEMENTATION_IN_PROGRESS` until the intended semantics are reconciled.
