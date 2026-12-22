@@ -175,14 +175,16 @@ async function createProfile(): Promise<void> {
   };
   busy.value = true;
   error.value = "";
+  let created = false;
   try {
     await props.service.createProfile(body);
-    emit("created", profileName);
+    created = true;
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : "Could not create profile.";
   } finally {
     busy.value = false;
   }
+  if (created) emit("created", profileName);
 }
 </script>
 
